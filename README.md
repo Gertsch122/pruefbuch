@@ -19,6 +19,7 @@ Prüfungen mit Checkliste dokumentieren und fällige oder gesperrte Teile im Bli
 | `app.js` | App-Logik |
 | `config.js` | Supabase-URL und öffentlicher Schlüssel |
 | `supabase/schema.sql` | Tabellen und Zugriffsregeln, einmal ausführen |
+| `supabase/fotos.sql` | Fotos: Tabelle und privater Speicher, einmal ausführen |
 | `supabase/seed.sql` | optional: 13 Beispielteile |
 
 ## Einrichtung
@@ -26,7 +27,8 @@ Prüfungen mit Checkliste dokumentieren und fällige oder gesperrte Teile im Bli
 ### 1. Datenbank anlegen
 1. Supabase-Dashboard öffnen, Projekt der Schießbuch-App wählen.
 2. **SQL Editor → New query**, den Inhalt von `supabase/schema.sql` einfügen, **Run**.
-3. Optional: genauso mit `supabase/seed.sql` für Beispieldaten.
+3. Genauso mit `supabase/fotos.sql` (Fotos zu Teilen und Prüfungen).
+4. Optional: `supabase/seed.sql` für Beispieldaten.
 
 Die Tabellen heißen `pb_items` und `pb_inspections` und berühren die Schießbuch-Tabellen nicht.
 Das Skript kann gefahrlos mehrfach ausgeführt werden.
@@ -79,5 +81,8 @@ Die *Site URL* der Schießbuch-App bitte nicht ändern.
   (Schreiben → URL/URI). Für Metallteile On-Metal-Chips (NTAG213/215/216) verwenden.
   Chips ohne Link werden auf Android über ihre feste Chip-Nummer erkannt.
   Am Computer funktionieren USB-NFC- und Barcode-Leser, die den Code in das Scanfeld tippen.
+- **Fotos:** werden vor dem Hochladen auf max. 1600 Pixel verkleinert (ca. 200–400 KB) und liegen
+  im privaten Speicher `pb-fotos`. Nur angemeldete Personen sehen sie. Der kostenlose Plan bietet 1 GB,
+  das reicht für mehrere tausend Fotos.
 - **Kostenloser Supabase-Plan:** Projekte werden nach etwa einer Woche ohne Nutzung pausiert
   und lassen sich im Dashboard wieder starten.

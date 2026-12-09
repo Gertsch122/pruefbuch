@@ -263,6 +263,84 @@ async function readPhoto(file){
   else toast('Kein Code im Bild erkannt. Näher heran, scharf stellen und Spiegelungen vermeiden.');
 }
 
+/* ---------- Fotos (Supabase Storage, privater Speicher "pb-fotos") ---------- */
+const T_PH='pb_photos', BUCKET='pb-fotos';
+let photos=[], photoUrls={}, photosOk=true, pendFiles={edit:[],insp:[]};
+const itemPhotos=id=>photos.filter(p=>p.item_id===id);
+const myName=()=>user?.user_metadata?.name||user?.email||'';
+async function loadPhotos(){
+  const {data,error}=await sb.from(T_PH).select('*').order('created_at',{ascending:false});
+  if(error){photosOk=false;photos=[];return}
+  photosOk=true;photos=data;
+}
+async function fillThumbs(root){
+  root=root||document;
+  const imgs=[...root.querySelectorAll('img[data-path]')];if(!imgs.length)return;
+  const need=[...new Set(imgs.map(i=>i.dataset.path).filter(p=>!photoUrls[p]))];
+  if(need.length){
+    const {data,error}=await sb.storage.from(BUCKET).createSignedUrls(need,3600);
+    if(!error&&data)data.forEach(d=>{if(d.signedUrl)photoUrls[d.path]=d.signedUrl});
+  }
+  imgs.forEach(i=>{const u=photoUrls[i.dataset.path];if(u&&i.src!==u)i.src=u});
+}
+async function shrink(file){
+  let src;
+  try{src=await createImageBitmap(file,{imageOrientation:'from-image'})}
+  catch(e){src=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error('Bildformat wird nicht unterstützt'));i.src=URL.createObjectURL(file)})}
+  const w=src.width,h=src.height,k=Math.min(1,1600/Math.max(w,h));
+  const c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);
+  c.getContext('2d').drawImage(src,0,0,c.width,c.height);
+  return await new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error('Bild konnte nicht umgewandelt werden')),'image/jpeg',0.82));
+}
+async function uploadPhotos(files,itemId,inspId){
+  if(!files.length)return 0;
+  if(!photosOk){toast('Fotos sind noch nicht eingerichtet (fotos.sql in Supabase ausführen).');return 0}
+  let n=0;
+  for(const [i,f] of [...files].entries()){
+    toast(`Foto ${i+1} von ${files.length} wird hochgeladen …`);
+    try{
+      const blob=await shrink(f), path=itemId+'/'+uuid()+'.jpg';
+      const up=await sb.storage.from(BUCKET).upload(path,blob,{contentType:'image/jpeg',upsert:false});
+      if(up.error)throw up.error;
+      const row={id:uuid(),item_id:itemId,inspection_id:inspId||null,path,caption:'',created_name:myName()};
+      const {error}=await sb.from(T_PH).insert(row);
+      if(error){await sb.storage.from(BUCKET).remove([path]);throw error}
+      photos.unshift({...row,created_at:new Date().toISOString()});photoUrls[path]=URL.createObjectURL(blob);n++;
+    }catch(e){toast('Foto konnte nicht hochgeladen werden: '+(e.message||e));return n}
+  }
+  toast(n===1?'Foto gespeichert':n+' Fotos gespeichert');
+  return n;
+}
+const thumb=p=>`<button type="button" class="pth" data-photo="${esc(p.id)}" aria-label="Foto öffnen"><img data-path="${esc(p.path)}" alt="${esc(p.caption||'Foto')}" loading="lazy">${p.inspection_id?'<i>Prüfung</i>':''}</button>`;
+function photoSection(it){
+  if(!photosOk)return `<h3 style="font-size:20px;margin:0 0 10px">Fotos</h3><p class="sub" style="margin:0 0 22px">Fotos sind noch nicht eingerichtet. Bitte einmal <code>supabase/fotos.sql</code> im Supabase SQL Editor ausführen.</p>`;
+  const ph=itemPhotos(it.id);
+  return `<h3 style="font-size:20px;margin:0 0 10px">Fotos${ph.length?' · '+ph.length:''}</h3><div class="pgrid">${ph.map(thumb).join('')}<label class="padd"><span>+ Foto</span><input type="file" accept="image/*" multiple data-upitem="${esc(it.id)}"></label></div>`;
+}
+function pendBox(kind){
+  return `<div class="pgrid" id="pend-${kind}">${pendFiles[kind].map((f,i)=>`<span class="pth"><img src="${f.url}" alt=""><button type="button" class="pdel" data-pendrm="${kind}:${i}" aria-label="Foto entfernen">×</button></span>`).join('')}<label class="padd"><span>+ Foto</span><input type="file" accept="image/*" multiple data-pend="${kind}"></label></div>`;
+}
+function drawPend(kind){const el=$('#pend-'+kind);if(el)el.outerHTML=pendBox(kind)}
+function clearPend(kind){pendFiles[kind].forEach(f=>URL.revokeObjectURL(f.url));pendFiles[kind]=[]}
+function openPhoto(id){
+  const p=photos.find(x=>x.id===id);if(!p)return;
+  const it=items.find(i=>i.id===p.item_id), ins=it&&p.inspection_id?(it.inspections||[]).find(x=>x.id===p.inspection_id):null;
+  $('#phbox').innerHTML=`<div class="ph"><h3>${esc(it?it.name:'Foto')}</h3><button class="btn sm" data-act="phclose">Schließen</button></div>
+  <div class="pb"><img class="phbig" data-path="${esc(p.path)}" alt="${esc(p.caption||'Foto')}">
+  <p class="sub" style="margin:10px 0 0">${[p.created_at?fmt(ds(new Date(p.created_at))):'',esc(p.created_name||''),ins?'zur Prüfung vom '+fmt(ins.date):''].filter(Boolean).join(' · ')}</p>
+  <form id="phform" data-id="${esc(p.id)}" style="margin-top:14px"><label class="l">Bemerkung<span class="inrow"><input id="ph-cap" value="${esc(p.caption)}" placeholder="z. B. Abrieb am Seilende"><button class="btn sm pri">Speichern</button></span></label></form>
+  <div class="acts" style="margin-top:16px"><button class="btn danger" data-phdel="${esc(p.id)}">Foto löschen</button></div></div>`;
+  $('#phov').classList.add('on');fillThumbs($('#phbox'));
+}
+function closePhoto(){$('#phov').classList.remove('on')}
+async function deletePhoto(id){
+  const p=photos.find(x=>x.id===id);if(!p)return;
+  closePhoto();photos=photos.filter(x=>x.id!==id);if(openId)showItem(openId);
+  const {error}=await sb.from(T_PH).delete().eq('id',id);
+  if(error){toast(dbErr(error));loadAll();return}
+  await sb.storage.from(BUCKET).remove([p.path]);toast('Foto gelöscht');
+}
+
 /* ---------- Panel ---------- */
 function openPanel(html){$('#panel').innerHTML=html;$('#ov').classList.add('on');document.body.style.overflow='hidden';const f=$('#panel').querySelector('input,button');f&&f.focus()}
 function closePanel(){$('#ov').classList.remove('on');document.body.style.overflow='';openId=null}
@@ -276,16 +354,19 @@ function showItem(id){
   <div class="facts">${[['Hersteller',it.maker],['Modell',it.model],['Seriennummer',it.serial],['Charge',it.batch],['Standort',it.location],['Zugewiesen an',it.assignee],['Erstnutzung',fmt(it.firstUse)],['Lebensdauer bis',fmt(it.expiry)],['Prüfintervall',(it.interval||12)+' Monate'],['Letzte Prüfung',last(it)?fmt(last(it).date):'–']].map(([k,v])=>`<div><span>${k}</span><b>${esc(v||'–')}</b></div>`).join('')}</div>
   ${it.notes?`<p style="margin:-6px 0 20px">${esc(it.notes)}</p>`:''}
   <div class="acts">${it.retired?'':`<button class="btn pri" data-insp="${esc(it.id)}">Prüfung durchführen</button>`}<button class="btn" data-edit="${esc(it.id)}">Bearbeiten</button><button class="btn" data-copy="${esc(appLink(it))}" data-copymsg="Link kopiert">Link kopieren</button>${'NDEFReader' in window?`<button class="btn" data-nfcw="${esc(it.id)}">NFC-Chip beschreiben</button>`:''}<button class="btn" data-retire="${esc(it.id)}">${it.retired?'Reaktivieren':'Ausmustern'}</button><button class="btn danger" data-del="${esc(it.id)}">Löschen</button></div>
+  ${photoSection(it)}
   <details class="nfchelp"><summary>NFC-Chip oder QR-Etikett für dieses Teil</summary>
   <p>Der QR-Code oben und ein NFC-Chip mit diesem Link öffnen das Teil direkt im Prüfbuch, auch mit der normalen Handykamera oder beim iPhone ohne Knopf.</p>
   <p class="lnk">${esc(appLink(it))}</p>
   <p>${'NDEFReader' in window?'<b>Android:</b> „NFC-Chip beschreiben“ antippen und den Chip an die Rückseite halten.':'<b>iPhone:</b> „Link kopieren“, dann in der kostenlosen App <i>NFC Tools</i>: Schreiben → Datensatz hinzufügen → URL/URI → Link einfügen → Schreiben, Chip ans Handy halten.'}</p>
   <p>Für Metallteile „On-Metal“-Chips (NTAG213/215/216) verwenden.</p></details>
   <h3 style="font-size:20px;margin-bottom:14px">Prüfhistorie</h3>
-  ${h.length?`<ul class="hist">${h.map(x=>{const m=Object.values(x.checks||{}).filter(v=>v==='bad').length;return `<li><b class="nowrap">${fmt(x.date)}</b> <span class="pill p-${esc(x.result)}">${esc(RES[x.result]||x.result)}</span><p>${esc(x.by||'Unbekannt')}${m?' · '+m+' Mangel'+(m>1?'punkte':'punkt'):''}${x.notes?' · '+esc(x.notes):''}</p></li>`}).join('')}</ul>`:'<div class="empty">Noch keine Prüfung. Vor der ersten Nutzung prüfen.</div>'}
+  ${h.length?`<ul class="hist">${h.map(x=>{const m=Object.values(x.checks||{}).filter(v=>v==='bad').length;return `<li><b class="nowrap">${fmt(x.date)}</b> <span class="pill p-${esc(x.result)}">${esc(RES[x.result]||x.result)}</span><p>${esc(x.by||'Unbekannt')}${m?' · '+m+' Mangel'+(m>1?'punkte':'punkt'):''}${x.notes?' · '+esc(x.notes):''}</p>${(()=>{const ph=photos.filter(q=>q.inspection_id===x.id);return ph.length?`<div class="pgrid sm">${ph.map(thumb).join('')}</div>`:''})()}</li>`}).join('')}</ul>`:'<div class="empty">Noch keine Prüfung. Vor der ersten Nutzung prüfen.</div>'}
   </div>`);
+  fillThumbs($('#panel'));
 }
 function editForm(it,code){
+  clearPend('edit');
   const n=!it,pc=parseCode(code||'');it=it||{id:uuid(),name:'',maker:'',model:pc.ref,serial:pc.serial,tag:pc.raw,batch:pc.batch,category:'Auffanggurt',location:'',assignee:'',firstUse:ds(today()),expiry:pc.expiry,interval:12,notes:pc.mfg?'Hergestellt '+fmt(pc.mfg)+' (laut '+pc.mfgSrc+')':'',retired:false,inspections:[]};
   const F=(k,l,t='text',w='')=>`<label class="l ${w}">${l}<input id="f-${k}" type="${t}" value="${esc(it[k])}"${t==='number'?' min="1" max="60"':''}></label>`;
   openPanel(`<div class="ph"><h3>${n?'Neue Ausrüstung':'Bearbeiten'}</h3><button class="btn sm" data-act="close">Abbrechen</button></div><form class="pb" id="editf" data-id="${esc(it.id)}" data-new="${n}">
@@ -293,6 +374,7 @@ function editForm(it,code){
   <label class="l">Kategorie<select id="f-category">${CATS.map(c=>`<option${c===it.category?' selected':''}>${c}</option>`).join('')}</select></label>
   ${F('maker','Hersteller')}${F('model','Modell')}${F('serial','Seriennummer *')}<label class="l">Etikett-Code (QR/Data-Matrix/NFC)<span class="inrow"><input id="f-tag" type="text" value="${esc(it.tag)}"><button type="button" class="btn sm" data-act="formscan">Scannen</button></span></label>${F('batch','Charge')}${F('location','Standort')}${F('assignee','Zugewiesen an')}${F('firstUse','Erstnutzung','date')}${F('expiry','Lebensdauer bis','date')}${F('interval','Prüfintervall (Monate)','number')}
   <label class="l w">Notizen<textarea id="f-notes" rows="3">${esc(it.notes)}</textarea></label></div>
+  <p class="l" style="margin:16px 0 6px;font-weight:600;font-size:14px">Fotos${n?'':' hinzufügen'}</p>${pendBox('edit')}
   <p id="ferr" style="color:var(--bad)" hidden></p>
   <div class="acts" style="margin-top:18px"><button class="btn pri">Speichern</button></div></form>`);
   $('#f-name').focus();
@@ -300,6 +382,7 @@ function editForm(it,code){
 let insp={};
 function inspForm(id){
   const it=items.find(i=>i.id===id);if(!it)return;openId=id;
+  clearPend('insp');
   insp={id,checks:Object.fromEntries(CHECKS.map((c,i)=>['c'+i,'ok'])),result:'pass'};
   const me=user?.user_metadata?.name||ls.get('pb.by')||user?.email||'';
   openPanel(`<div class="ph"><h3>Prüfung: ${esc(it.name)}</h3><button class="btn sm" data-open="${esc(id)}">Zurück</button></div><form class="pb" id="inspf">
@@ -310,6 +393,7 @@ function inspForm(id){
   <h3 style="font-size:18px;margin:22px 0 0">Ergebnis</h3>
   <div class="res" id="resb"></div>
   <label class="l w">Bemerkungen<textarea id="i-notes" rows="3" placeholder="Befund, Maßnahmen …"></textarea></label>
+  <p style="margin:16px 0 6px;font-weight:600;font-size:14px">Fotos (z. B. von Mängeln)</p>${pendBox('insp')}
   <div class="acts" style="margin-top:18px"><button class="btn pri">Prüfung speichern</button></div></form>`);
   drawInsp();
 }
@@ -331,7 +415,7 @@ function dbErr(e){
 
 /* ---------- Datenbank ---------- */
 async function loadAll(){
-  const {data,error}=await sb.from(T_ITEMS).select('*,'+T_INSP+'(*)').order('name');
+  const [{data,error}]=await Promise.all([sb.from(T_ITEMS).select('*,'+T_INSP+'(*)').order('name'),loadPhotos()]);
   if(error){toast('Laden fehlgeschlagen: '+dbErr(error));return}
   items=data.map(fromRow);loaded=true;render();
   if(pendingCode){const c=pendingCode;pendingCode=null;try{sessionStorage.removeItem('pb.teil')}catch(e){}doScan(c);const it=findCode(c);if(it)showItem(it.id)}
@@ -352,11 +436,19 @@ async function addInspection(it,rec){
 }
 async function removeItem(id){
   const it=items.find(i=>i.id===id);if(!it)return;
-  items=items.filter(i=>i.id!==id);sel.delete(id);render();closePanel();
+  const ph=itemPhotos(id);
+  items=items.filter(i=>i.id!==id);photos=photos.filter(p=>p.item_id!==id);sel.delete(id);render();closePanel();
   const {error}=await sb.from(T_ITEMS).delete().eq('id',id);
   if(error){toast(dbErr(error));loadAll();return}
+  let undone=false;
+  const purge=setTimeout(()=>{if(!undone&&ph.length)sb.storage.from(BUCKET).remove(ph.map(p=>p.path))},9000);
   toast(`„${it.name}“ gelöscht`,async()=>{
-    if(await saveItem(it)&&it.inspections.length){const {error:e2}=await sb.from(T_INSP).insert(it.inspections.map(x=>inspRow(x,it.id)));if(e2)toast(dbErr(e2));loadAll()}
+    undone=true;clearTimeout(purge);
+    if(await saveItem(it)){
+      if(it.inspections.length){const {error:e2}=await sb.from(T_INSP).insert(it.inspections.map(x=>inspRow(x,it.id)));if(e2)toast(dbErr(e2))}
+      if(ph.length){const {error:e3}=await sb.from(T_PH).insert(ph.map(({id,item_id,inspection_id,path,caption,created_name})=>({id,item_id,inspection_id,path,caption,created_name})));if(e3)toast(dbErr(e3))}
+      loadAll();
+    }
   });
 }
 async function bulkSet(ids,field,v){
@@ -416,6 +508,7 @@ function showApp(){
     channel=sb.channel('pb-changes')
       .on('postgres_changes',{event:'*',schema:'public',table:T_ITEMS},scheduleReload)
       .on('postgres_changes',{event:'*',schema:'public',table:T_INSP},scheduleReload)
+      .on('postgres_changes',{event:'*',schema:'public',table:T_PH},scheduleReload)
       .subscribe();
   }
 }
@@ -433,6 +526,10 @@ document.addEventListener('click',e=>{
   else if(d.filter){filter=d.filter;sel.clear();renderInventory()}
   else if(d.copy){navigator.clipboard?.writeText(d.copy).then(()=>toast(d.copymsg||'Kopiert'),()=>toast('Kopieren nicht möglich'))}
   else if(d.nfcw)writeNFC(d.nfcw);
+  else if(d.photo)openPhoto(d.photo);
+  else if(d.phdel){if(t.dataset.sure)deletePhoto(d.phdel);else{t.dataset.sure='1';t.textContent='Wirklich löschen?'}}
+  else if(d.act==='phclose')closePhoto();
+  else if(d.pendrm){const [k,i]=d.pendrm.split(':');URL.revokeObjectURL(pendFiles[k][+i].url);pendFiles[k].splice(+i,1);drawPend(k)}
   else if(d.retire){const it=items.find(i=>i.id===d.retire);saveItem({...it,retired:!it.retired}).then(ok=>ok&&toast(it.retired?'Wieder aktiv':'Ausgemustert'))}
   else if(d.del){if(t.dataset.sure){removeItem(d.del)}else{t.dataset.sure='1';t.textContent='Wirklich löschen?'}}
   else if(d.chk){insp.checks[d.chk]=d.v;if(d.v==='bad'&&insp.result==='pass')insp.result='fail';drawInsp()}
@@ -460,6 +557,8 @@ document.addEventListener('change',e=>{const t=e.target;
   if(t.dataset.sel){t.checked?sel.add(t.dataset.sel):sel.delete(t.dataset.sel);renderInventory()}
   else if(t.id==='selall'){visible().forEach(i=>t.checked?sel.add(i.id):sel.delete(i.id));renderInventory()}
   else if(t.id==='qrfile'&&t.files[0])readPhoto(t.files[0]);
+  else if(t.dataset.upitem&&t.files.length){const id=t.dataset.upitem,files=[...t.files];t.value='';uploadPhotos(files,id).then(n=>{if(n&&openId===id)showItem(id)})}
+  else if(t.dataset.pend&&t.files.length){const k=t.dataset.pend;[...t.files].forEach(f=>pendFiles[k].push({file:f,url:URL.createObjectURL(f)}));t.value='';drawPend(k)}
 });
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target;
   if(f.id==='authForm'){
@@ -495,19 +594,23 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
     const it={...old,id:f.dataset.id};['name','maker','model','serial','batch','category','location','assignee','firstUse','expiry','notes'].forEach(k=>it[k]=g(k));
     it.tag=tag;it.interval=iv;
     const btn=f.querySelector('.btn.pri');btn.disabled=true;
-    const ok=await saveItem(it);btn.disabled=false;
-    if(ok){toast(f.dataset.new==='true'?'Ausrüstung angelegt':'Gespeichert');showItem(it.id)}}
+    const ok=await saveItem(it);
+    if(ok){toast(f.dataset.new==='true'?'Ausrüstung angelegt':'Gespeichert');const files=pendFiles.edit.map(x=>x.file);if(files.length)await uploadPhotos(files,it.id);clearPend('edit');showItem(it.id)}
+    btn.disabled=false;}
+  else if(f.id==='phform'){const id=f.dataset.id,cap=$('#ph-cap').value.trim();const p=photos.find(x=>x.id===id);if(!p)return;p.caption=cap;
+    const {error}=await sb.from(T_PH).update({caption:cap}).eq('id',id);toast(error?dbErr(error):'Bemerkung gespeichert');if(openId)showItem(openId);return}
   else if(f.id==='inspf'){const it=items.find(i=>i.id===insp.id);if(!it)return;
     const by=$('#i-by').value.trim();if(!by){$('#i-by').focus();return toast('Bitte sachkundige Person angeben')}
     ls.set('pb.by',by);
     const rec={id:uuid(),date:$('#i-date').value||ds(today()),by,result:insp.result,notes:$('#i-notes').value.trim(),checks:insp.checks};
     const btn=f.querySelector('.btn.pri');btn.disabled=true;
-    const ok=await addInspection(it,rec);btn.disabled=false;
-    if(ok){toast('Prüfung gespeichert: '+RES[rec.result]);showItem(it.id)}}
+    const ok=await addInspection(it,rec);
+    if(ok){toast('Prüfung gespeichert: '+RES[rec.result]);const files=pendFiles.insp.map(x=>x.file);if(files.length)await uploadPhotos(files,it.id,rec.id);clearPend('insp');showItem(it.id)}
+    btn.disabled=false;}
 });
 $('#q').addEventListener('input',e=>{query=e.target.value;renderInventory()});
 $('#ov').addEventListener('click',e=>{if(e.target.id==='ov')closePanel()});
-document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if($('#camov').classList.contains('on'))closeCam();else if($('#ov').classList.contains('on'))closePanel()});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if($('#phov').classList.contains('on'))closePhoto();else if($('#camov').classList.contains('on'))closeCam();else if($('#ov').classList.contains('on'))closePanel()});
 document.addEventListener('input',e=>{if(e.target.id==='zoom'){const t=camStream?.getVideoTracks()[0];t&&t.applyConstraints({advanced:[{zoom:+e.target.value}]}).catch(()=>{})}});
 function fillFromCode(code){
   if(!$('#editf'))return doScan(code);

@@ -159,3 +159,14 @@ footer{border-top:1px solid var(--line);color:var(--mut);font-size:14px;padding:
 .nfchelp summary{cursor:pointer;font-weight:600;min-height:28px}
 .nfchelp p{margin:8px 0 0;font-size:15px}
 .nfchelp .lnk{font-family:ui-monospace,monospace;font-size:13px;overflow-wrap:anywhere;color:var(--mut)}
+#phov{z-index:35}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin:0 0 22px}
+.pgrid.sm{grid-template-columns:repeat(auto-fill,minmax(64px,1fr));margin:8px 0 0}
+.pth{position:relative;display:block;aspect-ratio:1;border-radius:10px;overflow:hidden;border:2px solid var(--line);background:var(--card);padding:0;cursor:pointer}
+.pth img{width:100%;height:100%;object-fit:cover;display:block}
+.pth i{position:absolute;left:4px;bottom:4px;font-style:normal;font-size:11px;font-weight:600;background:var(--yink);color:#fff;border-radius:6px;padding:1px 6px}
+.pdel{position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:50%;border:0;background:rgba(0,0,0,.7);color:#fff;font-size:18px;line-height:1;cursor:pointer}
+.padd{position:relative;display:flex;align-items:center;justify-content:center;aspect-ratio:1;border:2px dashed var(--mut);border-radius:10px;cursor:pointer;font-weight:600;font-size:14px;color:var(--mut);text-align:center}
+.padd input{position:absolute;width:1px;height:1px;opacity:0}
+.padd:focus-within{outline:3px solid var(--new);outline-offset:2px}
+.phbig{display:block;width:100%;max-height:65vh;object-fit:contain;background:#000;border-radius:12px;min-height:200px}
