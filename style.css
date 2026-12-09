@@ -170,3 +170,8 @@ footer{border-top:1px solid var(--line);color:var(--mut);font-size:14px;padding:
 .padd input{position:absolute;width:1px;height:1px;opacity:0}
 .padd:focus-within{outline:3px solid var(--new);outline-offset:2px}
 .phbig{display:block;width:100%;max-height:65vh;object-fit:contain;background:#000;border-radius:12px;min-height:200px}
+.sugw{position:relative;display:block}.sugw>input{width:100%}
+.sug{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:6;background:var(--bg);border:2px solid var(--ink);border-radius:10px;box-shadow:0 10px 24px rgba(0,0,0,.18);max-height:260px;overflow:auto;padding:4px}
+.sug button{display:block;width:100%;text-align:left;min-height:44px;padding:8px 12px;border:0;border-radius:7px;background:none;color:var(--ink);font:400 16px/1.3 Inter,system-ui,sans-serif;cursor:pointer}
+.sug button:hover,.sug button:focus-visible{background:var(--y);color:#121212;outline:none}
+.bulk .sugw{flex:1 1 180px}
