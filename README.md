@@ -1,0 +1,71 @@
+# Prüfbuch PSA
+
+Web-App zur Verwaltung und Prüfung von Sicherheitsausrüstung (PSA gegen Absturz):
+Ausrüstung per QR-Code, Data-Matrix, Barcode oder NFC scannen, im Inventar erfassen,
+Prüfungen mit Checkliste dokumentieren und fällige oder gesperrte Teile im Blick behalten.
+
+- Läuft als statische Seite auf **GitHub Pages**
+- Daten und Logins liegen in **Supabase** (gleiches Projekt wie die Schießbuch-App)
+- Anmeldung mit E-Mail und Passwort, Selbstregistrierung erlaubt
+- Alle angemeldeten Personen haben dieselben Rechte
+- Änderungen erscheinen sofort bei allen, die die App geöffnet haben
+
+## Dateien
+
+| Datei | Inhalt |
+|---|---|
+| `index.html` | Seite |
+| `style.css` | Gestaltung |
+| `app.js` | App-Logik |
+| `config.js` | Supabase-URL und öffentlicher Schlüssel |
+| `supabase/schema.sql` | Tabellen und Zugriffsregeln, einmal ausführen |
+| `supabase/seed.sql` | optional: 13 Beispielteile |
+
+## Einrichtung
+
+### 1. Datenbank anlegen
+1. Supabase-Dashboard öffnen, Projekt der Schießbuch-App wählen.
+2. **SQL Editor → New query**, den Inhalt von `supabase/schema.sql` einfügen, **Run**.
+3. Optional: genauso mit `supabase/seed.sql` für Beispieldaten.
+
+Die Tabellen heißen `pb_items` und `pb_inspections` und berühren die Schießbuch-Tabellen nicht.
+Das Skript kann gefahrlos mehrfach ausgeführt werden.
+
+### 2. Verbindung eintragen
+In `config.js` die Werte aus **Project Settings → API** eintragen:
+
+```js
+window.PB_CONFIG = {
+  supabaseUrl: "https://xxxx.supabase.co",
+  supabaseAnonKey: "eyJ..."   // anon public / publishable key
+};
+```
+
+Der anon key ist öffentlich und darf im Code stehen; die Daten schützt der Login.
+**Niemals den service_role key eintragen.**
+
+### 3. Veröffentlichen mit GitHub Pages
+1. Repository auf GitHub: **Settings → Pages**
+2. *Source*: **Deploy from a branch**, Branch **main**, Ordner **/ (root)**, speichern.
+3. Nach ca. 1 Minute läuft die App unter `https://<benutzername>.github.io/<repository>/`.
+
+Mit einem kostenlosen GitHub-Konto muss das Repository dafür **öffentlich** sein.
+
+### 4. Adresse in Supabase eintragen
+**Authentication → URL Configuration → Redirect URLs**: die GitHub-Pages-Adresse hinzufügen,
+z. B. `https://<benutzername>.github.io/<repository>/`.
+Nötig für den Bestätigungslink nach der Registrierung und für „Passwort vergessen“.
+Die *Site URL* der Schießbuch-App bitte nicht ändern.
+
+## Hinweise
+
+- **Konten:** Wer schon ein Konto in der Schießbuch-App hat, meldet sich im Prüfbuch mit
+  denselben Daten an. Umgekehrt hat jede neu registrierte Person auch ein Konto im Projekt.
+- **E-Mail-Bestätigung:** Ist in Supabase *Confirm email* aktiv, müssen neue Nutzer erst den
+  Link in der Mail anklicken.
+- **Kamera-Scan:** funktioniert auf Handys im Browser (HTTPS nötig, GitHub Pages hat das).
+  Data-Matrix und Barcodes werden in Chrome/Android erkannt, auf dem iPhone QR-Codes.
+- **NFC:** nur Chrome auf Android. Am Computer funktionieren USB-NFC- und Barcode-Leser,
+  die den Code als Tastatureingabe in das Scanfeld tippen.
+- **Kostenloser Supabase-Plan:** Projekte werden nach etwa einer Woche ohne Nutzung pausiert
+  und lassen sich im Dashboard wieder starten.

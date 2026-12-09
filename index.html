@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prüfbuch PSA</title>
+<meta name="description" content="Prüfbuch: Sicherheitsausrüstung scannen, erfassen und prüfen.">
+<meta name="theme-color" content="#121212">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3E%3Crect x='3' y='5' width='24' height='22' rx='4' fill='%23ffcf00'/%3E%3Cpath d='M9 17l4 4 8-9' fill='none' stroke='%23121212' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <a class="brand" href="#uebersicht"><svg viewBox="0 0 30 30" aria-hidden="true"><rect x="3" y="5" width="24" height="22" rx="4" fill="#ffcf00"/><circle cx="15" cy="5" r="3.2" fill="#121212" stroke="#ffcf00" stroke-width="2"/><path d="M9 17l4 4 8-9" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Prüfbuch</a>
+    <nav id="nav" hidden>
+      <a href="#uebersicht" data-v="uebersicht">Übersicht</a>
+      <a href="#inventar" data-v="inventar">Inventar</a>
+      <a href="#scannen" data-v="scannen">Scannen</a>
+    </nav>
+    <div class="hx" id="hx" hidden>
+      <span class="who" id="who"></span>
+      <button class="btn y sm" data-act="new">+ Ausrüstung</button>
+      <button class="btn ghost sm" data-act="logout">Abmelden</button>
+    </div>
+  </div>
+  <div class="stripe"></div>
+</header>
+
+<!-- Anmeldung -->
+<div class="auth" id="auth" hidden>
+  <div class="authcard">
+    <h1 id="authTitle">Anmelden</h1>
+    <p class="sub" style="margin:0" id="authSub">Mit deinem Konto aus dem Schießbuch oder einem neuen Konto.</p>
+    <div class="tabs" id="authTabs">
+      <button type="button" data-tab="login" aria-pressed="true">Anmelden</button>
+      <button type="button" data-tab="signup" aria-pressed="false">Registrieren</button>
+    </div>
+    <form id="authForm" novalidate>
+      <label class="l" id="nameRow" hidden>Name (erscheint als Prüfer)<input id="a-name" autocomplete="name"></label>
+      <label class="l" id="mailRow">E-Mail<input id="a-mail" type="email" autocomplete="email" required></label>
+      <label class="l" id="pwRow">Passwort<input id="a-pw" type="password" autocomplete="current-password" minlength="6" required></label>
+      <p class="msg" id="authMsg" role="status"></p>
+      <button class="btn pri" id="authBtn">Anmelden</button>
+      <button type="button" class="linkbtn" id="forgotBtn">Passwort vergessen?</button>
+    </form>
+  </div>
+</div>
+
+<div class="loading" id="boot">Wird geladen …</div>
+
+<main id="app" hidden>
+<div id="v-uebersicht" class="view">
+  <div class="band">
+    <div class="wrap hero">
+      <div>
+        <h1 id="headline">Alles einsatzbereit</h1>
+        <p id="subline"></p>
+        <div class="figs" id="figs"></div>
+        <div class="strip" id="strip" aria-label="Status aller aktiven Ausrüstung"></div>
+      </div>
+      <form class="scanbox" id="quickscan">
+        <label for="qs">Scannen oder Code eingeben</label>
+        <div class="scanrow"><input id="qs" autocomplete="off" placeholder="z. B. AG-24-0117"><button class="btn y">Suchen</button></div>
+        <div class="scanbtns"><button type="button" class="btn ghost sm" data-act="camera">Kamera</button><button type="button" class="btn ghost sm nfcbtn" data-act="nfc" hidden>NFC lesen</button></div>
+        <small>Mit der Handykamera scannen, NFC-Etikett antippen (Android) oder Code per USB-Leser eingeben.</small>
+      </form>
+    </div>
+  </div>
+  <div class="wrap">
+    <section class="cols">
+      <div>
+        <h2>Als Nächstes prüfen</h2>
+        <p class="sub">Überfällige, gesperrte und bald fällige Teile zuerst.</p>
+        <div id="duelist"></div>
+      </div>
+      <div>
+        <h2>Nach Kategorie</h2>
+        <p class="sub">Aktive Teile und ihr Prüfstatus.</p>
+        <div id="cats"></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div id="v-inventar" class="view" hidden>
+  <div class="wrap">
+    <section>
+      <h2 style="font-size:clamp(32px,4vw,44px)">Inventar</h2>
+      <div class="tools">
+        <input type="search" id="q" placeholder="Suchen nach Name, Seriennummer, Standort, Person …" aria-label="Inventar durchsuchen">
+        <button class="btn sm" data-act="csv">CSV herunterladen</button>
+        <button class="btn pri sm" data-act="new">+ Ausrüstung</button>
+      </div>
+      <div class="chips" id="chips"></div>
+      <div class="bulk" id="bulk" hidden>
+        <b id="bulkn"></b>
+        <select id="bf" aria-label="Feld"><option value="location">Standort</option><option value="assignee">Zugewiesen an</option><option value="batch">Charge</option><option value="expiry">Lebensdauer bis</option><option value="interval">Prüfintervall (Monate)</option></select>
+        <input id="bv" aria-label="Neuer Wert" placeholder="Neuer Wert">
+        <button class="btn y sm" data-act="bulkset">Übernehmen</button>
+        <button class="btn ghost sm" data-act="bulkclear">Auswahl aufheben</button>
+      </div>
+      <div class="scroll"><table class="stack" id="tbl"></table></div>
+    </section>
+  </div>
+</div>
+
+<div id="v-scannen" class="view" hidden>
+  <div class="wrap">
+    <section class="scanpage">
+      <div>
+        <h2 style="font-size:clamp(32px,4vw,44px)">Scannen</h2>
+        <form class="scanbox" id="scanform" style="margin-top:8px">
+          <label for="sc">Code</label>
+          <div class="scanrow"><input id="sc" autocomplete="off" placeholder="Code scannen oder tippen"><button class="btn y">Suchen</button></div>
+          <div class="scanbtns"><button type="button" class="btn y sm" data-act="camera">Kamera starten</button><button type="button" class="btn ghost sm nfcbtn" data-act="nfc" hidden>NFC lesen</button></div>
+          <small>Gesucht wird in Etikett-Code, Seriennummer und Charge.</small>
+        </form>
+        <label class="drop">Oder Foto eines QR-Codes auswählen
+          <input type="file" id="qrfile" accept="image/*">
+        </label>
+        <h3 style="margin:24px 0 8px;font-size:19px">Zuletzt gescannt</h3>
+        <div id="recent"><p class="sub" style="margin:0">Noch nichts gescannt.</p></div>
+      </div>
+      <div class="result" id="scanres" aria-live="polite"><p class="sub" style="margin:0">Das Ergebnis erscheint hier.</p></div>
+    </section>
+  </div>
+</div>
+</main>
+
+<footer><div class="wrap" id="mode"></div></footer>
+
+<div class="ov" id="ov"><div class="panel" id="panel" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast" role="status"><span id="tmsg"></span><button id="tbtn" hidden>Rückgängig</button></div>
+
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
