@@ -65,7 +65,12 @@ Die *Site URL* der Schießbuch-App bitte nicht ändern.
 - **E-Mail-Bestätigung:** Ist in Supabase *Confirm email* aktiv, müssen neue Nutzer erst den
   Link in der Mail anklicken.
 - **Kamera-Scan:** funktioniert auf Handys im Browser (HTTPS nötig, GitHub Pages hat das).
-  Data-Matrix und Barcodes werden in Chrome/Android erkannt, auf dem iPhone QR-Codes.
+  Erkannt werden QR-Codes, Data-Matrix (auch rechteckig und hell auf dunklem Metall),
+  Code 128/39, EAN und GS1-Codes, auf iPhone und Android gleich (ZXing, liegt in `vendor/`).
+  Mit Licht- und Zoom-Knopf, wenn das Handy das anbietet.
+- **Herstellercodes:** Codes wie `25046VR0572.M40A RLA` werden in Seriennummer und Artikelnummer
+  zerlegt. Seriennummern im Format Jahr + Tag im Jahr + Kürzel + Nummer (z. B. `25046VR0572`)
+  liefern zusätzlich das Herstelldatum. GS1-Codes liefern Seriennummer, Charge und Datumsangaben.
 - **NFC:** nur Chrome auf Android. Am Computer funktionieren USB-NFC- und Barcode-Leser,
   die den Code als Tastatureingabe in das Scanfeld tippen.
 - **Kostenloser Supabase-Plan:** Projekte werden nach etwa einer Woche ohne Nutzung pausiert

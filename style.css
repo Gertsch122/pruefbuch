@@ -148,3 +148,10 @@ footer{border-top:1px solid var(--line);color:var(--mut);font-size:14px;padding:
 .scanbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .loading{padding:60px 16px;text-align:center;color:var(--mut)}
 @media(max-width:600px){.who{display:none}}
+#camov{z-index:30}
+.camctl{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:center;margin-top:12px}
+.camctl:empty{display:none}
+.zoom{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}
+.zoom input{width:160px;accent-color:var(--y)}
+.inrow{display:flex;gap:6px}
+.inrow input{flex:1}

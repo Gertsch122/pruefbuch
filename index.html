@@ -65,7 +65,7 @@
         <label for="qs">Scannen oder Code eingeben</label>
         <div class="scanrow"><input id="qs" autocomplete="off" placeholder="z. B. AG-24-0117"><button class="btn y">Suchen</button></div>
         <div class="scanbtns"><button type="button" class="btn ghost sm" data-act="camera">Kamera</button><button type="button" class="btn ghost sm nfcbtn" data-act="nfc" hidden>NFC lesen</button></div>
-        <small>Mit der Handykamera scannen, NFC-Etikett antippen (Android) oder Code per USB-Leser eingeben.</small>
+        <small>QR- und Data-Matrix-Codes (auch auf Metall) mit der Handykamera scannen, NFC-Etikett antippen (Android) oder Code per USB-Leser eingeben.</small>
       </form>
     </div>
   </div>
@@ -116,9 +116,9 @@
           <label for="sc">Code</label>
           <div class="scanrow"><input id="sc" autocomplete="off" placeholder="Code scannen oder tippen"><button class="btn y">Suchen</button></div>
           <div class="scanbtns"><button type="button" class="btn y sm" data-act="camera">Kamera starten</button><button type="button" class="btn ghost sm nfcbtn" data-act="nfc" hidden>NFC lesen</button></div>
-          <small>Gesucht wird in Etikett-Code, Seriennummer und Charge.</small>
+          <small>Gesucht wird in Etikett-Code, Seriennummer und Charge. Herstellercodes wie „25046VR0572.M40A RLA“ werden in Seriennummer und Artikelnummer zerlegt.</small>
         </form>
-        <label class="drop">Oder Foto eines QR-Codes auswählen
+        <label class="drop">Oder Foto eines Codes auswählen (QR, Data-Matrix, Strichcode)
           <input type="file" id="qrfile" accept="image/*">
         </label>
         <h3 style="margin:24px 0 8px;font-size:19px">Zuletzt gescannt</h3>
@@ -133,12 +133,13 @@
 <footer><div class="wrap" id="mode"></div></footer>
 
 <div class="ov" id="ov"><div class="panel" id="panel" role="dialog" aria-modal="true"></div></div>
+<div class="ov" id="camov"><div class="panel" role="dialog" aria-modal="true" aria-label="Kamera-Scan"><div class="ph"><h3>Kamera-Scan</h3><button class="btn sm" data-act="camclose">Schließen</button></div><div class="pb"><div class="cam"><video id="vid" playsinline muted></video></div><div class="camctl" id="camctl"></div><p class="sub" id="camhint" style="margin:12px 0 0;text-align:center"></p></div></div></div>
 <div class="toast" id="toast" role="status"><span id="tmsg"></span><button id="tbtn" hidden>Rückgängig</button></div>
 
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+<script src="vendor/zxing-reader.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
