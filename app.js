@@ -22,9 +22,15 @@ try{const q=new URLSearchParams(location.search).get('teil');if(q){pendingCode=q
 let sb=null, user=null, items=[], loaded=false, filter='alle', query='', sel=new Set(), openId=null, recent=[];
 
 /* ---------- Datenzuordnung ---------- */
-const fromRow=r=>({id:r.id,name:r.name,maker:r.maker||'',model:r.model||'',serial:r.serial,tag:r.tag,batch:r.batch||'',category:r.category||'Sonstiges',location:r.location||'',assignee:r.assignee||'',firstUse:r.first_use||'',expiry:r.expiry||'',interval:r.interval_months||12,notes:r.notes||'',retired:!!r.retired,
+const fromRow=r=>({id:r.id,name:r.name,maker:r.maker||'',model:r.model||'',serial:r.serial,tag:r.tag,batch:r.batch||'',category:r.category||'Sonstiges',location:r.location||'',assignee:r.assignee||'',firstUse:r.first_use||'',expiry:r.expiry||'',interval:r.interval_months||12,notes:r.notes||'',retired:!!r.retired,made:r.made||'',life:r.life_years??null,manual:r.manual_url||'',
   inspections:(r[T_INSP]||[]).map(x=>({id:x.id,date:x.date,result:x.result,by:x.inspector,notes:x.notes||'',checks:x.checks||{}}))});
-const toRow=it=>({id:it.id,name:it.name,maker:it.maker||'',model:it.model||'',serial:it.serial,tag:it.tag||it.serial,batch:it.batch||'',category:it.category||'Sonstiges',location:it.location||'',assignee:it.assignee||'',first_use:it.firstUse||null,expiry:it.expiry||null,interval_months:+it.interval||12,notes:it.notes||'',retired:!!it.retired});
+const toRow=it=>({id:it.id,name:it.name,maker:it.maker||'',model:it.model||'',serial:it.serial,tag:it.tag||it.serial,batch:it.batch||'',category:it.category||'Sonstiges',location:it.location||'',assignee:it.assignee||'',first_use:it.firstUse||null,expiry:it.expiry||null,interval_months:+it.interval||12,notes:it.notes||'',retired:!!it.retired,made:it.made||null,life_years:it.life??null,manual_url:it.manual||''});
+const LIFE_COLS=['made','life_years','manual_url'];let lifeOk=true;
+const lifeStr=v=>v===0?'unbegrenzt':v>0?String(v):'';
+const lifeText=v=>v===0?'unbegrenzt (laut Hersteller)':v>0?v+' Jahre ab Herstellung':'';
+function parseLife(v){v=String(v||'').trim().toLowerCase();if(!v)return null;if(/^(0|unbegr|unbeschr|kein|∞)/.test(v))return 0;const n=parseInt(v,10);return n>=1&&n<=50?n:NaN}
+const addYears=(d,n)=>{const x=pd(d);if(!x)return '';x.setFullYear(x.getFullYear()+n);return ds(x)};
+const safeUrl=u=>/^https?:\/\/[^\s"'<>]+$/i.test(u||'')?u:'';
 const inspRow=(x,itemId)=>({id:x.id,item_id:itemId,date:x.date,result:x.result,inspector:x.by,notes:x.notes||'',checks:x.checks||{}});
 
 /* ---------- Status ---------- */
@@ -351,9 +357,9 @@ function showItem(id){
   openPanel(`<div class="ph"><h3>${esc(it.name)}</h3><button class="btn sm" data-act="close" aria-label="Schließen">Schließen</button></div><div class="pb">
   <div class="tag"><div class="qr">${qrSvg(appLink(it))}</div><div><b>${esc(it.category)}</b><code>${esc(it.tag||it.serial)}</code><p style="margin:8px 0 0">${s.due?'Nächste Prüfung '+fmt(s.due):esc(s.t)}</p></div></div>
   <p style="margin:16px 0 0">${pill(s)}</p>
-  <div class="facts">${[['Hersteller',it.maker],['Modell',it.model],['Seriennummer',it.serial],['Charge',it.batch],['Standort',it.location],['Zugewiesen an',it.assignee],['Erstnutzung',fmt(it.firstUse)],['Lebensdauer bis',fmt(it.expiry)],['Prüfintervall',(it.interval||12)+' Monate'],['Letzte Prüfung',last(it)?fmt(last(it).date):'–']].map(([k,v])=>`<div><span>${k}</span><b>${esc(v||'–')}</b></div>`).join('')}</div>
+  <div class="facts">${[['Hersteller',it.maker],['Modell',it.model],['Seriennummer',it.serial],['Charge',it.batch],['Standort',it.location],['Zugewiesen an',it.assignee],['Erstnutzung',fmt(it.firstUse)],['Herstelldatum',it.made?fmt(it.made):''],['Lebensdauer',lifeText(it.life)],['Lebensdauer bis',it.expiry?fmt(it.expiry):it.life===0?'unbegrenzt':''],['Prüfintervall',(it.interval||12)+' Monate'],['Letzte Prüfung',last(it)?fmt(last(it).date):'–']].map(([k,v])=>`<div><span>${k}</span><b>${esc(v||'–')}</b></div>`).join('')}</div>
   ${it.notes?`<p style="margin:-6px 0 20px">${esc(it.notes)}</p>`:''}
-  <div class="acts">${it.retired?'':`<button class="btn pri" data-insp="${esc(it.id)}">Prüfung durchführen</button>`}<button class="btn" data-edit="${esc(it.id)}">Bearbeiten</button><button class="btn" data-dup="${esc(it.id)}">Weiteres gleiches Teil</button><button class="btn" data-copy="${esc(appLink(it))}" data-copymsg="Link kopiert">Link kopieren</button>${'NDEFReader' in window?`<button class="btn" data-nfcw="${esc(it.id)}">NFC-Chip beschreiben</button>`:''}<button class="btn" data-retire="${esc(it.id)}">${it.retired?'Reaktivieren':'Ausmustern'}</button><button class="btn danger" data-del="${esc(it.id)}">Löschen</button></div>
+  <div class="acts">${it.retired?'':`<button class="btn pri" data-insp="${esc(it.id)}">Prüfung durchführen</button>`}<button class="btn" data-edit="${esc(it.id)}">Bearbeiten</button>${safeUrl(it.manual)?`<a class="btn" href="${esc(it.manual)}" target="_blank" rel="noopener">Gebrauchsanleitung</a>`:''}<button class="btn" data-dup="${esc(it.id)}">Weiteres gleiches Teil</button><button class="btn" data-copy="${esc(appLink(it))}" data-copymsg="Link kopiert">Link kopieren</button>${'NDEFReader' in window?`<button class="btn" data-nfcw="${esc(it.id)}">NFC-Chip beschreiben</button>`:''}<button class="btn" data-retire="${esc(it.id)}">${it.retired?'Reaktivieren':'Ausmustern'}</button><button class="btn danger" data-del="${esc(it.id)}">Löschen</button></div>
   ${photoSection(it)}
   <details class="nfchelp"><summary>NFC-Chip oder QR-Etikett für dieses Teil</summary>
   <p>Der QR-Code oben und ein NFC-Chip mit diesem Link öffnen das Teil direkt im Prüfbuch, auch mit der normalen Handykamera oder beim iPhone ohne Knopf.</p>
@@ -367,18 +373,23 @@ function showItem(id){
 }
 function editForm(it,code,tpl){
   clearPend('edit');
-  const n=!it,pc=parseCode(code||'');it=it||{id:uuid(),name:'',maker:'',model:pc.ref,serial:pc.serial,tag:pc.raw,batch:pc.batch,category:'',location:'',assignee:'',firstUse:ds(today()),expiry:pc.expiry,interval:12,notes:pc.mfg?'Hergestellt '+fmt(pc.mfg)+' (laut '+pc.mfgSrc+')':'',retired:false,inspections:[]};
-  if(n&&tpl)['name','maker','model','category','location','assignee','batch','interval'].forEach(k=>it[k]=tpl[k]);
+  const n=!it,pc=parseCode(code||'');it=it||{id:uuid(),name:'',maker:'',model:pc.ref,serial:pc.serial,tag:pc.raw,batch:pc.batch,category:'',location:'',assignee:'',firstUse:ds(today()),expiry:pc.expiry,interval:12,notes:'',retired:false,made:pc.mfg,life:null,manual:'',inspections:[]};
+  if(n&&tpl)['name','maker','model','category','location','assignee','batch','interval','life','manual'].forEach(k=>it[k]=tpl[k]);
   const F=(k,l,t='text',w='')=>`<label class="l ${w}">${l}${SUG.includes(k)?`<span class="sugw"><input id="f-${k}" type="text" value="${esc(it[k])}" data-sug="${k}" autocomplete="off"${k==='category'?' placeholder="z. B. Karabiner"':''}></span>`:`<input id="f-${k}" type="${t}" value="${esc(it[k])}"${t==='number'?' min="1" max="60"':''}>`}</label>`;
   openPanel(`<div class="ph"><h3>${n?'Neue Ausrüstung':'Bearbeiten'}</h3><button class="btn sm" data-act="close">Abbrechen</button></div><form class="pb" id="editf" data-id="${esc(it.id)}" data-new="${n}">
   <div class="f">${F('name','Bezeichnung *','text','w')}
   ${F('category','Kategorie')}
-  ${F('maker','Hersteller')}${F('model','Modell / Artikelnummer')}${F('serial','Seriennummer *')}<label class="l">Etikett-Code (QR/Data-Matrix/NFC)<span class="inrow"><input id="f-tag" type="text" value="${esc(it.tag)}"><button type="button" class="btn sm" data-act="formscan">Scannen</button></span></label>${F('batch','Charge')}${F('location','Standort')}${F('assignee','Zugewiesen an')}${F('firstUse','Erstnutzung','date')}${F('expiry','Lebensdauer bis','date')}${F('interval','Prüfintervall (Monate)','number')}
+  ${F('maker','Hersteller')}${F('model','Modell / Artikelnummer')}${F('serial','Seriennummer *')}<label class="l">Etikett-Code (QR/Data-Matrix/NFC)<span class="inrow"><input id="f-tag" type="text" value="${esc(it.tag)}"><button type="button" class="btn sm" data-act="formscan">Scannen</button></span></label>${F('batch','Charge')}${F('location','Standort')}${F('assignee','Zugewiesen an')}${F('firstUse','Erstnutzung','date')}<label class="l">Herstelldatum<input id="f-made" type="date" value="${esc(it.made)}"><small class="hint" id="f-madehint">${n&&pc.mfg&&it.made===pc.mfg?'Aus '+esc(pc.mfgSrc)+' gelesen, bitte prüfen':'Steht meist auf dem Etikett'}</small></label>
+  <label class="l">Lebensdauer (Jahre ab Herstellung)<span class="sugw"><input id="f-life" type="text" inputmode="text" value="${esc(lifeStr(it.life))}" data-sug="life" autocomplete="off" placeholder="z. B. 10 oder unbegrenzt"></span></label>
+  <label class="l">Lebensdauer bis<input id="f-expiry" type="date" value="${esc(it.expiry)}"><small class="hint" id="f-exphint">&nbsp;</small></label>${F('interval','Prüfintervall (Monate)','number')}
+  <label class="l w">Gebrauchsanleitung / Herstellerseite (Link)<input id="f-manual" type="text" inputmode="url" autocapitalize="off" spellcheck="false" value="${esc(it.manual)}" placeholder="https://…" autocomplete="off"></label>
+  ${lifeOk?'':'<p class="hint w" style="grid-column:1/-1">Hinweis: Herstelldatum, Lebensdauer und Anleitung werden erst gespeichert, wenn lebensdauer.sql in Supabase ausgeführt wurde.</p>'}
   <label class="l w">Notizen<textarea id="f-notes" rows="3">${esc(it.notes)}</textarea></label></div>
   <p class="l" style="margin:16px 0 6px;font-weight:600;font-size:14px">Fotos${n?'':' hinzufügen'}</p>${pendBox('edit')}
   <p id="ferr" style="color:var(--bad)" hidden></p>
   <div class="acts" style="margin-top:18px"><button class="btn pri">Speichern</button></div></form>`);
   $('#editf').dataset.ivauto=n&&!tpl?'1':'';
+  {const L=it.life;$('#editf').dataset.expauto=!it.expiry||(it.made&&L>0&&addYears(it.made,L)===it.expiry)?'1':'';recalcExpiry(true)}
   if(n&&tpl){$('#f-serial').focus();return}
   if(n&&it.model)applyTemplate('model',it.model,true);
   $('#f-name').focus();
@@ -386,7 +397,8 @@ function editForm(it,code,tpl){
 /* ---- Vorschläge aus bestehenden Einträgen ---- */
 const SUG=['name','maker','model','category','location','assignee','batch'];
 function sugVals(k){const m=new Map();
-  items.forEach(i=>{const v=String(i[k]||'').trim();if(!v)return;const key=v.toLowerCase(),e=m.get(key);if(e)e.n++;else m.set(key,{v,n:1})});
+  items.forEach(i=>{const v=(k==='life'?lifeStr(i.life):String(i[k]||'')).trim();if(!v)return;const key=v.toLowerCase(),e=m.get(key);if(e)e.n++;else m.set(key,{v,n:1})});
+  if(k==='life')['unbegrenzt','10','5','7','8','12','15'].forEach(v=>{if(!m.has(v))m.set(v,{v,n:0})});
   if(k==='category')CATS.forEach(v=>{if(!m.has(v.toLowerCase()))m.set(v.toLowerCase(),{v,n:0})});
   return [...m.values()].sort((a,b)=>b.n-a.n||a.v.localeCompare(b.v,'de')).map(x=>x.v)}
 let sugBox=null;
@@ -400,11 +412,18 @@ function showSug(inp){hideSug();const k=inp.dataset.sug;if(!k)return;const q=inp
   inp.parentNode.appendChild(sugBox)}
 function pickSug(btn){const inp=btn.closest('.sugw')?.querySelector('input');if(!inp)return;inp.value=btn.dataset.sugv;hideSug();
   if(inp.id==='f-name'||inp.id==='f-model')applyTemplate(inp.id.slice(2),inp.value);
+  if(inp.id==='f-life')recalcExpiry();
   inp.focus()}
+/* Lebensdauer bis = Herstelldatum + Jahre (nur solange nicht von Hand eingetragen) */
+function recalcExpiry(init){const f=$('#editf');if(!f)return;const h=$('#f-exphint'),made=$('#f-made').value,L=parseLife($('#f-life').value);
+  if(f.dataset.expauto==='1'){if(L===0)$('#f-expiry').value='';else if(made&&L>0)$('#f-expiry').value=addYears(made,L)}
+  const auto=f.dataset.expauto==='1';
+  h.textContent=!auto?'Von Hand eingetragen':L===0?'Keine feste Lebensdauer':L>0&&made?'Berechnet: Herstellung + '+L+' Jahre':L>0?'Herstelldatum fehlt noch':'Wird automatisch berechnet'}
 /* gleiche Bezeichnung oder Artikelnummer wie ein bestehendes Teil: leere Felder übernehmen */
 function applyTemplate(k,v,quiet){const f=$('#editf');if(!f||!v)return;const lv=v.trim().toLowerCase();
   const src=[...items].reverse().find(i=>i.id!==f.dataset.id&&String(i[k]||'').trim().toLowerCase()===lv);if(!src)return;
-  const done=[];['name','maker','model','category'].forEach(x=>{const el=$('#f-'+x);if(el&&!el.value.trim()&&src[x]){el.value=src[x];done.push(x)}});
+  const done=[];['name','maker','model','category','manual'].forEach(x=>{const el=$('#f-'+x);if(el&&!el.value.trim()&&src[x]){el.value=src[x];done.push(x)}});
+  if(!$('#f-life').value.trim()&&src.life!=null){$('#f-life').value=lifeStr(src.life);done.push('life');recalcExpiry()}
   if(f.dataset.ivauto==='1'&&src.interval&&+$('#f-interval').value!==+src.interval){$('#f-interval').value=src.interval;done.push('interval')}
   if(done.length)toast((quiet?'Bekannte Artikelnummer: ':'')+'Angaben von „'+src.name+'“ übernommen')}
 let insp={};
@@ -445,6 +464,7 @@ function dbErr(e){
 async function loadAll(){
   const [{data,error}]=await Promise.all([sb.from(T_ITEMS).select('*,'+T_INSP+'(*)').order('name'),loadPhotos()]);
   if(error){toast('Laden fehlgeschlagen: '+dbErr(error));return}
+  if(data.length)lifeOk='made' in data[0];
   items=data.map(fromRow);loaded=true;render();
   if(pendingCode){const c=pendingCode;pendingCode=null;try{sessionStorage.removeItem('pb.teil')}catch(e){}doScan(c);const it=findCode(c);if(it)showItem(it.id)}
 }
@@ -452,7 +472,9 @@ let reloadT;
 function scheduleReload(){clearTimeout(reloadT);reloadT=setTimeout(loadAll,300)}
 async function saveItem(it){
   const i=items.findIndex(x=>x.id===it.id);if(i<0)items.push(it);else items[i]=it;render();
-  const {error}=await sb.from(T_ITEMS).upsert(toRow(it));
+  let row=toRow(it);if(!lifeOk)LIFE_COLS.forEach(c=>delete row[c]);
+  let {error}=await sb.from(T_ITEMS).upsert(row);
+  if(error&&lifeOk&&LIFE_COLS.some(c=>(error.message||'').includes(c))){lifeOk=false;LIFE_COLS.forEach(c=>delete row[c]);({error}=await sb.from(T_ITEMS).upsert(row));if(!error)toast('Gespeichert, aber ohne Herstelldatum/Lebensdauer/Anleitung: lebensdauer.sql in Supabase ausführen.')}
   if(error){toast(dbErr(error));loadAll();return false}
   return true;
 }
@@ -577,9 +599,9 @@ document.addEventListener('click',e=>{
     if(f==='expiry'&&v&&!pd(v)){const m=v.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);if(!m)return toast('Datum als TT.MM.JJJJ eingeben');v=m[3]+'-'+pad(m[2])+'-'+pad(m[1])}
     if(f==='interval'){v=parseInt(v,10);if(!(v>0&&v<=60))return toast('Intervall in Monaten eingeben (1–60)')}
     bulkSet([...sel],f,v);sel.clear();$('#bv').value=''}
-  else if(d.act==='csv'){const H=['Bezeichnung','Hersteller','Modell','Kategorie','Seriennummer','Etikett','Charge','Standort','Zugewiesen','Erstnutzung','Lebensdauer bis','Letzte Prüfung','Ergebnis','Prüfer','Nächste Prüfung','Status'];
+  else if(d.act==='csv'){const H=['Bezeichnung','Hersteller','Modell','Kategorie','Seriennummer','Etikett','Charge','Standort','Zugewiesen','Erstnutzung','Herstelldatum','Lebensdauer (Jahre)','Lebensdauer bis','Letzte Prüfung','Ergebnis','Prüfer','Nächste Prüfung','Status','Gebrauchsanleitung'];
     const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
-    const rows=visible().map(i=>{const s=status(i),l=last(i);return [i.name,i.maker,i.model,i.category,i.serial,i.tag,i.batch,i.location,i.assignee,i.firstUse,i.expiry,l?.date||'',l?RES[l.result]:'',l?.by||'',s.due?ds(s.due):'',s.t].map(q).join(';')});
+    const rows=visible().map(i=>{const s=status(i),l=last(i);return [i.name,i.maker,i.model,i.category,i.serial,i.tag,i.batch,i.location,i.assignee,i.firstUse,i.made,lifeStr(i.life),i.expiry,l?.date||'',l?RES[l.result]:'',l?.by||'',s.due?ds(s.due):'',s.t,i.manual].map(q).join(';')});
     const blob=new Blob(['﻿'+[H.join(';'),...rows].join('\r\n')],{type:'text/csv;charset=utf-8'});
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='pruefbuch-'+ds(today())+'.csv';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
 });
@@ -623,10 +645,12 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
     const old=items.find(i=>i.id===f.dataset.id)||{inspections:[],retired:false};
     const it={...old,id:f.dataset.id};['name','maker','model','serial','batch','category','location','assignee','firstUse','expiry','notes'].forEach(k=>it[k]=g(k));
     it.tag=tag;it.interval=iv;if(!it.category)it.category='Sonstiges';
+    it.made=g('made');it.life=parseLife(g('life'));if(Number.isNaN(it.life))return err('Lebensdauer: Anzahl Jahre (1–50) oder „unbegrenzt“ eingeben.');
+    let mu=g('manual');if(mu&&!/^https?:\/\//i.test(mu))mu='https://'+mu;if(mu&&!safeUrl(mu))return err('Link zur Gebrauchsanleitung ist ungültig.');it.manual=mu;
     SUG.forEach(k=>{const v=(it[k]||'').toLowerCase();if(!v)return;const m=sugVals(k).find(x=>x.toLowerCase()===v);if(m)it[k]=m});
     const btn=f.querySelector('.btn.pri');btn.disabled=true;
     const ok=await saveItem(it);
-    if(ok){toast(f.dataset.new==='true'?'Ausrüstung angelegt':'Gespeichert');const files=pendFiles.edit.map(x=>x.file);if(files.length)await uploadPhotos(files,it.id);clearPend('edit');showItem(it.id)}
+    if(ok){toast(!lifeOk&&(it.made||it.life!=null||it.manual)?'Gespeichert, aber ohne Herstelldatum, Lebensdauer und Anleitung: dafür lebensdauer.sql in Supabase ausführen.':f.dataset.new==='true'?'Ausrüstung angelegt':'Gespeichert');const files=pendFiles.edit.map(x=>x.file);if(files.length)await uploadPhotos(files,it.id);clearPend('edit');showItem(it.id)}
     btn.disabled=false;}
   else if(f.id==='phform'){const id=f.dataset.id,cap=$('#ph-cap').value.trim();const p=photos.find(x=>x.id===id);if(!p)return;p.caption=cap;
     const {error}=await sb.from(T_PH).update({caption:cap}).eq('id',id);toast(error?dbErr(error):'Bemerkung gespeichert');if(openId)showItem(openId);return}
@@ -651,6 +675,9 @@ document.addEventListener('keydown',e=>{if(!sugBox)return;const inp=e.target;
 document.addEventListener('pointerdown',e=>{if(sugBox&&!e.target.closest('.sugw'))hideSug()});
 document.addEventListener('change',e=>{const t=e.target;if(t.id==='f-name'||t.id==='f-model')applyTemplate(t.id.slice(2),t.value);
   else if(t.id==='f-interval'&&$('#editf'))$('#editf').dataset.ivauto='';
+  else if(t.id==='f-made'){$('#f-madehint').textContent='Steht meist auf dem Etikett';recalcExpiry()}
+  else if(t.id==='f-life')recalcExpiry();
+  else if(t.id==='f-expiry'&&$('#editf')){$('#editf').dataset.expauto=t.value?'':'1';recalcExpiry()}
   else if(t.id==='bf'){const k=t.value;$('#bv').dataset.sug=['location','assignee','batch'].includes(k)?k:''}});
 document.addEventListener('input',e=>{if(e.target.id==='zoom'){const t=camStream?.getVideoTracks()[0];t&&t.applyConstraints({advanced:[{zoom:+e.target.value}]}).catch(()=>{})}});
 function fillFromCode(code){
@@ -660,7 +687,7 @@ function fillFromCode(code){
   if(!$('#f-model').value){set('model',p.ref);if(p.ref)applyTemplate('model',p.ref,true)}
   if(!$('#f-batch').value)set('batch',p.batch);
   if(!$('#f-expiry').value)set('expiry',p.expiry);
-  if(p.mfg&&!$('#f-notes').value)set('notes','Hergestellt '+fmt(p.mfg)+' (laut '+p.mfgSrc+')');
+  if(p.mfg&&!$('#f-made').value){set('made',p.mfg);$('#f-madehint').textContent='Aus '+p.mfgSrc+' gelesen, bitte prüfen';recalcExpiry()}
   const dup=items.find(i=>i.id!==$('#editf').dataset.id&&findCode(code)===i);
   toast(dup?`Achtung: Dieser Code gehört schon zu „${dup.name}“.`:'Code übernommen: '+p.serial);
 }

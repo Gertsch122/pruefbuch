@@ -17,6 +17,9 @@ create table if not exists public.pb_items (
   first_use       date,
   expiry          date,                       -- Ende der Lebensdauer
   interval_months integer not null default 12 check (interval_months between 1 and 60),
+  made            date,                       -- Herstelldatum
+  life_years      integer check (life_years is null or life_years between 0 and 50), -- 0 = unbegrenzt
+  manual_url      text not null default '',  -- Gebrauchsanleitung
   notes           text not null default '',
   retired         boolean not null default false,
   created_at      timestamptz not null default now(),

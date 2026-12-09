@@ -20,6 +20,7 @@ Prüfungen mit Checkliste dokumentieren und fällige oder gesperrte Teile im Bli
 | `config.js` | Supabase-URL und öffentlicher Schlüssel |
 | `supabase/schema.sql` | Tabellen und Zugriffsregeln, einmal ausführen |
 | `supabase/fotos.sql` | Fotos: Tabelle und privater Speicher, einmal ausführen |
+| `supabase/lebensdauer.sql` | Herstelldatum, Lebensdauer und Link zur Gebrauchsanleitung, einmal ausführen |
 | `supabase/seed.sql` | optional: 13 Beispielteile |
 
 ## Einrichtung
@@ -27,7 +28,8 @@ Prüfungen mit Checkliste dokumentieren und fällige oder gesperrte Teile im Bli
 ### 1. Datenbank anlegen
 1. Supabase-Dashboard öffnen, Projekt der Schießbuch-App wählen.
 2. **SQL Editor → New query**, den Inhalt von `supabase/schema.sql` einfügen, **Run**.
-3. Genauso mit `supabase/fotos.sql` (Fotos zu Teilen und Prüfungen).
+3. Genauso mit `supabase/fotos.sql` (Fotos zu Teilen und Prüfungen) und `supabase/lebensdauer.sql`
+   (Herstelldatum, Lebensdauer in Jahren, Link zur Gebrauchsanleitung).
 4. Optional: `supabase/seed.sql` für Beispieldaten.
 
 Die Tabellen heißen `pb_items` und `pb_inspections` und berühren die Schießbuch-Tabellen nicht.
@@ -87,3 +89,12 @@ Die *Site URL* der Schießbuch-App bitte nicht ändern.
   das reicht für mehrere tausend Fotos.
 - **Kostenloser Supabase-Plan:** Projekte werden nach etwa einer Woche ohne Nutzung pausiert
   und lassen sich im Dashboard wieder starten.
+
+## Lebensdauer und Gebrauchsanleitung
+
+Pro Teil gibt es Herstelldatum, Lebensdauer in Jahren ab Herstellung (oder „unbegrenzt“) und einen
+Link zur Gebrauchsanleitung. „Lebensdauer bis“ wird daraus berechnet, solange es nicht von Hand
+eingetragen ist. Wird ein Teil mit bekannter Artikelnummer oder Bezeichnung angelegt, übernimmt die
+App diese Angaben vom vorhandenen Teil. Das Herstelldatum wird, wenn möglich, aus der
+Seriennummer gelesen. Die Werte stammen von euch, nicht automatisch vom Hersteller: einmal
+anhand der Gebrauchsanleitung prüfen.
