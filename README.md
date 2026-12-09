@@ -71,7 +71,13 @@ Die *Site URL* der Schießbuch-App bitte nicht ändern.
 - **Herstellercodes:** Codes wie `25046VR0572.M40A RLA` werden in Seriennummer und Artikelnummer
   zerlegt. Seriennummern im Format Jahr + Tag im Jahr + Kürzel + Nummer (z. B. `25046VR0572`)
   liefern zusätzlich das Herstelldatum. GS1-Codes liefern Seriennummer, Charge und Datumsangaben.
-- **NFC:** nur Chrome auf Android. Am Computer funktionieren USB-NFC- und Barcode-Leser,
-  die den Code als Tastatureingabe in das Scanfeld tippen.
+- **NFC und QR-Etiketten mit Link:** Jedes Teil hat einen Link
+  `https://gertsch122.github.io/pruefbuch/?teil=<Etikett-Code>`. Der QR-Code in der Detailansicht
+  enthält diesen Link. Auf einen NFC-Chip geschrieben, öffnet er das Teil direkt: auf dem iPhone
+  ohne App (Chip ans Handy halten, Mitteilung antippen), auf Android ebenso oder über „NFC lesen“.
+  Chips beschreiben: Android in der App („NFC-Chip beschreiben“), iPhone mit der App *NFC Tools*
+  (Schreiben → URL/URI). Für Metallteile On-Metal-Chips (NTAG213/215/216) verwenden.
+  Chips ohne Link werden auf Android über ihre feste Chip-Nummer erkannt.
+  Am Computer funktionieren USB-NFC- und Barcode-Leser, die den Code in das Scanfeld tippen.
 - **Kostenloser Supabase-Plan:** Projekte werden nach etwa einer Woche ohne Nutzung pausiert
   und lassen sich im Dashboard wieder starten.

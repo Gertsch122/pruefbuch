@@ -17,6 +17,8 @@ const CHECKS=['Kennzeichnung und Etikett lesbar','Gurtband/Seil ohne Schnitte, A
 const RES={pass:'Bestanden',monitor:'Beobachten',fail:'Nicht bestanden'};
 const T_ITEMS='pb_items', T_INSP='pb_inspections';
 
+let pendingCode=null;
+try{const q=new URLSearchParams(location.search).get('teil');if(q){pendingCode=q;sessionStorage.setItem('pb.teil',q);history.replaceState(null,'',location.pathname+location.hash)}else pendingCode=sessionStorage.getItem('pb.teil')}catch(e){}
 let sb=null, user=null, items=[], loaded=false, filter='alle', query='', sel=new Set(), openId=null, recent=[];
 
 /* ---------- Datenzuordnung ---------- */
@@ -100,8 +102,12 @@ function parseGS1(g){
   return Object.keys(out).length?out:null;
 }
 const gsDate=v=>{if(!/^\d{6}$/.test(v||''))return '';const y=2000+ +v.slice(0,2),m=+v.slice(2,4);if(m<1||m>12)return '';const d=+v.slice(4,6)||new Date(y,m,0).getDate();return y+'-'+pad(m)+'-'+pad(d)};
+const APP_URL=location.origin+location.pathname;
+const appLink=it=>APP_URL+'?teil='+encodeURIComponent(it.tag||it.serial);
+function linkCode(s){try{const u=new URL(s);const c=u.searchParams.get('teil');return c&&u.pathname.replace(/\/(index\.html)?$/,'')===location.pathname.replace(/\/(index\.html)?$/,'')?c:null}catch(e){return null}}
 function parseCode(raw){
-  const s=String(raw||'').replace(/[\r\n]+/g,' ').trim();
+  let s=String(raw||'').replace(/[\r\n]+/g,' ').trim();
+  const lc=/^https?:\/\//i.test(s)&&linkCode(s);if(lc)s=lc.trim();
   const o={raw:s,serial:s,ref:'',batch:'',expiry:'',mfg:'',mfgSrc:''};
   if(!s)return o;
   let g=s.replace(/^\](d2|Q3|C1|e0)/,'');
@@ -148,13 +154,13 @@ function doScan(code){
   route('scannen');
   const r=$('#scanres');
   if(it){const s=status(it);
-    r.innerHTML=`<p class="sub" style="margin:0 0 6px;overflow-wrap:anywhere">Gefunden für <b>${esc(code)}</b></p><h3 style="font-size:28px">${esc(it.name)}</h3><p style="margin:8px 0 14px">${pill(s)}</p><div class="facts" style="margin:0 0 18px"><div><span>Seriennummer</span><b>${esc(it.serial)}</b></div><div><span>Standort</span><b>${esc(it.location||'–')}</b></div><div><span>Letzte Prüfung</span><b>${last(it)?fmt(last(it).date):'–'}</b></div><div><span>Nächste Prüfung</span><b>${s.due?fmt(s.due):'–'}</b></div></div><div class="acts"><button class="btn pri" data-insp="${esc(it.id)}">Prüfung durchführen</button><button class="btn" data-open="${esc(it.id)}">Details</button></div>`;
+    r.innerHTML=`<p class="sub" style="margin:0 0 6px;overflow-wrap:anywhere">Gefunden für <b>${esc(p.raw)}</b></p><h3 style="font-size:28px">${esc(it.name)}</h3><p style="margin:8px 0 14px">${pill(s)}</p><div class="facts" style="margin:0 0 18px"><div><span>Seriennummer</span><b>${esc(it.serial)}</b></div><div><span>Standort</span><b>${esc(it.location||'–')}</b></div><div><span>Letzte Prüfung</span><b>${last(it)?fmt(last(it).date):'–'}</b></div><div><span>Nächste Prüfung</span><b>${s.due?fmt(s.due):'–'}</b></div></div><div class="acts"><button class="btn pri" data-insp="${esc(it.id)}">Prüfung durchführen</button><button class="btn" data-open="${esc(it.id)}">Details</button></div>`;
   } else r.innerHTML=`<p class="sub" style="margin:0 0 6px">Neuer Code, noch keinem Teil zugeordnet</p><h3 style="font-size:28px;overflow-wrap:anywhere">${esc(p.serial)}</h3>${p.serial!==p.raw?`<p class="sub" style="margin:4px 0 14px;overflow-wrap:anywhere">Gelesen: ${esc(p.raw)}</p>`:'<p></p>'}${codeFacts(p)}<button class="btn pri" data-newcode="${esc(code)}">Als neue Ausrüstung anlegen</button>`;
   renderRecent();
   r.scrollIntoView({block:'nearest'});
 }
 function renderRecent(){
-  $('#recent').innerHTML=recent.length?recent.map(r=>{const it=items.find(i=>i.id===r.id);return `<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><button class="nm" data-scan="${esc(r.code)}">${esc(it?it.name:'Unbekannter Code')}<span class="meta" style="overflow-wrap:anywhere">${esc(r.code)}</span></button>${it?pill(status(it)):'<span class="pill p-ret">Neu</span>'}</div>`}).join(''):'<p class="sub" style="margin:0">Noch nichts gescannt.</p>';
+  $('#recent').innerHTML=recent.length?recent.map(r=>{const it=items.find(i=>i.id===r.id);return `<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><button class="nm" data-scan="${esc(r.code)}">${esc(it?it.name:'Unbekannter Code')}<span class="meta" style="overflow-wrap:anywhere">${esc(parseCode(r.code).raw)}</span></button>${it?pill(status(it)):'<span class="pill p-ret">Neu</span>'}</div>`}).join(''):'<p class="sub" style="margin:0">Noch nichts gescannt.</p>';
 }
 
 /* ---------- Erkennung: ZXing (alle Geräte), sonst BarcodeDetector ---------- */
@@ -218,13 +224,35 @@ function stopCamera(){camLoop++;if(camStream){camStream.getTracks().forEach(t=>t
 function closeCam(){stopCamera();$('#camov').classList.remove('on');const v=$('#vid');if(v)v.srcObject=null}
 async function toggleTorch(b){const t=camStream?.getVideoTracks()[0];if(!t)return;torchOn=!torchOn;try{await t.applyConstraints({advanced:[{torch:torchOn}]});b.setAttribute('aria-pressed',torchOn);b.textContent=torchOn?'Licht aus':'Licht an'}catch(e){torchOn=!torchOn;toast('Licht lässt sich nicht einschalten.')}}
 
-/* NFC (Chrome auf Android) */
+/* NFC (nur Chrome auf Android; iPhone öffnet Chips mit Prüfbuch-Link direkt) */
+let nfcReader=null,nfcAbort=null,nfcWriting=false;
 async function readNFC(){
   try{
-    const r=new NDEFReader();await r.scan();toast('NFC bereit: Etikett an das Handy halten.');
-    r.onreading=e=>{let code='';for(const rec of e.message.records){if(rec.recordType==='text'||rec.recordType==='url'){try{code=new TextDecoder(rec.encoding||'utf-8').decode(rec.data)}catch(_){}}if(code)break}doScan(code||e.serialNumber)};
-    r.onreadingerror=()=>toast('NFC-Etikett konnte nicht gelesen werden.');
-  }catch(e){toast('NFC nicht verfügbar oder nicht erlaubt.')}
+    if(nfcAbort)nfcAbort.abort();nfcAbort=new AbortController();
+    nfcReader=new NDEFReader();await nfcReader.scan({signal:nfcAbort.signal});toast('NFC bereit: Chip an die Rückseite des Handys halten.');
+    nfcReader.onreading=e=>{
+      if(nfcWriting)return;
+      let code='';
+      for(const rec of e.message.records){
+        if(['url','absolute-url','text'].includes(rec.recordType)){try{code=new TextDecoder(rec.encoding||'utf-8').decode(rec.data).trim()}catch(_){}}
+        if(code)break;
+      }
+      doScan(code||e.serialNumber);
+    };
+    nfcReader.onreadingerror=()=>toast('NFC-Chip konnte nicht gelesen werden. Bitte erneut halten.');
+  }catch(e){toast(e&&e.name==='NotAllowedError'?'NFC wurde nicht erlaubt. Bitte in den Chrome-Einstellungen freigeben.':'NFC nicht verfügbar. Ist NFC in den Handy-Einstellungen eingeschaltet?')}
+}
+async function writeNFC(id){
+  const it=items.find(i=>i.id===id);if(!it)return;
+  const link=appLink(it);
+  nfcWriting=true;toast('Jetzt den Chip an die Rückseite des Handys halten …');
+  try{
+    const w=new NDEFReader();
+    await w.write({records:[{recordType:'url',data:link}]},{overwrite:true,signal:AbortSignal.timeout?AbortSignal.timeout(30000):undefined});
+    toast('NFC-Chip beschrieben. Antippen öffnet jetzt „'+it.name+'“.');
+  }catch(e){
+    toast(e&&e.name==='NotAllowedError'?'NFC wurde nicht erlaubt.':e&&(e.name==='AbortError'||e.name==='TimeoutError')?'Kein Chip gefunden. Bitte erneut versuchen.':'Chip konnte nicht beschrieben werden (schreibgeschützt oder zu klein?).');
+  }finally{setTimeout(()=>{nfcWriting=false},1500)}
 }
 
 async function readPhoto(file){
@@ -243,11 +271,16 @@ function showItem(id){
   const it=items.find(i=>i.id===id);if(!it)return closePanel();openId=id;
   const s=status(it), h=(it.inspections||[]).slice().sort((a,b)=>a.date<b.date?1:-1);
   openPanel(`<div class="ph"><h3>${esc(it.name)}</h3><button class="btn sm" data-act="close" aria-label="Schließen">Schließen</button></div><div class="pb">
-  <div class="tag"><div class="qr">${qrSvg(it.tag||it.serial)}</div><div><b>${esc(it.category)}</b><code>${esc(it.tag||it.serial)}</code><p style="margin:8px 0 0">${s.due?'Nächste Prüfung '+fmt(s.due):esc(s.t)}</p></div></div>
+  <div class="tag"><div class="qr">${qrSvg(appLink(it))}</div><div><b>${esc(it.category)}</b><code>${esc(it.tag||it.serial)}</code><p style="margin:8px 0 0">${s.due?'Nächste Prüfung '+fmt(s.due):esc(s.t)}</p></div></div>
   <p style="margin:16px 0 0">${pill(s)}</p>
   <div class="facts">${[['Hersteller',it.maker],['Modell',it.model],['Seriennummer',it.serial],['Charge',it.batch],['Standort',it.location],['Zugewiesen an',it.assignee],['Erstnutzung',fmt(it.firstUse)],['Lebensdauer bis',fmt(it.expiry)],['Prüfintervall',(it.interval||12)+' Monate'],['Letzte Prüfung',last(it)?fmt(last(it).date):'–']].map(([k,v])=>`<div><span>${k}</span><b>${esc(v||'–')}</b></div>`).join('')}</div>
   ${it.notes?`<p style="margin:-6px 0 20px">${esc(it.notes)}</p>`:''}
-  <div class="acts">${it.retired?'':`<button class="btn pri" data-insp="${esc(it.id)}">Prüfung durchführen</button>`}<button class="btn" data-edit="${esc(it.id)}">Bearbeiten</button><button class="btn" data-copy="${esc(it.tag||it.serial)}">Code kopieren</button><button class="btn" data-retire="${esc(it.id)}">${it.retired?'Reaktivieren':'Ausmustern'}</button><button class="btn danger" data-del="${esc(it.id)}">Löschen</button></div>
+  <div class="acts">${it.retired?'':`<button class="btn pri" data-insp="${esc(it.id)}">Prüfung durchführen</button>`}<button class="btn" data-edit="${esc(it.id)}">Bearbeiten</button><button class="btn" data-copy="${esc(appLink(it))}" data-copymsg="Link kopiert">Link kopieren</button>${'NDEFReader' in window?`<button class="btn" data-nfcw="${esc(it.id)}">NFC-Chip beschreiben</button>`:''}<button class="btn" data-retire="${esc(it.id)}">${it.retired?'Reaktivieren':'Ausmustern'}</button><button class="btn danger" data-del="${esc(it.id)}">Löschen</button></div>
+  <details class="nfchelp"><summary>NFC-Chip oder QR-Etikett für dieses Teil</summary>
+  <p>Der QR-Code oben und ein NFC-Chip mit diesem Link öffnen das Teil direkt im Prüfbuch, auch mit der normalen Handykamera oder beim iPhone ohne Knopf.</p>
+  <p class="lnk">${esc(appLink(it))}</p>
+  <p>${'NDEFReader' in window?'<b>Android:</b> „NFC-Chip beschreiben“ antippen und den Chip an die Rückseite halten.':'<b>iPhone:</b> „Link kopieren“, dann in der kostenlosen App <i>NFC Tools</i>: Schreiben → Datensatz hinzufügen → URL/URI → Link einfügen → Schreiben, Chip ans Handy halten.'}</p>
+  <p>Für Metallteile „On-Metal“-Chips (NTAG213/215/216) verwenden.</p></details>
   <h3 style="font-size:20px;margin-bottom:14px">Prüfhistorie</h3>
   ${h.length?`<ul class="hist">${h.map(x=>{const m=Object.values(x.checks||{}).filter(v=>v==='bad').length;return `<li><b class="nowrap">${fmt(x.date)}</b> <span class="pill p-${esc(x.result)}">${esc(RES[x.result]||x.result)}</span><p>${esc(x.by||'Unbekannt')}${m?' · '+m+' Mangel'+(m>1?'punkte':'punkt'):''}${x.notes?' · '+esc(x.notes):''}</p></li>`}).join('')}</ul>`:'<div class="empty">Noch keine Prüfung. Vor der ersten Nutzung prüfen.</div>'}
   </div>`);
@@ -301,6 +334,7 @@ async function loadAll(){
   const {data,error}=await sb.from(T_ITEMS).select('*,'+T_INSP+'(*)').order('name');
   if(error){toast('Laden fehlgeschlagen: '+dbErr(error));return}
   items=data.map(fromRow);loaded=true;render();
+  if(pendingCode){const c=pendingCode;pendingCode=null;try{sessionStorage.removeItem('pb.teil')}catch(e){}doScan(c);const it=findCode(c);if(it)showItem(it.id)}
 }
 let reloadT;
 function scheduleReload(){clearTimeout(reloadT);reloadT=setTimeout(loadAll,300)}
@@ -397,7 +431,8 @@ document.addEventListener('click',e=>{
   else if(d.newcode)editForm(null,d.newcode);
   else if(d.scan)doScan(d.scan);
   else if(d.filter){filter=d.filter;sel.clear();renderInventory()}
-  else if(d.copy){navigator.clipboard?.writeText(d.copy).then(()=>toast('Code kopiert'),()=>toast('Kopieren nicht möglich'))}
+  else if(d.copy){navigator.clipboard?.writeText(d.copy).then(()=>toast(d.copymsg||'Kopiert'),()=>toast('Kopieren nicht möglich'))}
+  else if(d.nfcw)writeNFC(d.nfcw);
   else if(d.retire){const it=items.find(i=>i.id===d.retire);saveItem({...it,retired:!it.retired}).then(ok=>ok&&toast(it.retired?'Wieder aktiv':'Ausgemustert'))}
   else if(d.del){if(t.dataset.sure){removeItem(d.del)}else{t.dataset.sure='1';t.textContent='Wirklich löschen?'}}
   else if(d.chk){insp.checks[d.chk]=d.v;if(d.v==='bad'&&insp.result==='pass')insp.result='fail';drawInsp()}
@@ -487,6 +522,7 @@ function fillFromCode(code){
 }
 addEventListener('hashchange',()=>{if(user)route(location.hash.slice(1))});
 if('NDEFReader' in window)document.querySelectorAll('.nfcbtn').forEach(b=>b.hidden=false);
+else document.querySelectorAll('.nfcnote').forEach(b=>b.hidden=false);
 
 /* ---------- Start ---------- */
 const cfg=window.PB_CONFIG||{};
