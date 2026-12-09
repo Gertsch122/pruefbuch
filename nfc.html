@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NFC-Anleitung · Prüfbuch</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: Werkstatt-Merkblatt, knapp und sicher, zum Nachschlagen beim Bekleben.
+   IDEA: das laminierte Merkblatt neben der PSA-Kiste, mit Warnstreifen.
+   PICTURE: großer gelber NFC-Aufkleber, ein Handy hält oben dran, Funkwellen.
+   COLOUR and TYPE: Signalgelb #ffcf00, Schwarz #121212, Weiß; Rot nur für Warnung. Archivo 800 + Inter.
+   LAYOUT: gelbes Kopfband mit Titel und Bild, darunter Abschnitte mit hängenden Schrittnummern. */
+:root{color-scheme:light;--bg:#fff;--ink:#121212;--mut:#555;--y:#ffcf00;--card:#f5f3ec;--line:#dcd8cc;--red:#c8231e}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Archivo,Inter,sans-serif;line-height:1.05;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,5.4vw,52px);font-weight:800}
+h2{font-size:clamp(24px,3vw,32px);font-weight:800;margin-bottom:14px}
+h3{font-size:19px;font-weight:600;margin:22px 0 8px}
+.band{padding:clamp(28px,4vw,64px) max(5vw,16px)}
+.wrap{max-width:1080px;margin:0 auto}
+.top{background:var(--y);color:#121212}
+.stripe{height:14px;background:repeating-linear-gradient(-45deg,#121212 0 14px,var(--y) 14px 28px)}
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:center}
+.lead{font-size:18px;max-width:34em;margin:16px 0 0}
+.hero svg{width:100%;height:auto;max-height:360px;display:block}
+nav.scroll{display:flex;gap:8px;padding:12px max(5vw,16px);border-bottom:1px solid var(--line);white-space:nowrap}
+nav a{color:var(--ink);text-decoration:none;padding:10px 14px;border:1px solid var(--line);border-radius:999px;font-weight:600;font-size:15px}
+nav a:hover,nav a:focus-visible{background:var(--y);color:#121212;border-color:var(--y);outline:none}
+section{border-bottom:1px solid var(--line)}
+p{max-width:44em}
+ol.steps{list-style:none;padding:0;margin:0;counter-reset:s;max-width:46em}
+ol.steps>li{counter-increment:s;position:relative;padding:4px 0 14px 56px}
+ol.steps>li::before{content:counter(s);position:absolute;left:0;top:0;width:38px;height:38px;border-radius:50%;background:var(--y);color:#121212;font:800 18px/38px Archivo,sans-serif;text-align:center}
+b.ui{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:1px 7px;font-weight:600;white-space:nowrap}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px}
+.box h3{margin-top:0}
+.warn{border-left:6px solid var(--red)}
+.warn strong{color:var(--red)}
+table{border-collapse:collapse;width:100%;max-width:720px;font-size:15px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mut)}
+td:first-child{font-weight:600;white-space:nowrap}
+.ok{color:#1d7a35;font-weight:600}
+code{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 6px;font-size:14px;overflow-wrap:anywhere}
+.small{color:var(--mut);font-size:14px}
+a{color:inherit}
+.back{display:inline-block;background:#121212;color:var(--y);text-decoration:none;font-weight:600;padding:10px 16px;border-radius:999px}
+pre,.scroll{overflow-x:auto}.scroll a{flex:none}html{scroll-padding-top:20px;scroll-behavior:smooth}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.wave{animation:none!important}}
+.wave{animation:pulse 2.4s ease-in-out infinite;transform-origin:center}
+.wave:nth-of-type(2){animation-delay:.3s}.wave:nth-of-type(3){animation-delay:.6s}
+@keyframes pulse{0%,100%{opacity:.25}50%{opacity:1}}
+@media(max-width:600px){.hero{grid-template-columns:1fr}.hero svg{max-height:240px}ol.steps>li{padding-left:50px}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut);font-weight:400}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+<body>
+<header class="top">
+  <div class="stripe"></div>
+  <div class="band"><div class="wrap hero">
+    <div>
+      <h1>NFC-Chips einlesen und beschreiben</h1>
+      <p class="lead">So kommt der Prüfbuch-Link auf einen NFC-Aufkleber. Danach öffnet ein Handy, das man an das Teil hält, direkt dessen Eintrag im Prüfbuch.</p>
+      <p class="lead" style="font-size:15px"><a class="back" href="./">← Zurück zum Prüfbuch</a></p>
+    </div>
+    <svg viewBox="0 0 420 320" role="img" aria-label="Ein Handy wird mit der Oberkante an einen NFC-Aufkleber gehalten">
+      <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3a8"/><stop offset="1" stop-color="#e6b800"/></linearGradient></defs>
+      <ellipse cx="150" cy="292" rx="120" ry="14" fill="#121212" opacity=".18"/>
+      <rect x="40" y="150" width="220" height="140" rx="22" fill="#121212"/>
+      <rect x="48" y="142" width="220" height="140" rx="22" fill="url(#g)" stroke="#121212" stroke-width="4"/>
+      <rect x="80" y="172" width="156" height="80" rx="14" fill="none" stroke="#121212" stroke-width="3" stroke-dasharray="2 0"/>
+      <rect x="92" y="184" width="132" height="56" rx="10" fill="none" stroke="#121212" stroke-width="3"/>
+      <rect x="104" y="196" width="108" height="32" rx="7" fill="none" stroke="#121212" stroke-width="3"/>
+      <rect x="150" y="204" width="16" height="16" rx="3" fill="#121212"/>
+      <text x="158" y="272" text-anchor="middle" font-family="Archivo,sans-serif" font-weight="800" font-size="15" fill="#121212">NFC</text>
+      <g transform="rotate(-18 300 120)">
+        <rect x="246" y="10" width="112" height="210" rx="20" fill="#121212"/>
+        <rect x="256" y="34" width="92" height="160" rx="8" fill="#2a2a28"/>
+        <rect x="266" y="48" width="72" height="12" rx="3" fill="#ffcf00"/>
+        <rect x="266" y="70" width="56" height="8" rx="3" fill="#f3f1ea" opacity=".6"/>
+        <rect x="266" y="86" width="64" height="8" rx="3" fill="#f3f1ea" opacity=".6"/>
+        <rect x="266" y="150" width="72" height="28" rx="6" fill="#ffcf00"/>
+        <rect x="285" y="18" width="34" height="7" rx="3.5" fill="#3a3a38"/>
+      </g>
+      <g fill="none" stroke="#121212" stroke-width="5" stroke-linecap="round">
+        <path class="wave" d="M214 150 q14 -16 30 -14"/>
+        <path class="wave" d="M200 134 q24 -28 54 -24"/>
+        <path class="wave" d="M186 118 q34 -40 78 -34"/>
+      </g>
+    </svg>
+  </div></div>
+</header>
+
+<nav class="scroll" aria-label="Abschnitte">
+  <a href="#pruefen">1 · Chip prüfen</a><a href="#iphone">2 · iPhone</a><a href="#android">3 · Android</a><a href="#test">4 · Testen</a><a href="#hinweise">Wichtig</a><a href="#hilfe">Wenn es nicht geht</a>
+</nav>
+
+<main>
+<section id="pruefen" class="band"><div class="wrap">
+  <h2>1. Chip zuerst auslesen</h2>
+  <p>Ob ein Aufkleber geht, sieht man ihm von außen nicht an. Deshalb jeden neuen Chip-Typ einmal prüfen.</p>
+  <ol class="steps">
+    <li>Die kostenlose App <b class="ui">NFC Tools</b> aus dem App Store bzw. Play Store laden.</li>
+    <li><b class="ui">Lesen</b> → <b class="ui">Scannen</b> antippen.</li>
+    <li>Den Aufkleber flach an die <strong>Oberkante des iPhones</strong> halten (Android: Mitte der Rückseite). Am besten noch auf dem Trägerpapier, nicht auf Metall.</li>
+    <li>Auf diese Zeilen achten:</li>
+  </ol>
+  <table class="stack">
+    <thead><tr><th>Zeile</th><th>Gut ist</th><th>Bedeutung</th></tr></thead>
+    <tbody>
+      <tr><td>Beschreibbar</td><td class="ok">Ja</td><td>Der Prüfbuch-Link kann draufgeschrieben werden. Bei „Nein“ ist der Chip gesperrt und für das iPhone nicht nutzbar.</td></tr>
+      <tr><td>Datensätze</td><td>keine, oder ein eigener Link</td><td>Steht hier ein fremder Link (z. B. einer anderen App), wird er beim Beschreiben überschrieben.</td></tr>
+      <tr><td>Speicher</td><td>ab ca. 100 Bytes</td><td>Der Prüfbuch-Link braucht etwa 50–70 Zeichen.</td></tr>
+      <tr><td>Tag-Typ</td><td>NTAG213/215/216 oder ICODE SLIX</td><td>Diese Typen lesen iPhone und Android.</td></tr>
+    </tbody>
+  </table>
+  <p class="small">Bereits geprüft: die gelb-grünen Aufkleber (NXP ICODE SLIX, ISO 15693, NFC Forum Type 5, 112 Bytes, beschreibbar, leer). Sie funktionieren.</p>
+</div></section>
+
+<section id="iphone" class="band"><div class="wrap">
+  <h2>2. Beschreiben mit dem iPhone</h2>
+  <p>Das iPhone kann aus dem Browser keine Chips beschreiben. Dafür braucht es einmalig die App NFC Tools.</p>
+  <ol class="steps">
+    <li>Im Prüfbuch das Teil öffnen und <b class="ui">Link kopieren</b> antippen.</li>
+    <li>NFC Tools öffnen: <b class="ui">Schreiben</b> → <b class="ui">Datensatz hinzufügen</b> → <b class="ui">URL / URI</b>.</li>
+    <li>Den Link einfügen. Ist oben schon <code>https://</code> vorausgewählt und der Link beginnt selbst damit, das doppelte <code>https://</code> löschen. Dann <b class="ui">OK</b>.</li>
+    <li><b class="ui">Schreiben / … Bytes</b> antippen und den Aufkleber an die Oberkante halten, bis <strong>„Erfolgreich“</strong> erscheint.</li>
+    <li>Testen (Abschnitt 4), danach den Aufkleber auf das Teil kleben.</li>
+  </ol>
+  <p class="small">Der Link sieht so aus: <code>https://gertsch122.github.io/pruefbuch/?teil=25046VR0759</code>. Die Zeichen nach <code>teil=</code> sind der Etikett-Code oder die Seriennummer des Teils.</p>
+</div></section>
+
+<section id="android" class="band"><div class="wrap">
+  <h2>3. Mit Android direkt im Prüfbuch</h2>
+  <p>In Chrome auf Android kann das Prüfbuch Chips selbst lesen und beschreiben. NFC Tools ist dann nicht nötig.</p>
+  <div class="cols">
+    <div class="box"><h3>Chip beschreiben</h3>
+      <ol class="steps">
+        <li>NFC in den Android-Einstellungen einschalten.</li>
+        <li>Im Prüfbuch das Teil öffnen und <b class="ui">NFC-Chip beschreiben</b> antippen.</li>
+        <li>Den Chip an die Rückseite halten, bis die Bestätigung kommt.</li>
+      </ol>
+    </div>
+    <div class="box"><h3>Chip einlesen</h3>
+      <ol class="steps">
+        <li><b class="ui">Scannen</b> → <b class="ui">NFC lesen</b> antippen.</li>
+        <li>Den Chip an die Rückseite halten.</li>
+        <li>Bekanntes Teil: Es öffnet sich. Unbekannter Chip: <b class="ui">Als neue Ausrüstung anlegen</b>.</li>
+      </ol>
+    </div>
+  </div>
+</div></section>
+
+<section id="test" class="band"><div class="wrap">
+  <h2>4. Testen</h2>
+  <ol class="steps">
+    <li><strong>iPhone:</strong> entsperren (ohne App offen) und die Oberkante an den Aufkleber halten. Oben erscheint eine Mitteilung. Antippen: Das Prüfbuch öffnet sich beim Teil.</li>
+    <li><strong>Android:</strong> Bildschirm an, Chip an die Rückseite. Chrome öffnet den Link, oder im Prüfbuch über <b class="ui">NFC lesen</b>.</li>
+    <li>Noch nicht angemeldet? Erst anmelden, dann wird das Teil automatisch geöffnet.</li>
+  </ol>
+</div></section>
+
+<section id="hinweise" class="band"><div class="wrap">
+  <h2>Wichtig</h2>
+  <div class="cols">
+    <div class="box warn"><h3>Niemals sperren</h3><p><strong>Nicht „Sperren“ / „Schreibschutz“ wählen.</strong> Das ist endgültig. Ungesperrt kann der Chip jederzeit neu beschrieben werden, z. B. wenn er auf ein anderes Teil kommt.</p></div>
+    <div class="box"><h3>Metall stört</h3><p>Auf Karabinern, Abseilgeräten und anderem Metall reagieren normale Aufkleber oft nicht mehr. Erst auf dem Teil testen. Wenn nötig „On-Metal“-Aufkleber verwenden. Auf Gurt, Seil, Helm und Textil gibt es kein Problem.</p></div>
+    <div class="box"><h3>Fremde Apps</h3><p>Stand schon der Link einer anderen App auf dem Chip, funktioniert er nach dem Überschreiben dort nicht mehr. Für das Prüfbuch ist das egal.</p></div>
+  </div>
+</div></section>
+
+<section id="hilfe" class="band"><div class="wrap">
+  <h2>Wenn es nicht geht</h2>
+  <table class="stack">
+    <thead><tr><th>Problem</th><th>Lösung</th></tr></thead>
+    <tbody>
+      <tr><td>iPhone reagiert nicht</td><td>Bildschirm muss an und entsperrt sein. Flugmodus aus. Oberkante langsam über den Aufkleber führen. Dicke Hüllen abnehmen.</td></tr>
+      <tr><td>Öffnet eine andere Seite</td><td>Der Chip trägt noch einen fremden Link. Mit NFC Tools neu beschreiben, oder er ist gesperrt (dann eigenen Chip nehmen).</td></tr>
+      <tr><td>„Schreiben fehlgeschlagen“</td><td>Chip ruhig halten, bis „Erfolgreich“ kommt. Nicht auf Metall beschreiben. Bei „Beschreibbar: Nein“ ist der Chip gesperrt.</td></tr>
+      <tr><td>Es erscheint „Neuer Code“ statt des Teils</td><td>Der Etikett-Code oder die Seriennummer des Teils wurde nach dem Beschreiben geändert. Link im Prüfbuch neu kopieren und Chip neu beschreiben.</td></tr>
+      <tr><td>Kein Knopf „NFC-Chip beschreiben“</td><td>Den gibt es nur in Chrome auf Android. Auf dem iPhone NFC Tools verwenden.</td></tr>
+    </tbody>
+  </table>
+</div></section>
+</main>
+<div class="band" style="padding-block:24px"><div class="wrap"><a class="back" href="./">← Zurück zum Prüfbuch</a></div></div>
+<div class="stripe"></div>
+</body>
+</html>

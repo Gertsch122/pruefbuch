@@ -359,7 +359,7 @@ function showItem(id){
   <p>Der QR-Code oben und ein NFC-Chip mit diesem Link öffnen das Teil direkt im Prüfbuch, auch mit der normalen Handykamera oder beim iPhone ohne Knopf.</p>
   <p class="lnk">${esc(appLink(it))}</p>
   <p>${'NDEFReader' in window?'<b>Android:</b> „NFC-Chip beschreiben“ antippen und den Chip an die Rückseite halten.':'<b>iPhone:</b> „Link kopieren“, dann in der kostenlosen App <i>NFC Tools</i>: Schreiben → Datensatz hinzufügen → URL/URI → Link einfügen → Schreiben, Chip ans Handy halten.'}</p>
-  <p>Für Metallteile „On-Metal“-Chips (NTAG213/215/216) verwenden.</p></details>
+  <p>Für Metallteile „On-Metal“-Chips (NTAG213/215/216) verwenden.</p><p><a href="nfc.html">Ausführliche NFC-Anleitung öffnen →</a></p></details>
   <h3 style="font-size:20px;margin-bottom:14px">Prüfhistorie</h3>
   ${h.length?`<ul class="hist">${h.map(x=>{const m=Object.values(x.checks||{}).filter(v=>v==='bad').length;return `<li><b class="nowrap">${fmt(x.date)}</b> <span class="pill p-${esc(x.result)}">${esc(RES[x.result]||x.result)}</span><p>${esc(x.by||'Unbekannt')}${m?' · '+m+' Mangel'+(m>1?'punkte':'punkt'):''}${x.notes?' · '+esc(x.notes):''}</p>${(()=>{const ph=photos.filter(q=>q.inspection_id===x.id);return ph.length?`<div class="pgrid sm">${ph.map(thumb).join('')}</div>`:''})()}</li>`}).join('')}</ul>`:'<div class="empty">Noch keine Prüfung. Vor der ersten Nutzung prüfen.</div>'}
   </div>`);

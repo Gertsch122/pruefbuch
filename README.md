@@ -80,6 +80,7 @@ Die *Site URL* der Schießbuch-App bitte nicht ändern.
   Chips beschreiben: Android in der App („NFC-Chip beschreiben“), iPhone mit der App *NFC Tools*
   (Schreiben → URL/URI). Für Metallteile On-Metal-Chips (NTAG213/215/216) verwenden.
   Chips ohne Link werden auf Android über ihre feste Chip-Nummer erkannt.
+  Schritt-für-Schritt-Anleitung für Kollegen: `nfc.html` (in der App unter Scannen verlinkt).
   Am Computer funktionieren USB-NFC- und Barcode-Leser, die den Code in das Scanfeld tippen.
 - **Fotos:** werden vor dem Hochladen auf max. 1600 Pixel verkleinert (ca. 200–400 KB) und liegen
   im privaten Speicher `pb-fotos`. Nur angemeldete Personen sehen sie. Der kostenlose Plan bietet 1 GB,
