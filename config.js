@@ -1,7 +1,7 @@
-// Verbindung zu Supabase (Project Settings → API).
-// Hier gehören NUR die Project URL und der öffentliche anon/publishable key hin,
-// niemals der service_role key.
+// Verbindung zu Supabase (gleiches Projekt wie die Schießbuch-App).
+// Hier gehören NUR die Project URL und der öffentliche publishable/anon key hin,
+// niemals der service_role / secret key.
 window.PB_CONFIG = {
-  supabaseUrl: "",      // z. B. "https://abcdefgh.supabase.co"
-  supabaseAnonKey: ""   // anon public key bzw. publishable key
+  supabaseUrl: "https://nglnsybapnukpmqgwwxo.supabase.co",
+  supabaseAnonKey: "sb_publishable_g10YcvUwLLCIu_V5TKDpqQ_qF-5uYl7"
 };

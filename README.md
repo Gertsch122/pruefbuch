@@ -32,7 +32,8 @@ Die Tabellen heißen `pb_items` und `pb_inspections` und berühren die Schießbu
 Das Skript kann gefahrlos mehrfach ausgeführt werden.
 
 ### 2. Verbindung eintragen
-In `config.js` die Werte aus **Project Settings → API** eintragen:
+Ist bereits erledigt: `config.js` enthält die Werte des Schießbuch-Projekts.
+Bei einem anderen Projekt die Werte aus **Project Settings → API** eintragen:
 
 ```js
 window.PB_CONFIG = {

@@ -277,6 +277,8 @@ function authErr(e){
   if(/Password should be at least/i.test(m))return 'Das Passwort ist zu kurz (mindestens 6 Zeichen).';
   if(/rate limit/i.test(m))return 'Zu viele Versuche. Bitte später erneut probieren.';
   if(/Signups not allowed/i.test(m))return 'Registrierung ist im Moment nicht möglich.';
+  if(/failed to fetch|networkerror|load failed|network/i.test(m))return 'Keine Verbindung zum Server. Bitte Internetverbindung prüfen.';
+  if(/api ?key/i.test(m))return 'Verbindung zum Server abgelehnt (Schlüssel). Bitte dem Ersteller der App melden.';
   return m||'Das hat nicht geklappt.';
 }
 function showAuth(){$('#boot').hidden=true;$('#app').hidden=true;$('#nav').hidden=true;$('#hx').hidden=true;$('#auth').hidden=false;$('#mode').textContent=''}
