@@ -274,7 +274,7 @@ function authErr(e){
   if(/Invalid login credentials/i.test(m))return 'E-Mail oder Passwort ist falsch.';
   if(/Email not confirmed/i.test(m))return 'Bitte bestätige zuerst deine E-Mail-Adresse über den Link im Postfach.';
   if(/already registered|already exists/i.test(m))return 'Für diese E-Mail gibt es schon ein Konto. Bitte anmelden.';
-  if(/Password should be at least/i.test(m))return 'Das Passwort ist zu kurz (mindestens 6 Zeichen).';
+  if(/password.*(at least|characters)|weak/i.test(m))return 'Das Passwort ist zu kurz oder zu einfach (mindestens 8 Zeichen).';
   if(/rate limit/i.test(m))return 'Zu viele Versuche. Bitte später erneut probieren.';
   if(/Signups not allowed/i.test(m))return 'Registrierung ist im Moment nicht möglich.';
   if(/failed to fetch|networkerror|load failed|network/i.test(m))return 'Keine Verbindung zum Server. Bitte Internetverbindung prüfen.';
@@ -337,7 +337,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
   if(f.id==='authForm'){
     const mail=$('#a-mail').value.trim(),pw=$('#a-pw').value,btn=$('#authBtn');
     if(authMode!=='reset'&&!/^\S+@\S+\.\S+$/.test(mail))return authMsg('Bitte eine gültige E-Mail-Adresse eingeben.');
-    if(authMode!=='forgot'&&pw.length<6)return authMsg('Das Passwort braucht mindestens 6 Zeichen.');
+    if(authMode!=='forgot'&&pw.length<8)return authMsg('Das Passwort braucht mindestens 8 Zeichen.');
     btn.disabled=true;authMsg('');
     try{
       if(authMode==='login'){const {error}=await sb.auth.signInWithPassword({email:mail,password:pw});if(error)throw error}
