@@ -131,10 +131,15 @@ language sql stable security definer set search_path = public as $$
                                               and public.pb_place_ok(t.to_place)))
 $$;
 
--- Sehen Beschränkte auch die anderen Standorte? Standard: ja (nur ansehen). Einstellung "hide_other_places".
+-- Sehen Beschränkte auch die anderen Standorte? Standard: ja (nur ansehen). Einstellung "hide_other_places":
+--   true/false (für alle) oder {"hide": true/false, "u": {"<user-id>": "own" | "all"}} (je Person abweichend)
 create or replace function public.pb_hide_others() returns boolean
 language sql stable security definer set search_path = public as $$
-  select coalesce((select value = 'true'::jsonb from public.pb_settings where key = 'hide_other_places'), false)
+  select coalesce((select case value->'u'->>(auth.uid()::text)
+                            when 'own' then true
+                            when 'all' then false
+                            else value = 'true'::jsonb or coalesce(value->>'hide', '') = 'true' end
+                   from public.pb_settings where key = 'hide_other_places'), false)
 $$;
 -- Lesen: alles, außer der Hauptadmin hat "andere Standorte ausblenden" eingeschaltet
 create or replace function public.pb_item_r(place uuid, transfer uuid) returns boolean

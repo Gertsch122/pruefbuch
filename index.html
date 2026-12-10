@@ -10,6 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Inter:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="style.css">
+<script>try{var pl=(location.search.match(/[?&]layout=(\w+)/)||[])[1];if(pl)localStorage.setItem('pb.layout',pl=='signal'?'':pl);pl=localStorage.getItem('pb.layout');if(pl)document.documentElement.dataset.layout=pl}catch(e){}</script>
 </head>
 <body>
 <header>
@@ -172,7 +173,9 @@
 </div>
 </main>
 
-<footer><div class="wrap" id="mode"></div></footer>
+<footer><div class="wrap foot"><span id="mode"></span><label class="lsel">Aussehen <select id="layoutSel" aria-label="Aussehen der App">
+  <option value="">Signal (Gelb, wie bisher)</option><option value="klar">Klar (Blau, Seitenleiste)</option><option value="nacht">Nacht (Dunkel, Grün)</option><option value="kompakt">Kompakt (Grau/Orange, dicht)</option>
+</select></label></div></footer>
 
 <div class="ov" id="ov"><div class="panel" id="panel" role="dialog" aria-modal="true"></div></div>
 <div class="ov" id="camov"><div class="panel" role="dialog" aria-modal="true" aria-label="Kamera-Scan"><div class="ph"><h3>Kamera-Scan</h3><button class="btn sm" data-act="camclose">Schließen</button></div><div class="pb"><div class="cam"><video id="vid" playsinline muted></video></div><div class="camctl" id="camctl"></div><p class="sub" id="camhint" style="margin:12px 0 0;text-align:center"></p></div></div></div>

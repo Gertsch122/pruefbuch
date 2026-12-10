@@ -124,9 +124,20 @@ Rolle einmal unter „Team & Rechte“ übernehmen.
 **Rechte je Standort:** Unter „Team & Rechte“ kann der Hauptadmin bei jeder Person einen oder mehrere
 Standorte eintragen („+ nur Standort …“). Die Person sieht und bearbeitet dann nur Teile dort (mit allen
 Unterorten), Teile ohne Ort und Lieferungen, die zu ihr unterwegs sind; Lieferungen bestätigen kann sie
-nur für ihre Standorte. Alle anderen Standorte kann sie ansehen, aber nicht ändern; mit „Beschränkte Personen sehen
-andere Standorte gar nicht“ blendet der Hauptadmin sie ganz aus. Ohne Eintrag gelten alle Standorte. Hauptadmins dürfen immer alles.
+nur für ihre Standorte. Alle anderen Standorte kann sie ansehen, aber nicht ändern. Mit „Standard: Beschränkte Personen sehen
+andere Standorte gar nicht“ blendet der Hauptadmin sie für alle aus; bei jeder beschränkten Person lässt sich unter
+„Andere Standorte“ abweichend „ansehen“ oder „ausblenden“ wählen. Ohne Eintrag gelten alle Standorte. Hauptadmins dürfen immer alles.
 Auch das gilt in der Datenbank selbst.
+
+**Verantwortliche an einem Standort** bekommen die Rolle „Admin“ und ihren Standort. Dann legen sie dort selbst
+Räume, Regale und Fächer an (Verwaltung › Orte), räumen angekommene Teile ein und bestätigen Lieferungen –
+an anderen Standorten können sie nichts ändern.
+
+## Aussehen
+
+Unten auf jeder Seite steht „Aussehen“: Signal (Gelb, wie bisher), Klar (Blau, Seitenleiste am Computer),
+Nacht (dunkel, Grün) und Kompakt (Grau/Orange, dichter, Menü unten am Handy). Die Wahl gilt pro Gerät;
+alle Funktionen bleiben gleich. Zum Vergleichen geht auch ein Link wie `…/pruefbuch/?layout=klar`.
 
 ## Orte, Personen, Umlagern, Inventur
 

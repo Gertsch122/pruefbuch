@@ -64,7 +64,9 @@ function allowedSet(){const s=new Set();myPlaceIds().forEach(id=>subtree(id).for
 const placeAllowed=id=>!limited()||(!!id&&allowedSet().has(id));
 const placeVisible=id=>{if(!limited())return true;const a=allowedSet();return a.has(id)||[...subtree(id)].some(x=>a.has(x))};
 const myPlacesText=()=>myPlaceIds().map(pathText).join(', ');
-let hideOthers=false; // Hauptadmin-Einstellung: Beschränkte sehen andere Standorte gar nicht
+let hideOthers=false; // gilt für mich: andere Standorte gar nicht sehen
+let hideSet={hide:false,u:{}}; // Hauptadmin-Einstellung: Standard für Beschränkte und Abweichungen je Person
+const hideFor=uid=>{const v=hideSet.u[uid];return v==='own'?true:v==='all'?false:hideSet.hide};
 const placeShown=id=>!hideOthers||placeVisible(id);
 // Darf ich an diesem Teil etwas ändern? (eigener Standort, ohne Ort, oder gerade zu mir unterwegs)
 const canEditItem=it=>!limited()||!it.placeId||placeAllowed(it.placeId)||(!!it.transferId&&placeAllowed(xfers.find(t=>t.id===it.transferId)?.to_place));
@@ -723,8 +725,8 @@ function renderAdmin(){
     ${!owners&&lvl()===3?`<div class="note">Es gibt noch keinen Hauptadmin. <button class="btn sm pri" data-act="claimowner">Ich übernehme die Rolle Hauptadmin</button></div>`:''}
     ${rows.map(r=>`<div class="row teamrow${r.role==='pending'?' pend':''}"><span><b>${esc(r.name||r.email)}</b><span class="meta">${esc(r.name?r.email:'')}${r.user_id===user.id?' · du':''}</span>${upBox(r,own)}</span>${own?`<select data-setrole="${esc(r.user_id)}" aria-label="Rolle">${Object.keys(ROLE_T).filter(k=>k!=='none').map(k=>`<option value="${k}"${k===r.role?' selected':''}>${ROLE_T[k]}</option>`).join('')}</select>`:`<span class="pill">${esc(ROLE_T[r.role]||r.role)}</span>`}</div>`).join('')||'<div class="empty">Noch niemand.</div>'}
     <p class="sub" style="margin-top:16px">Neue Kollegen registrieren sich in der App und erscheinen dann hier als „Wartet auf Freigabe“.</p>
-    ${own&&upOk?`<p class="sub">Standorte: Ist bei einer Person ein Standort eingetragen, bearbeitet sie nur Teile dort (mit allen Unterorten) und bestätigt nur Lieferungen dorthin. ${hideOthers?'Andere Standorte sieht sie nicht.':'Alle anderen Standorte kann sie ansehen, aber nicht ändern.'} Ohne Eintrag: alle Standorte. Hauptadmins dürfen immer alles.</p>
-    <label class="chk1"><input type="checkbox" data-act="hideothers" ${hideOthers?'checked':''}> Beschränkte Personen sehen andere Standorte gar nicht</label>`:''}
+    ${own&&upOk?`<p class="sub">Standorte: Ist bei einer Person ein Standort eingetragen, bearbeitet sie nur Teile dort (mit allen Unterorten) und bestätigt nur Lieferungen dorthin. ${hideSet.hide?'Andere Standorte sieht sie standardmäßig nicht.':'Alle anderen Standorte kann sie standardmäßig ansehen, aber nicht ändern.'} Bei jeder Person kannst du das unter „Andere Standorte“ abweichend festlegen. Ohne Eintrag: alle Standorte. Hauptadmins dürfen immer alles.</p>
+    <label class="chk1"><input type="checkbox" data-act="hideothers" ${hideSet.hide?'checked':''}> Standard: Beschränkte Personen sehen andere Standorte gar nicht</label>`:''}
     ${own&&!upOk&&loaded?'<p class="hint">Standorte je Person: dafür einmal mengen-standorte.sql in Supabase ausführen.</p>':''}`;
   }else if(admTab==='sicherung'){
     h=backupView();
@@ -740,7 +742,11 @@ function upBox(r,own){
   if(!own)return mine.length?`<span class="upl"><span class="meta">Standorte: ${esc(mine.map(u=>pathText(u.place_id)).join(', '))}</span></span>`:'';
   const ex=new Set(mine.map(u=>u.place_id));
   return `<span class="upl"><span class="meta">Standorte:</span>${mine.length?mine.map(u=>`<span class="upchip">${esc(pathText(u.place_id))}<button class="linkbtn" data-uprm="${esc(r.user_id)}" data-pl="${esc(u.place_id)}" aria-label="Standort entfernen">×</button></span>`).join(''):'<span class="meta"><b>alle</b></span>'}
-  <select data-upadd="${esc(r.user_id)}" aria-label="Standort hinzufügen"><option value="">+ nur Standort …</option>${placeOptions('',ex,true)}</select></span>`;
+  <select data-upadd="${esc(r.user_id)}" aria-label="Standort hinzufügen"><option value="">+ nur Standort …</option>${placeOptions('',ex,true)}</select>${mine.length?visSel(r.user_id):''}</span>`;
+}
+function visSel(uid){
+  const v=hideSet.u[uid]||'';
+  return `<label class="upvis"><span class="meta">Andere Standorte:</span><select data-upvis="${esc(uid)}" aria-label="Andere Standorte sehen"><option value=""${v===''?' selected':''}>Standard (${hideSet.hide?'ausgeblendet':'ansehen'})</option><option value="all"${v==='all'?' selected':''}>ansehen</option><option value="own"${v==='own'?' selected':''}>ausblenden</option></select></label>`;
 }
 function showPlace(id){
   const p=placeById(id);if(!p)return toast('Diesen Ort gibt es nicht (mehr).');
@@ -1410,7 +1416,7 @@ async function loadAll(){
   items=data.map(fromRow);places=pl.data||[];people=pe.data||[];team=tm?.data||[];
   const lv=(st.data||[]).find(x=>x.key==='levels');if(lv&&Array.isArray(lv.value))levels=lv.value;
   lastBackup=(st.data||[]).find(x=>x.key==='last_backup')?.value||null;
-  hideOthers=(st.data||[]).find(x=>x.key==='hide_other_places')?.value===true;
+  {const hv=(st.data||[]).find(x=>x.key==='hide_other_places')?.value;hideSet=hv&&typeof hv==='object'&&!Array.isArray(hv)?{hide:hv.hide===true,u:hv.u&&typeof hv.u==='object'?{...hv.u}:{}}:{hide:hv===true,u:{}};hideOthers=hideFor(user.id)}
   const first=!loaded;loaded=true;if(first)route(location.hash.slice(1));render();
   if(pendingCode){const c=pendingCode;pendingCode=null;try{sessionStorage.removeItem('pb.teil')}catch(e){}doScan(c);const it=findCode(c);if(it)showItem(it.id)}
   if(pendingPlace){const o=pendingPlace;pendingPlace=null;try{sessionStorage.removeItem('pb.ort')}catch(e){}if(placeById(o)){if(scanMode==='find')showPlace(o);else doScan(placeLink(o))}}
@@ -1508,6 +1514,7 @@ function authErr(e){
   if(/api ?key/i.test(m))return 'Verbindung zum Server abgelehnt (Schlüssel). Bitte dem Ersteller der App melden.';
   return m||'Das hat nicht geklappt.';
 }
+{const ls=$('#layoutSel');if(ls){ls.value=document.documentElement.dataset.layout||'';ls.addEventListener('change',()=>{const v=ls.value;if(v)document.documentElement.dataset.layout=v;else delete document.documentElement.dataset.layout;try{localStorage.setItem('pb.layout',v)}catch(e){}toast('Aussehen: '+ls.selectedOptions[0].textContent)})}}
 function showAuth(){$('#boot').hidden=true;$('#app').hidden=true;$('#wait').hidden=true;$('#nav').hidden=true;$('#hx').hidden=true;$('#auth').hidden=false;$('#mode').textContent=''}
 let channel=null;
 function showApp(){
@@ -1659,7 +1666,8 @@ document.addEventListener('change',e=>{const t=e.target;
   if(t.id==='mvperson'){mv.target={type:'person',id:t.value};renderMode();return}
   if(t.id==='symfile'&&t.files[0]){const f=t.files[0];t.value='';symUpload(f);return}
   if(t.id==='outat'){basket.at=t.value;saveBasket();return}
-  if(t.dataset.act==='hideothers'){const v=!hideOthers;sb.from(T_SET).upsert({key:'hide_other_places',value:v}).then(({error})=>{if(error)return toast(dbErr(error));hideOthers=v;toast(v?'Andere Standorte werden für Beschränkte ausgeblendet':'Beschränkte sehen alle Standorte (nur ansehen)');render()});return}
+  if(t.dataset.upvis){const uid=t.dataset.upvis,nv={hide:hideSet.hide,u:{...hideSet.u}};if(t.value)nv.u[uid]=t.value;else delete nv.u[uid];t.disabled=true;sb.from(T_SET).upsert({key:'hide_other_places',value:nv}).then(({error})=>{t.disabled=false;if(error){render();return toast(dbErr(error))}hideSet=nv;hideOthers=hideFor(user.id);toast('Gespeichert');render()});return}
+  if(t.dataset.act==='hideothers'){const v=!hideSet.hide,nv={hide:v,u:{...hideSet.u}};sb.from(T_SET).upsert({key:'hide_other_places',value:nv}).then(({error})=>{if(error)return toast(dbErr(error));hideSet=nv;hideOthers=hideFor(user.id);toast(v?'Andere Standorte werden für Beschränkte ausgeblendet':'Beschränkte sehen alle Standorte (nur ansehen)');render()});return}
   if(t.id==='f-isqty'){const w=$('#f-qtyw');if(w)w.hidden=!t.checked;if(t.checked){const q=$('#f-qty');if(q&&!q.value)q.value='0'}return}
   if(t.dataset.bq){const it=items.find(i=>i.id===t.dataset.bq);if(it){basket.q[it.id]=Math.max(1,Math.min(it.qty,parseInt(t.value,10)||1));t.value=basket.q[it.id];saveBasket()}return}
   if(t.dataset.upadd){const uid=t.dataset.upadd,pl=t.value;if(!pl)return;t.disabled=true;sb.from(T_UP).insert({user_id:uid,place_id:pl}).then(({error})=>{if(error){t.disabled=false;t.value='';return toast(dbErr(error))}userPlaces.push({user_id:uid,place_id:pl});toast('Nur noch: '+pathText(pl)+(userPlaces.filter(u=>u.user_id===uid).length>1?' (und weitere)':''));render()});return}
