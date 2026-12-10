@@ -1559,9 +1559,9 @@ function authErr(e){
   if(/api ?key/i.test(m))return 'Verbindung zum Server abgelehnt (Schlüssel). Bitte dem Ersteller der App melden.';
   return m||'Das hat nicht geklappt.';
 }
-{const us=$('#uiSel');if(us){us.value=isNeu()?'neu':'';us.addEventListener('change',()=>{if(us.value)document.documentElement.dataset.ui='neu';else delete document.documentElement.dataset.ui;try{localStorage.setItem('pb.ui',us.value)}catch(e){}render();toast('Anordnung: '+us.selectedOptions[0].textContent)})}}
+{const us=$('#uiSel');if(us){us.value=isNeu()?'neu':'alt';us.addEventListener('change',()=>{if(us.value==='neu')document.documentElement.dataset.ui='neu';else delete document.documentElement.dataset.ui;try{localStorage.setItem('pb.ui2',us.value)}catch(e){}render();toast('Anordnung: '+us.selectedOptions[0].textContent)})}}
 document.addEventListener('click',e=>{const m=e.target.closest('details.more');document.querySelectorAll('details.more[open]').forEach(d=>{if(d!==m||e.target.closest('.menu'))d.open=false})});
-{const ls=$('#layoutSel');if(ls){ls.value=document.documentElement.dataset.layout||'';ls.addEventListener('change',()=>{const v=ls.value;if(v)document.documentElement.dataset.layout=v;else delete document.documentElement.dataset.layout;try{localStorage.setItem('pb.layout',v)}catch(e){}toast('Aussehen: '+ls.selectedOptions[0].textContent)})}}
+{const ls=$('#layoutSel');if(ls){ls.value=document.documentElement.dataset.layout||'signal';ls.addEventListener('change',()=>{const v=ls.value;if(v!=='signal')document.documentElement.dataset.layout=v;else delete document.documentElement.dataset.layout;try{localStorage.setItem('pb.lay2',v)}catch(e){}toast('Aussehen: '+ls.selectedOptions[0].textContent)})}}
 function showAuth(){$('#boot').hidden=true;$('#app').hidden=true;$('#wait').hidden=true;$('#nav').hidden=true;$('#hx').hidden=true;$('#auth').hidden=false;$('#mode').textContent=''}
 let channel=null;
 function showApp(){
