@@ -142,6 +142,11 @@ hochgezählt (Einsatzrucksack 1 → Einsatzrucksack 2), mehrere Kopien auf einma
 mitkopieren“ erscheint eine Liste aller Teile zum An- und Abhaken; die gewählten werden als neue Teile angelegt (ohne Seriennummer, mit neuem Etikett-Code, Erstprüfung offen;
 Mengenartikel mit gleicher Stückzahl).
 
+**Ordnerbaum und Farben:** Unter Verwaltung › Orte (und am PC im Inventar links) sind die Ordner eingeklappt;
+mit dem Pfeil auf- und zuklappen, oben „Alle aufklappen“, „Alle einklappen“ und „Ordner suchen“. Jeder Ordner hat
+automatisch eine eigene Farbe; im Ort-Fenster unter „Farbe“ lässt sich eine andere (oder für mehrere die gleiche)
+wählen, „Automatisch“ stellt zurück. Dafür braucht es die Spalte `color` aus `mengen-standorte.sql`.
+
 **Ordner umbenennen und löschen:** Ort bzw. Ordner antippen (Übersicht „Nach Ort“, Verwaltung › Orte oder im
 Inventar links im Ordnerbaum). Oben stehen „Umbenennen“ und „Löschen“. Ein Ordner mit Inhalt kann auch gelöscht
 werden: Unterordner werden mitgelöscht, die Teile kommen in einen Ordner, den man auswählt (vorgeschlagen ist der

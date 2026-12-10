@@ -777,3 +777,9 @@ begin
   end if;
   return new;
 end $$;
+
+-- ===================================================================== Farben für Ordner
+-- Leer = automatische Farbe in der App. Ändern dürfen es alle, die den Ort ändern dürfen.
+alter table public.pb_places add column if not exists color text;
+alter table public.pb_places drop constraint if exists pb_places_color_chk;
+alter table public.pb_places add constraint pb_places_color_chk check (color is null or color ~ '^#[0-9a-fA-F]{6}$');

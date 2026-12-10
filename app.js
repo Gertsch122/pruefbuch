@@ -93,6 +93,27 @@ const grp=k=>k==='ok'?'ok':k==='soon'?'soon':(k==='over'||k==='new')?'over':(k==
 const pill=s=>`<span class="pill p-${s.k}">${esc(s.t)}</span>`;
 
 /* ---------- Übersicht ---------- */
+/* ---------- Ordner-Farben und einklappbarer Baum ---------- */
+const PAL=['#2f6fed','#16a34a','#f97316','#9333ea','#dc2626','#0d9488','#ca8a04','#db2777','#8b5e34','#475569'];
+const PAL_N={'#2f6fed':'Blau','#16a34a':'Grün','#f97316':'Orange','#9333ea':'Lila','#dc2626':'Rot','#0d9488':'Türkis','#ca8a04':'Gelb','#db2777':'Pink','#8b5e34':'Braun','#475569':'Grau'};
+const colorOk=()=>!places.length||'color' in places[0];
+function placeColor(id,n=0){const p=placeById(id);if(!p||n>40)return PAL[0];if(p.color)return p.color;
+  const i=kids(p.parent_id).findIndex(x=>x.id===id);if(!p.parent_id)return PAL[Math.max(0,i)%PAL.length];
+  const pi=Math.max(0,PAL.indexOf(placeColor(p.parent_id,n+1)));return PAL[(pi+1+Math.max(0,i))%PAL.length]}
+let treeOpen=new Set();try{treeOpen=new Set(JSON.parse(localStorage.getItem('pb.open')||'[]'))}catch(e){}
+const saveOpen=()=>{try{localStorage.setItem('pb.open',JSON.stringify([...treeOpen]))}catch(e){}};
+let treeQ='';
+function treeMatch(id){const q=low(treeQ.trim());if(!q)return true;return [...subtree(id)].some(x=>low(placeById(x)?.name||'').includes(q))}
+function adminTree(pid=null,d=0){
+  const ks=kids(pid).filter(p=>placeShown(p.id)&&treeMatch(p.id));if(!ks.length)return '';
+  return `<ul class="ptree${d?'':' root'}">${ks.map(p=>{const sub=kids(p.id).filter(x=>placeShown(x.id)),open=!!treeQ.trim()||treeOpen.has(p.id),n=itemsAt(p.id).length,hit=treeQ.trim()&&low(p.name).includes(low(treeQ.trim()));
+    return `<li><div class="pnode${d?'':' top'}${hit?' hit':''}" style="--c:${placeColor(p.id)}">${sub.length?`<button class="tg" data-tog="${esc(p.id)}" aria-expanded="${open}" aria-label="${open?'Zuklappen':'Aufklappen'}"></button>`:'<span class="tg none"></span>'}<button class="nm" data-place="${esc(p.id)}">${esc(p.name)}</button><span class="cnt">${n} Teil${n===1?'':'e'}${sub.length&&!open?' · '+sub.length+' Ordner':''}</span></div>${sub.length&&open?adminTree(p.id,d+1):''}</li>`}).join('')}</ul>`}
+function colorBox(id){const p=placeById(id);if(!p||lvl()<3||!placeAllowed(id))return '';
+  if(!colorOk())return '<p class="hint">Farben wählen geht, sobald die aktuelle mengen-standorte.sql in Supabase ausgeführt wurde.</p>';
+  return `<div class="colpick"><span>Farbe</span>${PAL.map(c=>`<button class="sw" style="--c:${c}" data-setcol="${c}" data-id="${esc(id)}" aria-pressed="${p.color===c}" title="${PAL_N[c]}" aria-label="${PAL_N[c]}"></button>`).join('')}<button class="btn sm${p.color?'':' on'}" data-setcol="auto" data-id="${esc(id)}" aria-pressed="${!p.color}">Automatisch</button></div>`}
+async function setPlaceColor(id,c){const p=placeById(id);if(!p)return;const v=c==='auto'?null:c;
+  const {error}=await sb.from(T_PL).update({color:v}).eq('id',id);if(error)return toast(dbErr(error));
+  p.color=v;toast(v?'Farbe: '+PAL_N[v]:'Farbe automatisch');render();showPlace(id)}
 /* ---------- Anordnung „Einfach“ (Vorschau): Kacheln, Ordnerbaum, Menü unten ---------- */
 const isNeu=()=>document.documentElement.dataset.ui==='neu';
 const ICO={scan:'<path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3"/><path d="M7 12h10"/>',check:'<path d="M9 11l3 3 8-8"/><path d="M20 12v7a1 1 0 01-1 1H5a1 1 0 01-1-1V5a1 1 0 011-1h11"/>',out:'<path d="M3 7h13v10H3z"/><path d="M16 10h3l2 3v4h-5"/><circle cx="7" cy="18" r="1.6"/><circle cx="18" cy="18" r="1.6"/>',list:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/>',truck:'<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 19h16"/>',box:'<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',plus:'<path d="M12 5v14M5 12h14"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',lent:'<path d="M7 17L17 7M9 7h8v8"/>'};
@@ -118,8 +139,10 @@ function renderTree(){
   const act=items.filter(i=>!i.retired);
   const cnt=id=>{const t=subtree(id);return act.filter(i=>i.placeId&&!i.personId&&t.has(i.placeId)).length};
   const cur=personF&&personF.startsWith('__')?personF:placeF;
-  const B=(id,name,n,d)=>`<button class="tn${cur===id?' on':''}" data-tree="${esc(id)}" style="--d:${d}"><span>${esc(name)}</span><em>${n}</em></button>`;
-  const walk=(pid,d)=>kids(pid).filter(p=>placeShown(p.id)).map(p=>B(p.id,p.name,cnt(p.id),d)+(d<30?walk(p.id,d+1):'')).join('');
+  const B=(id,name,n,d,col)=>`<button class="tn${cur===id?' on':''}" data-tree="${esc(id)}" style="--d:${d}${col?';--c:'+col:''}"><span>${col?'<i class="dot"></i>':''}${esc(name)}</span><em>${n}</em></button>`;
+  const selChain=new Set(placeById(placeF)?chainOf(placeF).map(x=>x.id):[]);
+  const walk=(pid,d)=>kids(pid).filter(p=>placeShown(p.id)).map(p=>{const sub=kids(p.id).some(x=>placeShown(x.id)),open=treeOpen.has(p.id)||(selChain.has(p.id)&&p.id!==placeF);
+    return `<div class="tnw">${sub?`<button class="tg" data-tog="${esc(p.id)}" aria-expanded="${open}" aria-label="${open?'Zuklappen':'Aufklappen'}" style="--d:${d}"></button>`:''}${B(p.id,p.name,cnt(p.id),d,placeColor(p.id))}</div>`+(sub&&open&&d<30?walk(p.id,d+1):'')}).join('');
   const ex=[['__any','Persönlich zugewiesen',act.filter(i=>i.personId).length],['__transit','Unterwegs',transitItems().length],['__lent','Verliehen',lentItems().length],['__unsorted','Noch einzuräumen',unsortedItems().length],['__none','Ohne Ort',act.filter(i=>!i.placeId&&!i.personId).length]].filter(x=>x[2]);
   box.innerHTML=`<h3>Ordner</h3>${B('','Alle Orte',act.length,0)}${walk(null,0)}${ex.length?'<hr>'+ex.map(([k,t,n])=>B(k,t,n,0)).join(''):''}${lvl()>=3&&placeById(placeF)?`<button class="tn add" data-place="${esc(placeF)}">„${esc(placeById(placeF).name)}“ öffnen: umbenennen, löschen, Unterordner</button>`:''}${lvl()>=3?'<button class="tn add" data-tile="orte">+ Ordner anlegen</button>':''}`;
 }
@@ -767,10 +790,11 @@ function renderAdmin(){
   document.querySelectorAll('[data-admtab]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.admtab===admTab));
   const box=$('#adm');let h='';
   if(admTab==='orte'){
-    const tree=pid=>{const ks=kids(pid).filter(p=>placeShown(p.id));return ks.length?`<ul class="tree">${ks.map(p=>{const n=itemsAt(p.id).length;return `<li><button class="nm" data-place="${esc(p.id)}">${esc(p.name)}</button><span class="cnt">${n} Teil${n===1?'':'e'}</span>${tree(p.id)}</li>`}).join('')}</ul>`:''};
+
     h=`<p class="sub">Ebenen: ${levels.map((x,i)=>esc(levelName(i))).join(' › ')} › … – beliebig tief. Auf einen Ort tippen zum Anlegen von Unterordnern, Umbenennen, Verschieben, Löschen oder für das QR-Etikett.</p>
     ${limited()?`<p class="sub">Du verwaltest: <b>${esc(myPlacesText())}</b></p>`:`<form class="inrow addrow" id="addtop"><input id="addtopname" placeholder="Neuer ${esc(levelName(0))} (mehrere mit Komma)" aria-label="Name"><button class="btn pri sm">+ ${esc(levelName(0))}</button></form>`}
-    ${tree(null)||'<div class="empty">Noch keine Orte angelegt.</div>'}
+    ${places.length?`<div class="treebar"><input type="search" id="treeq" placeholder="Ordner suchen …" value="${esc(treeQ)}" aria-label="Ordner suchen"><button class="btn sm" data-tog="__all1">Alle aufklappen</button><button class="btn sm" data-tog="__all0">Alle einklappen</button></div>`:''}
+    <div id="ptree">${adminTree()||(places.length?'<p class="sub">Kein Ordner gefunden.</p>':'<div class="empty">Noch keine Orte angelegt.</div>')}</div>
     ${places.length?`<div class="acts" style="margin-top:18px"><button class="btn sm" data-act="printallplaces">QR-Etiketten aller Orte drucken</button></div>`:''}`;
   }else if(admTab==='personen'){
     const ps=[...people].sort((a,b)=>a.name.localeCompare(b.name,'de'));
@@ -812,13 +836,14 @@ function showPlace(id){
   const p=placeById(id);if(!p)return toast('Diesen Ort gibt es nicht (mehr).');
   openId=null;const ch=chainOf(id),d=ch.length,its=itemsAt(id),ks=kids(id),adm=lvl()>=3;
   const st=subtree(id);
-  openPanel(`<div class="ph"><h3>${esc(p.name)}</h3><button class="btn sm" data-act="close">Schließen</button></div><div class="pb">
+  openPanel(`<div class="ph" style="box-shadow:inset 6px 0 0 ${placeColor(id)}"><h3>${esc(p.name)}</h3><button class="btn sm" data-act="close">Schließen</button></div><div class="pb">
   <p class="crumbs">${ch.map((c,i)=>i<d-1?`<button class="nm" data-place="${esc(c.id)}">${esc(c.name)}</button> › `:`<b>${esc(c.name)}</b>`).join('')}<span class="meta"> · ${esc(levelName(d-1))}</span></p>
   <div class="tag"><div class="qr">${qrSvg(placeLink(id))}</div><div><b>${esc(levelName(d-1))}</b><code>${esc(pathText(id))}</code><p style="margin:8px 0 0">${its.length} Teil${its.length===1?'':'e'}${ks.length?' · '+ks.length+' Unterorte':''}</p></div></div>
   ${adm&&placeAllowed(id)?`<div class="acts placeed" style="margin:18px 0 0"><button class="btn" data-act="renplace" data-id="${esc(id)}">Umbenennen</button>${canDupPlace(id)?`<button class="btn" data-act="dupplace" data-id="${esc(id)}">Duplizieren</button>`:''}${canDelPlace(id)?`<button class="btn danger" data-act="delplace" data-id="${esc(id)}">Löschen</button>`:''}</div>`:''}
+  ${colorBox(id)}
   <div class="acts" style="margin-top:18px"><button class="btn" data-act="printplace" data-id="${esc(id)}">QR-Etikett drucken</button>${ks.length?`<button class="btn" data-act="printplacetree" data-id="${esc(id)}">Etiketten mit Unterorten</button>`:''}<button class="btn" data-act="invhere" data-id="${esc(id)}">Inventur hier</button>${adm?`<button class="btn" data-act="movehere" data-id="${esc(id)}">Teile hierher umlagern</button>`:''}<button class="btn" data-act="listplace" data-id="${esc(id)}">Im Inventar zeigen</button><button class="btn" data-act="reportplace" data-id="${esc(id)}">Bestandsliste drucken</button>${adm&&placeAllowed(id)&&its.some(i=>!i.retired&&!i.transferId)?`<button class="btn" data-act="placeout" data-id="${esc(id)}">Alle Teile an anderen Standort ausgeben</button>`:''}</div>
   ${putPlaceBox(id)}
-  ${ks.length||(adm&&d<maxDepth())?`<h3 class="h3s">${esc(levelName(d))}</h3>${ks.map(k=>{const n=itemsAt(k.id).length;return `<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><button class="nm" data-place="${esc(k.id)}">${esc(k.name)}</button><span class="cnt">${n}</span></div>`}).join('')}${adm&&d<maxDepth()&&placeAllowed(id)?`<form class="inrow addrow" id="addchild" data-parent="${esc(id)}"><input id="addchildname" placeholder="Neu: ${esc(levelName(d))}, z. B. Regal 1, Regal 2" aria-label="Name"><button class="btn sm pri">Anlegen</button></form><p class="hint addhint">Mehrere auf einmal: mit Komma trennen (Regal A, Regal B, Kühlraum) oder als Bereich (Fach 1-10 legt Fach 1 bis Fach 10 an).</p>`:''}`:''}
+  ${ks.length||(adm&&d<maxDepth())?`<h3 class="h3s">${esc(levelName(d))}</h3>${ks.map(k=>{const n=itemsAt(k.id).length;return `<div class="row crow" style="grid-template-columns:minmax(0,1fr) auto;--c:${placeColor(k.id)}"><button class="nm" data-place="${esc(k.id)}">${esc(k.name)}</button><span class="cnt">${n}</span></div>`}).join('')}${adm&&d<maxDepth()&&placeAllowed(id)?`<form class="inrow addrow" id="addchild" data-parent="${esc(id)}"><input id="addchildname" placeholder="Neu: ${esc(levelName(d))}, z. B. Regal 1, Regal 2" aria-label="Name"><button class="btn sm pri">Anlegen</button></form><p class="hint addhint">Mehrere auf einmal: mit Komma trennen (Regal A, Regal B, Kühlraum) oder als Bereich (Fach 1-10 legt Fach 1 bis Fach 10 an).</p>`:''}`:''}
   <h3 class="h3s">Teile hier${ks.length?' (mit Unterorten)':''}</h3>
   ${its.length?its.sort((a,b)=>a.name.localeCompare(b.name,'de')).map(i=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}<span class="meta">${esc(sn(i))}${i.placeId!==id?' · '+esc(pathText(i.placeId).split(' › ').slice(d).join(' › ')):''}</span></button>${pill(status(i))}</div>`).join(''):'<div class="empty">Hier ist noch nichts.</div>'}
   ${staffBox(id)}
@@ -1660,6 +1685,7 @@ function authErr(e){
   if(/api ?key/i.test(m))return 'Verbindung zum Server abgelehnt (Schlüssel). Bitte dem Ersteller der App melden.';
   return m||'Das hat nicht geklappt.';
 }
+document.addEventListener('input',e=>{if(e.target.id==='treeq'){treeQ=e.target.value;$('#ptree').innerHTML=adminTree()||'<p class="sub">Kein Ordner gefunden.</p>'}});
 {const us=$('#uiSel');if(us){us.value=isNeu()?'neu':'alt';us.addEventListener('change',()=>{if(us.value==='neu')document.documentElement.dataset.ui='neu';else delete document.documentElement.dataset.ui;try{localStorage.setItem('pb.ui2',us.value)}catch(e){}render();toast('Anordnung: '+us.selectedOptions[0].textContent)})}}
 document.addEventListener('click',e=>{const m=e.target.closest('details.more');document.querySelectorAll('details.more[open]').forEach(d=>{if(d!==m||e.target.closest('.menu'))d.open=false})});
 {const ls=$('#layoutSel');if(ls){ls.value=document.documentElement.dataset.layout||'signal';ls.addEventListener('change',()=>{const v=ls.value;if(v!=='signal')document.documentElement.dataset.layout=v;else delete document.documentElement.dataset.layout;try{localStorage.setItem('pb.lay2',v)}catch(e){}toast('Aussehen: '+ls.selectedOptions[0].textContent)})}}
@@ -1695,6 +1721,8 @@ document.addEventListener('click',e=>{
   else if(t.id==='forgotBtn'){setAuthMode(authMode==='forgot'?'login':'forgot')}
   else if(d.open)showItem(d.open);
   else if(d.tile)tileGo(d.tile);
+  else if(d.tog){if(d.tog==='__all1')places.forEach(p=>treeOpen.add(p.id));else if(d.tog==='__all0')treeOpen.clear();else if(treeOpen.has(d.tog))treeOpen.delete(d.tog);else treeOpen.add(d.tog);saveOpen();if($('#ptree'))$('#ptree').innerHTML=adminTree()||'<p class="sub">Kein Ordner gefunden.</p>';renderTree()}
+  else if(d.setcol)setPlaceColor(d.id,d.setcol);
   else if(d.tree!==undefined){const v=d.tree;if(['__any','__transit','__lent','__unsorted'].includes(v)){personF=v;placeF=''}else{placeF=v;personF=''}sel.clear();renderInventory()}
   else if(d.place&&!d.staffrm)showPlace(d.place);
   else if(d.person)showPerson(d.person);
