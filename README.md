@@ -24,6 +24,7 @@ Prüfungen mit Checkliste dokumentieren und fällige oder gesperrte Teile im Bli
 | `supabase/rechte-orte.sql` | Rechte, Orte in bis zu 4 Ebenen, Personen, Verlauf, einmal ausführen |
 | `supabase/ausgabe-verleih.sql` | Ausgabe an Standorte, Verleih, Wareneingang mit Lieferschein, danach ausführen |
 | `supabase/lieferung-bestaetigen.sql` | Ausgabe mit Empfangsbestätigung und Zuständigen je Standort, danach ausführen |
+| `supabase/symbolbild.sql` | Symbolbild pro Teil, einmal ausführen |
 | `supabase/seed.sql` | optional: 13 Beispielteile |
 
 ## Einrichtung
@@ -146,4 +147,14 @@ Rolle einmal unter „Team & Rechte“ übernehmen.
   oder PDF hochladen, dann die gelieferten Teile zubuchen (Code scannen: bekannte Teile werden verknüpft,
   neue gleich angelegt; „+ gleiches“ für mehrere gleiche Teile). Im Teil steht dann, aus welchem
   Wareneingang es kommt.
+
+## Symbolbild
+
+Im Formular „Bild suchen“ (oder in der Teil-Ansicht „Symbolbild suchen“):
+- **Von der Herstellerseite:** ist der Link zur Herstellerseite eingetragen, wird deren Produktbild geholt (über microlink.io, kostenlos bis 50 Abrufe am Tag).
+- **Freie Bilder:** Suche in Wikimedia Commons nach Hersteller, Modell und Bezeichnung.
+- **Selbst suchen:** „In Google Bilder suchen“ öffnet die Suche; Bildadresse kopieren und einfügen. Eine Produktseite geht auch, dann wird ihr Bild geholt. Bilder lassen sich auch direkt einfügen oder als Datei hochladen.
+
+Das Bild erscheint in der Teil-Ansicht, im Inventar und beim Scannen. „Weiteres gleiches Teil“ und gleiche Artikelnummern übernehmen es.
+Bilder aus dem Internet werden nur verlinkt; verschwindet das Bild beim Anbieter, fehlt es auch hier. Hochgeladene Bilder liegen im eigenen Speicher.
 

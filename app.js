@@ -31,9 +31,9 @@ const lvl=()=>LV[role]||0;
 const T_PL='pb_places', T_PE='pb_people', T_ROLES='pb_roles', T_SET='pb_settings', T_MV='pb_moves';
 
 /* ---------- Datenzuordnung ---------- */
-const fromRow=r=>({id:r.id,name:r.name,maker:r.maker||'',model:r.model||'',serial:r.serial,tag:r.tag,batch:r.batch||'',category:r.category||'Sonstiges',location:r.location||'',assignee:r.assignee||'',firstUse:r.first_use||'',expiry:r.expiry||'',interval:r.interval_months||12,notes:r.notes||'',retired:!!r.retired,made:r.made||'',life:r.life_years??null,manual:r.manual_url||'',placeId:r.place_id||null,personId:r.person_id||null,transferId:r.transfer_id||null,
+const fromRow=r=>({id:r.id,name:r.name,maker:r.maker||'',model:r.model||'',serial:r.serial,tag:r.tag,batch:r.batch||'',category:r.category||'Sonstiges',location:r.location||'',assignee:r.assignee||'',firstUse:r.first_use||'',expiry:r.expiry||'',interval:r.interval_months||12,notes:r.notes||'',retired:!!r.retired,made:r.made||'',life:r.life_years??null,manual:r.manual_url||'',placeId:r.place_id||null,personId:r.person_id||null,transferId:r.transfer_id||null,image:r.image_url||'',
   inspections:(r[T_INSP]||[]).map(x=>({id:x.id,date:x.date,result:x.result,by:x.inspector,notes:x.notes||'',checks:x.checks||{}}))});
-const toRow=it=>({id:it.id,name:it.name,maker:it.maker||'',model:it.model||'',serial:it.serial,tag:it.tag||it.serial,batch:it.batch||'',category:it.category||'Sonstiges',place_id:it.placeId||null,person_id:it.personId||null,first_use:it.firstUse||null,expiry:it.expiry||null,interval_months:+it.interval||12,notes:it.notes||'',retired:!!it.retired,made:it.made||null,life_years:it.life??null,manual_url:it.manual||''});
+const toRow=it=>({id:it.id,name:it.name,maker:it.maker||'',model:it.model||'',serial:it.serial,tag:it.tag||it.serial,batch:it.batch||'',category:it.category||'Sonstiges',place_id:it.placeId||null,person_id:it.personId||null,first_use:it.firstUse||null,expiry:it.expiry||null,interval_months:+it.interval||12,notes:it.notes||'',retired:!!it.retired,made:it.made||null,life_years:it.life??null,manual_url:it.manual||'',image_url:it.image||''});
 const LIFE_COLS=['made','life_years','manual_url'];let lifeOk=true;
 const lifeStr=v=>v===0?'unbegrenzt':v>0?String(v):'';
 const lifeText=v=>v===0?'unbegrenzt (laut Hersteller)':v>0?v+' Jahre ab Herstellung':'';
@@ -128,8 +128,9 @@ function renderInventory(){
   $('#bulk').hidden=!sel.size;$('#bulkn').textContent=sel.size+' ausgewählt';
   const all=v.length&&v.every(i=>sel.has(i.id));
   $('#tbl').innerHTML=v.length?`<thead><tr><th><input type="checkbox" id="selall" aria-label="Alle auswählen" ${all?'checked':''}></th><th>Ausrüstung</th><th>Kategorie</th><th>Ort / Person</th><th>Nächste Prüfung</th><th>Status</th></tr></thead><tbody>`+
-    v.map(i=>{const s=status(i);return `<tr class="${sel.has(i.id)?'sel':''}"><td data-l="Auswahl"><input type="checkbox" data-sel="${esc(i.id)}" ${sel.has(i.id)?'checked':''} aria-label="Auswählen"></td><td data-l="Ausrüstung"><span><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}</button><small>${esc(i.serial)}${i.maker?' · '+esc(i.maker):''}</small></span></td><td data-l="Kategorie">${esc(i.category)}</td><td data-l="Ort / Person"><span>${i.personId?`<small>Person</small>${esc(personName(i.personId))}`:esc(pathText(i.placeId)||'–')}${i.transferId?`<small class="warn">${esc(lentText(i))}</small>`:''}</span></td><td data-l="Nächste Prüfung" class="nowrap">${s.due?fmt(s.due):s.k==='new'?'vor Erstnutzung':'–'}</td><td data-l="Status">${pill(s)}${isTransit(i)?' <span class="pill p-new">Unterwegs</span>':i.transferId?' <span class="pill p-lent">Verliehen</span>':''}</td></tr>`}).join('')+'</tbody>'
+    v.map(i=>{const s=status(i);return `<tr class="${sel.has(i.id)?'sel':''}"><td data-l="Auswahl"><input type="checkbox" data-sel="${esc(i.id)}" ${sel.has(i.id)?'checked':''} aria-label="Auswählen"></td><td data-l="Ausrüstung"><span class="nmimg">${symHtml(i.image,'ithumb')}<span><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}</button><small>${esc(i.serial)}${i.maker?' · '+esc(i.maker):''}</small></span></span></td><td data-l="Kategorie">${esc(i.category)}</td><td data-l="Ort / Person"><span>${i.personId?`<small>Person</small>${esc(personName(i.personId))}`:esc(pathText(i.placeId)||'–')}${i.transferId?`<small class="warn">${esc(lentText(i))}</small>`:''}</span></td><td data-l="Nächste Prüfung" class="nowrap">${s.due?fmt(s.due):s.k==='new'?'vor Erstnutzung':'–'}</td><td data-l="Status">${pill(s)}${isTransit(i)?' <span class="pill p-new">Unterwegs</span>':i.transferId?' <span class="pill p-lent">Verliehen</span>':''}</td></tr>`}).join('')+'</tbody>'
     :`<tbody><tr><td><div class="empty">Keine Treffer. ${query?'Suche anpassen oder ':''}<button class="btn sm need3" data-act="new">Ausrüstung anlegen</button></div></td></tr></tbody>`;
+  if(v.some(i=>i.image&&i.image.startsWith('sb:')))fillThumbs($('#tbl'));
 }
 
 /* ---------- Codes auswerten ---------- */
@@ -208,9 +209,9 @@ function doScan(code){
   route('scannen');
   const r=$('#scanres');
   if(it){const s=status(it);
-    r.innerHTML=`<p class="sub" style="margin:0 0 6px;overflow-wrap:anywhere">Gefunden für <b>${esc(p.raw)}</b></p><h3 style="font-size:28px">${esc(it.name)}</h3><p style="margin:8px 0 14px">${pill(s)}</p><div class="facts" style="margin:0 0 18px"><div><span>Seriennummer</span><b>${esc(it.serial)}</b></div><div><span>${it.personId?'Bei Person':'Ort'}</span><b>${esc(whereText(it).replace(/^Person: /,'')||'–')}</b></div><div><span>Letzte Prüfung</span><b>${last(it)?fmt(last(it).date):'–'}</b></div><div><span>Nächste Prüfung</span><b>${s.due?fmt(s.due):'–'}</b></div></div>${itemXferBox(it)}<div class="acts"><button class="btn pri need2" data-insp="${esc(it.id)}">Prüfung durchführen</button><button class="btn" data-open="${esc(it.id)}">Details</button></div>`;
+    r.innerHTML=`<p class="sub" style="margin:0 0 6px;overflow-wrap:anywhere">Gefunden für <b>${esc(p.raw)}</b></p>${symHtml(it.image,'symscan')}<h3 style="font-size:28px">${esc(it.name)}</h3><p style="margin:8px 0 14px">${pill(s)}</p><div class="facts" style="margin:0 0 18px"><div><span>Seriennummer</span><b>${esc(it.serial)}</b></div><div><span>${it.personId?'Bei Person':'Ort'}</span><b>${esc(whereText(it).replace(/^Person: /,'')||'–')}</b></div><div><span>Letzte Prüfung</span><b>${last(it)?fmt(last(it).date):'–'}</b></div><div><span>Nächste Prüfung</span><b>${s.due?fmt(s.due):'–'}</b></div></div>${itemXferBox(it)}<div class="acts"><button class="btn pri need2" data-insp="${esc(it.id)}">Prüfung durchführen</button><button class="btn" data-open="${esc(it.id)}">Details</button></div>`;
   } else r.innerHTML=`<p class="sub" style="margin:0 0 6px">Neuer Code, noch keinem Teil zugeordnet</p><h3 style="font-size:28px;overflow-wrap:anywhere">${esc(p.serial)}</h3>${p.serial!==p.raw?`<p class="sub" style="margin:4px 0 14px;overflow-wrap:anywhere">Gelesen: ${esc(p.raw)}</p>`:'<p></p>'}${codeFacts(p)}<button class="btn pri need3" data-newcode="${esc(code)}">Als neue Ausrüstung anlegen</button><p class="sub only-lt3" style="margin:8px 0 0">Neue Teile legen Admins an.</p>`;
-  renderRecent();
+  renderRecent();fillThumbs(r);
   r.scrollIntoView({block:'nearest'});
 }
 function renderRecent(){
@@ -399,6 +400,64 @@ async function deletePhoto(id){
   await sb.storage.from(BUCKET).remove([p.path]);toast('Foto gelöscht');
 }
 
+/* ---------- Symbolbild: aus dem Internet suchen oder einfügen ---------- */
+// gespeichert wird entweder eine Bildadresse (https://…) oder "sb:PFAD" für ein hochgeladenes Bild im Speicher
+let imgOk=true;
+const symHtml=(v,cls)=>!v?'':v.startsWith('sb:')?`<img class="${cls}" data-path="${esc(v.slice(3))}" alt="" loading="lazy">`:safeUrl(v)?`<img class="${cls}" src="${esc(v)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.classList.add('broken')">`:'';
+const isImgUrl=u=>/\.(jpe?g|png|webp|gif|avif)(\?|#|$)/i.test(u)||/^https?:\/\/[^/]*(upload\.wikimedia\.org|images\.|img\.|cdn\.)/i.test(u);
+function symQuery(){const g=k=>($('#f-'+k)?.value||'').trim();return [g('maker'),g('model'),g('name')].filter(Boolean).join(' ')}
+function symSet(v){const h=$('#f-image');if(!h)return;h.value=v||'';const p=$('#symprev');p.innerHTML=v?symHtml(v,'symimg'):'<span class="meta">Kein Bild</span>';fillThumbs(p);$('[data-act=symclear]').hidden=!v}
+function symCand(list){return list.length?`<div class="symgrid">${list.map(u=>`<button type="button" class="symc" data-sympick="${esc(u)}" aria-label="Dieses Bild nehmen">${symHtml(u,'symimg')}</button>`).join('')}</div>`:''}
+async function symFromPage(url){ // Produktbild einer Webseite (og:image) über microlink.io
+  try{const r=await fetch('https://api.microlink.io/?url='+encodeURIComponent(url));const j=await r.json();
+    const u=j?.data?.image?.url;return u&&safeUrl(u)?[u]:[]}catch(e){return []}
+}
+async function symWikimedia(q){
+  try{const r=await fetch('https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrlimit=12&prop=imageinfo&iiprop=url|mime&iiurlwidth=400&gsrsearch='+encodeURIComponent(q));
+    const j=await r.json();return Object.values(j?.query?.pages||{}).sort((a,b)=>(a.index||0)-(b.index||0)).map(p=>p.imageinfo?.[0]).filter(x=>x&&/^image\/(jpeg|png|webp)/.test(x.mime)&&x.thumburl).map(x=>x.thumburl)}catch(e){return []}
+}
+async function symSearch(){
+  const box=$('#sympick');if(!box)return;box.hidden=false;
+  const q=symQuery(),man=safeUrl(($('#f-manual')?.value||'').trim().replace(/^(?!https?:\/\/)(?=\S)/,'https://'));
+  box.innerHTML=`<p class="sub" style="margin:0 0 8px">${q?'Suche nach: <b>'+esc(q)+'</b>':'Tipp: erst Bezeichnung, Hersteller oder Modell eintragen.'}</p>
+  ${man?'<h4>Von der Herstellerseite</h4><div id="symman"><p class="meta">Wird geladen …</p></div>':''}
+  ${q?'<h4>Freie Bilder (Wikimedia)</h4><div id="symwm"><p class="meta">Wird gesucht …</p></div>':''}
+  <h4>Selbst im Internet suchen</h4>
+  <p class="meta" style="margin:0 0 8px">Bild in der Suche lange antippen bzw. rechts klicken → „Bildadresse kopieren“ und hier einfügen. Eine Produktseite geht auch, dann wird ihr Bild geholt.</p>
+  <div class="acts" style="margin:0 0 10px">${q?`<a class="btn sm" href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(q)}" target="_blank" rel="noopener">In Google Bilder suchen</a>`:''}<label class="btn sm symfile">Bild-Datei wählen<input type="file" accept="image/*" id="symfile"></label></div>
+  <span class="inrow"><input id="symurl" placeholder="Bildadresse oder Produktseite einfügen (oder Bild einfügen)" autocomplete="off" inputmode="url" autocapitalize="off" spellcheck="false" aria-label="Bildadresse"><button type="button" class="btn sm y" data-act="symurl">Übernehmen</button></span>
+  <div id="symres"></div>
+  <div class="acts" style="margin-top:10px"><button type="button" class="btn sm" data-act="symclose">Fertig</button></div>`;
+  if(man)symFromPage(man).then(l=>{const el=$('#symman');if(el)el.innerHTML=symCand(l)||'<p class="meta">Auf dieser Seite wurde kein Bild gefunden.</p>'});
+  if(q)symWikimedia(q).then(async l=>{if(!l.length&&q.split(' ').length>1)l=await symWikimedia(q.split(' ').slice(-2).join(' '));const el=$('#symwm');if(el)el.innerHTML=symCand(l)||'<p class="meta">Nichts Passendes gefunden.</p>'});
+}
+function cleanImgUrl(u){u=u.trim();if(u&&!/^https?:\/\//i.test(u))u='https://'+u;
+  try{const x=new URL(u);const g=x.searchParams.get('imgurl')||x.searchParams.get('mediaurl');if(g&&/google|bing/.test(x.hostname))return g}catch(e){return ''}return u}
+async function symFromInput(){
+  const inp=$('#symurl');if(!inp)return;const u=cleanImgUrl(inp.value);if(!safeUrl(u))return toast('Bitte eine gültige Adresse einfügen.');
+  if(isImgUrl(u)){symSet(u);inp.value='';return toast('Symbolbild übernommen')}
+  // könnte trotzdem ein Bild sein: probeweise laden, sonst als Produktseite behandeln
+  const ok=await new Promise(res=>{const i=new Image();i.referrerPolicy='no-referrer';i.onload=()=>res(i.naturalWidth>0);i.onerror=()=>res(false);i.src=u;setTimeout(()=>res(false),6000)});
+  if(ok){symSet(u);inp.value='';return toast('Symbolbild übernommen')}
+  $('#symres').innerHTML='<p class="meta">Bild der Seite wird gesucht …</p>';
+  const l=await symFromPage(u);$('#symres').innerHTML=l.length?'<p class="meta">Gefunden – zum Übernehmen antippen:</p>'+symCand(l):'<p class="meta">Auf dieser Seite wurde kein Bild gefunden. Bitte direkt die Bildadresse kopieren.</p>';fillThumbs($('#symres'));
+}
+async function symUpload(file){
+  if(!file||!/^image\//.test(file.type||''))return toast('Bitte ein Bild wählen.');
+  if(!photosOk)return toast('Bilder hochladen geht erst mit fotos.sql in Supabase.');
+  toast('Bild wird hochgeladen …');
+  try{const blob=await shrink(file,800,0.85),path='symbol/'+uuid()+'.jpg';
+    const up=await sb.storage.from(BUCKET).upload(path,blob,{contentType:'image/jpeg',upsert:false});if(up.error)throw up.error;
+    photoUrls[path]=URL.createObjectURL(blob);symSet('sb:'+path);toast('Symbolbild übernommen')}
+  catch(e){toast('Bild konnte nicht hochgeladen werden: '+(dbErr(e)))}
+}
+function symBlock(it){
+  return `<div class="l w symedit"><span>Symbolbild</span><div class="symbox"><span class="symprev" id="symprev">${it.image?symHtml(it.image,'symimg'):'<span class="meta">Kein Bild</span>'}</span>
+  <span class="acts"><button type="button" class="btn sm" data-act="symsearch">Bild suchen</button><button type="button" class="btn sm" data-act="symclear" ${it.image?'':'hidden'}>Entfernen</button></span></div>
+  <input type="hidden" id="f-image" value="${esc(it.image||'')}"><div id="sympick" class="sympick" hidden></div>
+  ${imgOk?'':'<small class="hint">Wird erst gespeichert, wenn symbolbild.sql in Supabase ausgeführt wurde.</small>'}</div>`;
+}
+
 /* ---------- Panel ---------- */
 function openPanel(html){$('#panel').innerHTML=html;$('#ov').classList.add('on');document.body.style.overflow='hidden';const f=$('#panel').querySelector('input,button');f&&f.focus()}
 function closePanel(){$('#ov').classList.remove('on');document.body.style.overflow='';openId=null;rcptCtx=null}
@@ -407,12 +466,13 @@ function showItem(id){
   const it=items.find(i=>i.id===id);if(!it)return closePanel();openId=id;
   const s=status(it), h=(it.inspections||[]).slice().sort((a,b)=>a.date<b.date?1:-1);
   openPanel(`<div class="ph"><h3>${esc(it.name)}</h3><button class="btn sm" data-act="close" aria-label="Schließen">Schließen</button></div><div class="pb">
+  ${it.image?`<div class="symshow">${symHtml(it.image,'symbig')}</div>`:''}
   <div class="tag"><div class="qr">${qrSvg(appLink(it))}</div><div><b>${esc(it.category)}</b><code>${esc(it.tag||it.serial)}</code><p style="margin:8px 0 0">${s.due?'Nächste Prüfung '+fmt(s.due):esc(s.t)}</p></div></div>
   <p style="margin:16px 0 0">${pill(s)}${isTransit(it)?' <span class="pill p-new">Unterwegs</span>':it.transferId?' <span class="pill p-lent">Verliehen</span>':''}</p>
   ${itemXferBox(it)}
   <div class="facts">${[['Hersteller',it.maker],['Modell',it.model],['Seriennummer',it.serial],['Charge',it.batch],[it.personId?'Bei Person':'Ort',whereText(it).replace(/^Person: /,'')],['Erstnutzung',fmt(it.firstUse)],['Herstelldatum',it.made?fmt(it.made):''],['Lebensdauer',lifeText(it.life)],['Lebensdauer bis',it.expiry?fmt(it.expiry):it.life===0?'unbegrenzt':''],['Prüfintervall',(it.interval||12)+' Monate'],['Letzte Prüfung',last(it)?fmt(last(it).date):'–']].map(([k,v])=>`<div><span>${k}</span><b>${esc(v||'–')}</b></div>`).join('')}</div>
   ${it.notes?`<p style="margin:-6px 0 20px">${esc(it.notes)}</p>`:''}
-  <div class="acts">${it.retired?'':`<button class="btn pri need2" data-insp="${esc(it.id)}">Prüfung durchführen</button>`}<button class="btn need2" data-edit="${esc(it.id)}">Bearbeiten</button>${it.placeId&&!it.personId?`<button class="btn" data-place="${esc(it.placeId)}">Ort anzeigen</button>`:''}${it.personId?`<button class="btn" data-person="${esc(it.personId)}">Person anzeigen</button>`:''}${safeUrl(it.manual)?`<a class="btn" href="${esc(it.manual)}" target="_blank" rel="noopener">Gebrauchsanleitung</a>`:''}${it.retired||it.transferId?'':`<button class="btn need3" data-tobasket="${esc(it.id)}">Ausgeben / Verleihen</button>`}<button class="btn need3" data-dup="${esc(it.id)}">Weiteres gleiches Teil</button><button class="btn" data-copy="${esc(appLink(it))}" data-copymsg="Link kopiert">Link kopieren</button>${'NDEFReader' in window?`<button class="btn need2" data-nfcw="${esc(it.id)}">NFC-Chip beschreiben</button>`:''}<button class="btn" data-act="printitem" data-id="${esc(it.id)}">Etikett drucken</button><button class="btn need3" data-retire="${esc(it.id)}">${it.retired?'Reaktivieren':'Ausmustern'}</button><button class="btn danger need3" data-del="${esc(it.id)}">Löschen</button></div>
+  <div class="acts">${it.retired?'':`<button class="btn pri need2" data-insp="${esc(it.id)}">Prüfung durchführen</button>`}<button class="btn need2" data-edit="${esc(it.id)}">Bearbeiten</button>${it.image?'':`<button class="btn need2" data-symfor="${esc(it.id)}">Symbolbild suchen</button>`}${it.placeId&&!it.personId?`<button class="btn" data-place="${esc(it.placeId)}">Ort anzeigen</button>`:''}${it.personId?`<button class="btn" data-person="${esc(it.personId)}">Person anzeigen</button>`:''}${safeUrl(it.manual)?`<a class="btn" href="${esc(it.manual)}" target="_blank" rel="noopener">Gebrauchsanleitung</a>`:''}${it.retired||it.transferId?'':`<button class="btn need3" data-tobasket="${esc(it.id)}">Ausgeben / Verleihen</button>`}<button class="btn need3" data-dup="${esc(it.id)}">Weiteres gleiches Teil</button><button class="btn" data-copy="${esc(appLink(it))}" data-copymsg="Link kopiert">Link kopieren</button>${'NDEFReader' in window?`<button class="btn need2" data-nfcw="${esc(it.id)}">NFC-Chip beschreiben</button>`:''}<button class="btn" data-act="printitem" data-id="${esc(it.id)}">Etikett drucken</button><button class="btn need3" data-retire="${esc(it.id)}">${it.retired?'Reaktivieren':'Ausmustern'}</button><button class="btn danger need3" data-del="${esc(it.id)}">Löschen</button></div>
   ${photoSection(it)}
   <details class="nfchelp"><summary>NFC-Chip oder QR-Etikett für dieses Teil</summary>
   <p>Der QR-Code oben und ein NFC-Chip mit diesem Link öffnen das Teil direkt im Prüfbuch, auch mit der normalen Handykamera oder beim iPhone ohne Knopf.</p>
@@ -427,8 +487,8 @@ function showItem(id){
 }
 function editForm(it,code,tpl){
   clearPend('edit');
-  const n=!it,pc=parseCode(code||'');it=it||{id:uuid(),name:'',maker:'',model:pc.ref,serial:pc.serial,tag:pc.raw,batch:pc.batch,category:'',placeId:null,personId:null,firstUse:ds(today()),expiry:pc.expiry,interval:12,notes:'',retired:false,made:pc.mfg,life:null,manual:'',inspections:[]};
-  if(n&&tpl)['name','maker','model','category','placeId','personId','batch','interval','life','manual'].forEach(k=>it[k]=tpl[k]);
+  const n=!it,pc=parseCode(code||'');it=it||{id:uuid(),name:'',maker:'',model:pc.ref,serial:pc.serial,tag:pc.raw,batch:pc.batch,category:'',placeId:null,personId:null,firstUse:ds(today()),expiry:pc.expiry,interval:12,notes:'',retired:false,made:pc.mfg,life:null,manual:'',image:'',inspections:[]};
+  if(n&&tpl)['name','maker','model','category','placeId','personId','batch','interval','life','manual','image'].forEach(k=>it[k]=tpl[k]);
   const F=(k,l,t='text',w='')=>`<label class="l ${w}">${l}${SUG.includes(k)?`<span class="sugw"><input id="f-${k}" type="text" value="${esc(it[k])}" data-sug="${k}" autocomplete="off"${k==='category'?' placeholder="z. B. Karabiner"':''}></span>`:`<input id="f-${k}" type="${t}" value="${esc(it[k])}"${t==='number'?' min="1" max="60"':''}>`}</label>`;
   openPanel(`<div class="ph"><h3>${n?'Neue Ausrüstung':'Bearbeiten'}</h3><button class="btn sm" data-act="close">Abbrechen</button></div><form class="pb" id="editf" data-id="${esc(it.id)}" data-new="${n}">
   <div class="f">${F('name','Bezeichnung *','text','w')}
@@ -437,12 +497,13 @@ function editForm(it,code,tpl){
   <label class="l">Lebensdauer (Jahre ab Herstellung)<span class="sugw"><input id="f-life" type="text" inputmode="text" value="${esc(lifeStr(it.life))}" data-sug="life" autocomplete="off" placeholder="z. B. 10 oder unbegrenzt"></span></label>
   <label class="l">Lebensdauer bis<input id="f-expiry" type="date" value="${esc(it.expiry)}"><small class="hint" id="f-exphint">&nbsp;</small></label>${F('interval','Prüfintervall (Monate)','number')}
   <label class="l w">Gebrauchsanleitung / Herstellerseite (Link)<input id="f-manual" type="text" inputmode="url" autocapitalize="off" spellcheck="false" value="${esc(it.manual)}" placeholder="https://…" autocomplete="off"></label>
+  ${symBlock(it)}
   ${lifeOk?'':'<p class="hint w" style="grid-column:1/-1">Hinweis: Herstelldatum, Lebensdauer und Anleitung werden erst gespeichert, wenn lebensdauer.sql in Supabase ausgeführt wurde.</p>'}
   <label class="l w">Notizen<textarea id="f-notes" rows="3">${esc(it.notes)}</textarea></label></div>
   <p class="l" style="margin:16px 0 6px;font-weight:600;font-size:14px">Fotos${n?'':' hinzufügen'}</p>${pendBox('edit')}
   <p id="ferr" style="color:var(--bad)" hidden></p>
   <div class="acts" style="margin-top:18px"><button class="btn pri">Speichern</button></div></form>`);
-  $('#editf').dataset.ivauto=n&&!tpl?'1':'';
+  $('#editf').dataset.ivauto=n&&!tpl?'1':'';fillThumbs($('#panel'));
   {const L=it.life;$('#editf').dataset.expauto=!it.expiry||(it.made&&L>0&&addYears(it.made,L)===it.expiry)?'1':'';recalcExpiry(true)}
   if(n&&tpl){$('#f-serial').focus();return}
   if(n&&it.model)applyTemplate('model',it.model,true);
@@ -479,6 +540,7 @@ function recalcExpiry(init){const f=$('#editf');if(!f)return;const h=$('#f-exphi
 function applyTemplate(k,v,quiet){const f=$('#editf');if(!f||!v)return;const lv=v.trim().toLowerCase();
   const src=[...items].reverse().find(i=>i.id!==f.dataset.id&&String(i[k]||'').trim().toLowerCase()===lv);if(!src)return;
   const done=[];['name','maker','model','category','manual'].forEach(x=>{const el=$('#f-'+x);if(el&&!el.value.trim()&&src[x]){el.value=src[x];done.push(x)}});
+  if($('#f-image')&&!$('#f-image').value&&src.image){symSet(src.image);done.push('image')}
   if(!$('#f-life').value.trim()&&src.life!=null){$('#f-life').value=lifeStr(src.life);done.push('life');recalcExpiry()}
   if(f.dataset.ivauto==='1'&&src.interval&&+$('#f-interval').value!==+src.interval){$('#f-interval').value=src.interval;done.push('interval')}
   if(done.length)toast((quiet?'Bekannte Artikelnummer: ':'')+'Angaben von „'+src.name+'“ übernommen')}
@@ -1113,7 +1175,7 @@ async function loadAll(){
   if(lvl()>=3)q.push(sb.from(T_ROLES).select('*'));
   const [{data,error},,pl,pe,st,,tm]=await Promise.all(q);
   if(error){toast('Laden fehlgeschlagen: '+dbErr(error));return}
-  if(data.length)lifeOk='made' in data[0];
+  if(data.length){lifeOk='made' in data[0];imgOk='image_url' in data[0]}
   items=data.map(fromRow);places=pl.data||[];people=pe.data||[];team=tm?.data||[];
   const lv=(st.data||[]).find(x=>x.key==='levels');if(lv&&Array.isArray(lv.value))levels=lv.value;
   const first=!loaded;loaded=true;if(first)route(location.hash.slice(1));render();
@@ -1126,8 +1188,9 @@ async function saveItem(it){
   const i=items.findIndex(x=>x.id===it.id),isNew=i<0;if(isNew)items.push(it);else items[i]=it;render();
   // bestehende Teile nur aktualisieren: „Schreiben“ darf ändern, aber nicht anlegen
   const send=row=>isNew?sb.from(T_ITEMS).insert(row):sb.from(T_ITEMS).update((({id,...r})=>r)(row)).eq('id',it.id);
-  let row=toRow(it);if(!lifeOk)LIFE_COLS.forEach(c=>delete row[c]);
+  let row=toRow(it);if(!lifeOk)LIFE_COLS.forEach(c=>delete row[c]);if(!imgOk)delete row.image_url;
   let {error}=await send(row);
+  if(error&&imgOk&&(error.message||'').includes('image_url')){imgOk=false;delete row.image_url;({error}=await send(row));if(!error)toast('Gespeichert, aber ohne Symbolbild: symbolbild.sql in Supabase ausführen.')}
   if(error&&lifeOk&&LIFE_COLS.some(c=>(error.message||'').includes(c))){lifeOk=false;LIFE_COLS.forEach(c=>delete row[c]);({error}=await send(row));if(!error)toast('Gespeichert, aber ohne Herstelldatum/Lebensdauer/Anleitung: lebensdauer.sql in Supabase ausführen.')}
   if(error){toast(dbErr(error));loadAll();return false}
   return true;
@@ -1248,6 +1311,12 @@ document.addEventListener('click',e=>{
   else if(d.mvundo!==undefined){const x=mv.done[+d.mvundo],it=items.find(i=>i.id===x?.id);if(!it||x.undone)return;moveItem(it,x.prev.personId?{type:'person',id:x.prev.personId}:{type:'place',id:x.prev.placeId}).then(r=>{if(r){x.undone=true;renderMode();toast('Rückgängig gemacht')}})}
   else if(d.invok){if(!inv.found.includes(d.invok))inv.found.push(d.invok);saveInv();renderMode()}
   else if(d.invmove){const it=items.find(i=>i.id===d.invmove);if(it)moveItem(it,{type:'place',id:inv.placeId}).then(r=>{if(r){inv.extra=inv.extra.filter(x=>x!==it.id);if(!inv.found.includes(it.id))inv.found.push(it.id);saveInv();renderMode();toast('„'+it.name+'“ hierher umgelagert')}})}
+  else if(d.act==='symsearch')symSearch();
+  else if(d.act==='symclear')symSet('');
+  else if(d.act==='symclose'){const b=$('#sympick');if(b){b.hidden=true;b.innerHTML=''}}
+  else if(d.act==='symurl')symFromInput();
+  else if(d.sympick!==undefined){symSet(d.sympick);toast('Symbolbild übernommen')}
+  else if(d.symfor){editForm(items.find(i=>i.id===d.symfor));symSearch()}
   else if(d.outtab){outTab=d.outtab;lastOut=null;renderOut()}
   else if(d.rcvall){t.disabled=true;const inP=$('#ov').classList.contains('on');doReceive(d.rcvall,null).then(ok=>{if(!ok){t.disabled=false;return}if(inP)showXfer(d.rcvall)})}
   else if(d.rcv){t.disabled=true;const inP=$('#ov').classList.contains('on'),cur=openId;doReceive(d.rcv,[d.item]).then(ok=>{if(!ok){t.disabled=false;return}if(inP){if(cur)showItem(cur);else showXfer(d.rcv)}})}
@@ -1339,6 +1408,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('change',e=>{const t=e.target;
   if(t.dataset.ppl!==undefined){ppChange(t);return}
   if(t.id==='mvperson'){mv.target={type:'person',id:t.value};renderMode();return}
+  if(t.id==='symfile'&&t.files[0]){const f=t.files[0];t.value='';symUpload(f);return}
   if(t.id==='outat'){basket.at=t.value;saveBasket();return}
   if(t.id==='outconf'){basket.confirm=t.checked;saveBasket();renderOut();return}
   if(t.dataset.updoc&&t.files.length){const id=t.dataset.updoc,files=[...t.files];t.value='';uploadDocs(files,id).then(()=>{if($('#ov').classList.contains('on'))showRcpt(id)});return}
@@ -1400,7 +1470,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
     if(lvl()>=3){const w=await readLoc();if(w===false)return err('Person konnte nicht angelegt werden.');it.placeId=w.placeId;it.personId=w.personId}
     it.tag=tag;it.interval=iv;if(!it.category)it.category='Sonstiges';
     it.made=g('made');it.life=parseLife(g('life'));if(Number.isNaN(it.life))return err('Lebensdauer: Anzahl Jahre (1–50) oder „unbegrenzt“ eingeben.');
-    let mu=g('manual');if(mu&&!/^https?:\/\//i.test(mu))mu='https://'+mu;if(mu&&!safeUrl(mu))return err('Link zur Gebrauchsanleitung ist ungültig.');it.manual=mu;
+    let mu=g('manual');if(mu&&!/^https?:\/\//i.test(mu))mu='https://'+mu;if(mu&&!safeUrl(mu))return err('Link zur Gebrauchsanleitung ist ungültig.');it.manual=mu;it.image=($('#f-image')?.value||'').trim();
     SUG.forEach(k=>{const v=(it[k]||'').toLowerCase();if(!v)return;const m=sugVals(k).find(x=>x.toLowerCase()===v);if(m)it[k]=m});
     const btn=f.querySelector('.btn.pri');btn.disabled=true;
     const ok=await saveItem(it);
@@ -1429,6 +1499,8 @@ document.addEventListener('keydown',e=>{if(!sugBox)return;const inp=e.target;
   if(e.key==='Escape'){hideSug();e.stopPropagation()}
   else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const bs=[...sugBox.querySelectorAll('button')],i=bs.indexOf(document.activeElement);const n=e.key==='ArrowDown'?(i<0?0:Math.min(i+1,bs.length-1)):i-1;n<0?sugBox.parentNode.querySelector('input').focus():bs[n].focus()}
   else if(e.key==='Enter'&&inp.dataset&&inp.dataset.sugv!==undefined){e.preventDefault();pickSug(inp)}},true);
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='symurl'){e.preventDefault();symFromInput()}});
+document.addEventListener('paste',e=>{if(e.target.id!=='symurl')return;const f=[...(e.clipboardData?.files||[])].find(x=>/^image\//.test(x.type));if(f){e.preventDefault();symUpload(f)}});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.closest&&e.target.closest('.ppnew')){e.preventDefault();ppAdd(e.target.closest('.pp').querySelector('[data-ppadd]'))}});
 document.addEventListener('pointerdown',e=>{if(sugBox&&!e.target.closest('.sugw'))hideSug()});
 document.addEventListener('change',e=>{const t=e.target;if(t.id==='f-name'||t.id==='f-model')applyTemplate(t.id.slice(2),t.value);
