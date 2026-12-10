@@ -156,6 +156,11 @@ eine farbige Marke („1 verliehen“, „2 unterwegs“) – in Verwaltung › 
 Übersicht unter „Nach Ort“, auch wenn der Ordner eingeklappt ist. Im Ort-Fenster steht oben „Gerade nicht da“ mit
 den Teilen, an wen sie verliehen sind und bis wann.
 
+**Außenstelle mit gleichen Ordnern:** Standort öffnen (z. B. Linz) › „Außenstelle mit gleichen Ordnern“. Es entsteht
+ein Ordner in Linz (z. B. „Außenstelle Urfahr“) mit denselben Unterordnern wie Linz; Linz behält alle seine Ordner.
+Teile lassen sich wie beim Duplizieren optional mitkopieren. Unter Team & Rechte kann man Personen auch nur für die
+Außenstelle eintragen.
+
 **Ordner umbenennen und löschen:** Ort bzw. Ordner antippen (Übersicht „Nach Ort“, Verwaltung › Orte oder im
 Inventar links im Ordnerbaum). Oben stehen „Umbenennen“ und „Löschen“. Ein Ordner mit Inhalt kann auch gelöscht
 werden: Unterordner werden mitgelöscht, die Teile kommen in einen Ordner, den man auswählt (vorgeschlagen ist der
