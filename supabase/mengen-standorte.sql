@@ -729,3 +729,51 @@ begin
 end $$;
 
 notify pgrst, 'reload schema';
+
+-- ===================================================================== Beliebig viele Ebenen
+-- Orte dürfen beliebig tief verschachtelt werden (Sicherheitsgrenze 30). Namen der Ebenen sind nur Beschriftungen.
+create or replace function public.pb_max_depth() returns int
+language sql stable as $$ select 30 $$;
+
+create or replace function public.pb_place_path(p uuid) returns text
+language sql stable security definer set search_path = public as $$
+  with recursive up as (
+    select id, parent_id, name, 1 as n from public.pb_places where id = p
+    union all
+    select x.id, x.parent_id, x.name, up.n + 1 from public.pb_places x join up on x.id = up.parent_id
+    where up.n < 40)
+  select string_agg(name, ' › ' order by n desc) from up
+$$;
+
+create or replace function public.pb_place_chain(p uuid) returns setof uuid
+language sql stable security definer set search_path = public as $$
+  with recursive c(id, parent_id, n) as (
+    select id, parent_id, 0 from public.pb_places where id = p
+    union all
+    select x.id, x.parent_id, c.n + 1 from public.pb_places x join c on x.id = c.parent_id where c.n < 40)
+  select id from c
+$$;
+
+create or replace function public.pb_places_check() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare d int; h int; cur uuid; steps int := 0;
+begin
+  new.name := trim(new.name);
+  cur := new.parent_id;
+  while cur is not null loop
+    if cur = new.id then raise exception 'Ein Ort kann nicht in sich selbst liegen'; end if;
+    steps := steps + 1;
+    if steps > 40 then exit; end if;
+    select parent_id into cur from public.pb_places where id = cur;
+  end loop;
+  d := steps + 1;
+  with recursive down as (
+    select id, 1 as n from public.pb_places where parent_id = new.id
+    union all
+    select x.id, down.n + 1 from public.pb_places x join down on x.parent_id = down.id where down.n < 40)
+  select coalesce(max(n), 0) into h from down;
+  if d + h > public.pb_max_depth() then
+    raise exception 'Zu viele Ebenen: höchstens % möglich', public.pb_max_depth();
+  end if;
+  return new;
+end $$;

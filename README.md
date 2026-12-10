@@ -21,7 +21,7 @@ Prüfungen mit Checkliste dokumentieren und fällige oder gesperrte Teile im Bli
 | `supabase/schema.sql` | Tabellen und Zugriffsregeln, einmal ausführen |
 | `supabase/fotos.sql` | Fotos: Tabelle und privater Speicher, einmal ausführen |
 | `supabase/lebensdauer.sql` | Herstelldatum, Lebensdauer und Link zur Gebrauchsanleitung, einmal ausführen |
-| `supabase/rechte-orte.sql` | Rechte, Orte in bis zu 4 Ebenen, Personen, Verlauf, einmal ausführen |
+| `supabase/rechte-orte.sql` | Rechte, Orte (beliebig viele Ebenen), Personen, Verlauf, einmal ausführen |
 | `supabase/ausgabe-verleih.sql` | Ausgabe an Standorte, Verleih, Wareneingang mit Lieferschein, danach ausführen |
 | `supabase/lieferung-bestaetigen.sql` | Ausgabe mit Empfangsbestätigung und Zuständigen je Standort, danach ausführen |
 | `supabase/symbolbild.sql` | Symbolbild pro Teil, einmal ausführen |

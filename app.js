@@ -43,11 +43,11 @@ function parseLife(v){v=String(v||'').trim().toLowerCase();if(!v)return null;if(
 const addYears=(d,n)=>{const x=pd(d);if(!x)return '';x.setFullYear(x.getFullYear()+n);return ds(x)};
 const safeUrl=u=>/^https?:\/\/[^\s"'<>]+$/i.test(u||'')?u:'';
 /* ---------- Orte und Personen ---------- */
-const maxDepth=()=>Math.max(1,Math.min(4,levels.filter(x=>String(x||'').trim()).length||3));
+const maxDepth=()=>30; // beliebig viele Ebenen (Sicherheitsgrenze wie in der Datenbank)
 const levelName=i=>String(levels[i]||'').trim()||('Ebene '+(i+1));
 const placeById=id=>places.find(p=>p.id===id)||null;
 const kids=pid=>places.filter(p=>(p.parent_id||null)===(pid||null)).sort((a,b)=>a.name.localeCompare(b.name,'de',{numeric:true}));
-function chainOf(id){const c=[];let p=placeById(id),n=0;while(p&&n++<10){c.unshift(p);p=placeById(p.parent_id)}return c}
+function chainOf(id){const c=[];let p=placeById(id),n=0;while(p&&n++<40){c.unshift(p);p=placeById(p.parent_id)}return c}
 const pathText=id=>chainOf(id).map(p=>p.name).join(' › ');
 function subtree(id){const out=new Set([id]);let grow=true;while(grow){grow=false;for(const p of places)if(p.parent_id&&out.has(p.parent_id)&&!out.has(p.id)){out.add(p.id);grow=true}}return out}
 const personById=id=>people.find(p=>p.id===id)||null;
@@ -119,7 +119,7 @@ function renderTree(){
   const cnt=id=>{const t=subtree(id);return act.filter(i=>i.placeId&&!i.personId&&t.has(i.placeId)).length};
   const cur=personF&&personF.startsWith('__')?personF:placeF;
   const B=(id,name,n,d)=>`<button class="tn${cur===id?' on':''}" data-tree="${esc(id)}" style="--d:${d}"><span>${esc(name)}</span><em>${n}</em></button>`;
-  const walk=(pid,d)=>kids(pid).filter(p=>placeShown(p.id)).map(p=>B(p.id,p.name,cnt(p.id),d)+(d<5?walk(p.id,d+1):'')).join('');
+  const walk=(pid,d)=>kids(pid).filter(p=>placeShown(p.id)).map(p=>B(p.id,p.name,cnt(p.id),d)+(d<30?walk(p.id,d+1):'')).join('');
   const ex=[['__any','Persönlich zugewiesen',act.filter(i=>i.personId).length],['__transit','Unterwegs',transitItems().length],['__lent','Verliehen',lentItems().length],['__unsorted','Noch einzuräumen',unsortedItems().length],['__none','Ohne Ort',act.filter(i=>!i.placeId&&!i.personId).length]].filter(x=>x[2]);
   box.innerHTML=`<h3>Ordner</h3>${B('','Alle Orte',act.length,0)}${walk(null,0)}${ex.length?'<hr>'+ex.map(([k,t,n])=>B(k,t,n,0)).join(''):''}${lvl()>=3&&placeById(placeF)?`<button class="tn add" data-place="${esc(placeF)}">„${esc(placeById(placeF).name)}“ öffnen: umbenennen, löschen, Unterordner</button>`:''}${lvl()>=3?'<button class="tn add" data-tile="orte">+ Ordner anlegen</button>':''}`;
 }
@@ -673,7 +673,7 @@ function drawInsp(){
   $('#resb').innerHTML=Object.entries(RES).map(([k,t])=>`<button type="button" class="p-${k}" data-res="${k}" aria-pressed="${insp.result===k}">${t}</button>`).join('');
 }
 
-/* ---------- Ortsauswahl (verknüpfte Auswahlfelder, bis 4 Ebenen) ---------- */
+/* ---------- Ortsauswahl (verknüpfte Auswahlfelder, beliebig viele Ebenen) ---------- */
 // <div class="pp" data-pp="KEY" data-sel="ID"> – KEY unterscheidet mehrere Auswahlen auf einer Seite
 function ppHtml(key,selId,opt={}){
   const chain=chainOf(selId).map(p=>p.id),md=maxDepth();let h='';
@@ -753,7 +753,7 @@ function renderAdmin(){
   const box=$('#adm');let h='';
   if(admTab==='orte'){
     const tree=pid=>{const ks=kids(pid).filter(p=>placeShown(p.id));return ks.length?`<ul class="tree">${ks.map(p=>{const n=itemsAt(p.id).length;return `<li><button class="nm" data-place="${esc(p.id)}">${esc(p.name)}</button><span class="cnt">${n} Teil${n===1?'':'e'}</span>${tree(p.id)}</li>`}).join('')}</ul>`:''};
-    h=`<p class="sub">${maxDepth()} Ebenen: ${levels.slice(0,maxDepth()).map((x,i)=>esc(levelName(i))).join(' › ')}. Auf einen Ort tippen zum Umbenennen, Verschieben, Zusammenführen oder für das QR-Etikett.</p>
+    h=`<p class="sub">Ebenen: ${levels.map((x,i)=>esc(levelName(i))).join(' › ')} › … – beliebig tief. Auf einen Ort tippen zum Anlegen von Unterordnern, Umbenennen, Verschieben, Löschen oder für das QR-Etikett.</p>
     ${limited()?`<p class="sub">Du verwaltest: <b>${esc(myPlacesText())}</b></p>`:`<form class="inrow addrow" id="addtop"><input id="addtopname" placeholder="Neuer ${esc(levelName(0))}" aria-label="Name"><button class="btn pri sm">+ ${esc(levelName(0))}</button></form>`}
     ${tree(null)||'<div class="empty">Noch keine Orte angelegt.</div>'}
     ${places.length?`<div class="acts" style="margin-top:18px"><button class="btn sm" data-act="printallplaces">QR-Etiketten aller Orte drucken</button></div>`:''}`;
@@ -776,7 +776,7 @@ function renderAdmin(){
   }else if(admTab==='sicherung'){
     h=backupView();
   }else{
-    h=`<p class="sub">Namen der Ebenen. Die 4. Ebene leer lassen, wenn 3 reichen.</p><form id="levelsf" class="f" style="max-width:640px">${[0,1,2,3].map(i=>`<label class="l">Ebene ${i+1}<input id="lv${i}" value="${esc(levels[i]||'')}" ${i<1?'required':''} placeholder="${i===3?'z. B. Kiste (optional)':''}"></label>`).join('')}<div class="acts w" style="grid-column:1/-1"><button class="btn pri">Speichern</button></div></form>`;
+    {const nIn=Math.max(6,levels.length+2);h=`<p class="sub">Orte lassen sich beliebig tief verschachteln. Hier nur die Beschriftung der Ebenen (optional). Ebenen ohne Namen heißen „Ebene 5“, „Ebene 6“ usw.</p><form id="levelsf" class="f" style="max-width:640px">${Array.from({length:nIn},(_,i)=>`<label class="l">Ebene ${i+1}<input id="lv${i}" data-lv="${i}" value="${esc(levels[i]||'')}" ${i<1?'required':''} placeholder="${i>=levels.length?'optional':''}"></label>`).join('')}<div class="acts w" style="grid-column:1/-1"><button class="btn pri">Speichern</button></div></form>`;}
   }
   box.innerHTML=h;
 }
@@ -1771,8 +1771,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
   if(f.id==='addperson'){const inp=$('#addpersonname'),n=inp.value.trim();if(!n)return;if(people.some(p=>low(p.name)===low(n)))return toast('Diese Person gibt es schon.');const p=await ensurePerson(n);if(p){inp.value='';render()}return}
   if(f.id==='renplace'){renamePlace(f.dataset.id,$('#renplacename').value);return}
   if(f.id==='renperson'){const id=f.dataset.id,n=$('#renpersonname').value.trim();if(!n)return;const {error}=await sb.from(T_PE).update({name:n}).eq('id',id);if(error)return toast(/duplicate|23505/.test((error.code||'')+(error.message||''))?'Diesen Namen gibt es schon.':dbErr(error));personById(id).name=n;toast('Umbenannt');render();showPerson(id);return}
-  if(f.id==='levelsf'){const v=[0,1,2,3].map(i=>$('#lv'+i).value.trim());const n=v.findIndex(x=>!x);const val=(n<0?v:v.slice(0,n));if(!val.length)return toast('Mindestens eine Ebene benennen.');
-    const deep=Math.max(0,...places.map(p=>chainOf(p.id).length));if(val.length<deep)return toast('Es gibt schon Orte in Ebene '+deep+'. Erst diese verschieben.');
+  if(f.id==='levelsf'){const v=[...f.querySelectorAll('[data-lv]')].map(x=>x.value.trim());while(v.length&&!v[v.length-1])v.pop();const val=v.map((x,i)=>x||'Ebene '+(i+1));if(!val.length)return toast('Mindestens eine Ebene benennen.');
     const {error}=await sb.from(T_SET).upsert({key:'levels',value:val});if(error)return toast(dbErr(error));levels=val;toast('Ebenen gespeichert');render();return}
   if(f.id==='authForm'){
     const mail=$('#a-mail').value.trim(),pw=$('#a-pw').value,btn=$('#authBtn');
