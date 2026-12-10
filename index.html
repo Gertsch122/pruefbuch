@@ -19,10 +19,11 @@
       <a href="#uebersicht" data-v="uebersicht">Übersicht</a>
       <a href="#inventar" data-v="inventar">Inventar</a>
       <a href="#scannen" data-v="scannen">Scannen</a>
+      <a href="#verwaltung" data-v="verwaltung" class="need3">Verwaltung</a>
     </nav>
     <div class="hx" id="hx" hidden>
       <span class="who" id="who"></span>
-      <button class="btn y sm" data-act="new">+ Ausrüstung</button>
+      <button class="btn y sm need3" data-act="new">+ Ausrüstung</button>
       <button class="btn ghost sm" data-act="logout">Abmelden</button>
     </div>
   </div>
@@ -51,6 +52,16 @@
 
 <div class="loading" id="boot">Wird geladen …</div>
 
+<!-- Zugang wartet auf Freigabe -->
+<div class="auth" id="wait" hidden>
+  <div class="authcard">
+    <h1 id="waitTitle">Zugang wartet auf Freigabe</h1>
+    <p id="waitText"></p>
+    <button class="btn pri" data-act="recheck">Erneut prüfen</button>
+    <button class="btn" data-act="logout">Abmelden</button>
+  </div>
+</div>
+
 <main id="app" hidden>
 <div id="v-uebersicht" class="view">
   <div class="band">
@@ -77,7 +88,10 @@
         <div id="duelist"></div>
       </div>
       <div>
-        <h2>Nach Kategorie</h2>
+        <h2>Nach Ort</h2>
+        <p class="sub">Antippen für Unterorte, Teile und QR-Etikett.</p>
+        <div id="byplace"></div>
+        <h2 style="margin-top:28px">Nach Kategorie</h2>
         <p class="sub">Aktive Teile und ihr Prüfstatus.</p>
         <div id="cats"></div>
       </div>
@@ -91,15 +105,18 @@
       <h2 style="font-size:clamp(32px,4vw,44px)">Inventar</h2>
       <div class="tools">
         <input type="search" id="q" placeholder="Suchen nach Name, Seriennummer, Standort, Person …" aria-label="Inventar durchsuchen">
+        <select id="fplace" aria-label="Nach Ort filtern"></select>
+        <select id="fperson" aria-label="Nach Person filtern"></select>
         <button class="btn sm" data-act="csv">CSV herunterladen</button>
-        <button class="btn pri sm" data-act="new">+ Ausrüstung</button>
+        <button class="btn pri sm need3" data-act="new">+ Ausrüstung</button>
       </div>
       <div class="chips" id="chips"></div>
       <div class="bulk" id="bulk" hidden>
         <b id="bulkn"></b>
-        <select id="bf" aria-label="Feld"><option value="location">Standort</option><option value="assignee">Zugewiesen an</option><option value="batch">Charge</option><option value="expiry">Lebensdauer bis</option><option value="interval">Prüfintervall (Monate)</option></select>
-        <span class="sugw"><input id="bv" aria-label="Neuer Wert" placeholder="Neuer Wert" data-sug="location" autocomplete="off"></span>
-        <button class="btn y sm" data-act="bulkset">Übernehmen</button>
+        <span class="bset need2"><select id="bf" aria-label="Feld"><option value="place" class="need3">Ort</option><option value="person" class="need3">Person</option><option value="batch">Charge</option><option value="expiry">Lebensdauer bis</option><option value="interval">Prüfintervall (Monate)</option></select>
+        <span id="bvwrap"></span>
+        <button class="btn y sm" data-act="bulkset">Übernehmen</button></span>
+        <button class="btn y sm" data-act="printlabels">Etiketten drucken</button>
         <button class="btn ghost sm" data-act="bulkclear">Auswahl aufheben</button>
       </div>
       <div class="scroll"><table class="stack" id="tbl"></table></div>
@@ -112,6 +129,7 @@
     <section class="scanpage">
       <div>
         <h2 style="font-size:clamp(32px,4vw,44px)">Scannen</h2>
+        <div class="chips" role="group" aria-label="Scan-Modus"><button class="chip" data-smode="find" aria-pressed="true">Teil suchen</button><button class="chip need3" data-smode="move" aria-pressed="false">Umlagern</button><button class="chip" data-smode="inv" aria-pressed="false">Inventur</button></div>
         <form class="scanbox" id="scanform" style="margin-top:8px">
           <label for="sc">Code</label>
           <div class="scanrow"><input id="sc" autocomplete="off" placeholder="Code scannen oder tippen"><button class="btn y">Suchen</button></div>
@@ -120,6 +138,7 @@
           <small><a href="nfc.html">Anleitung: NFC-Chips einlesen und beschreiben →</a></small>
           <small>Gesucht wird in Etikett-Code, Seriennummer und Charge. Herstellercodes wie „25046VR0572.M40A RLA“ werden in Seriennummer und Artikelnummer zerlegt.</small>
         </form>
+        <div class="result" id="modebox" hidden aria-live="polite" style="margin-top:16px"></div>
         <label class="drop">Oder Foto eines Codes auswählen (QR, Data-Matrix, Strichcode)
           <input type="file" id="qrfile" accept="image/*">
         </label>
@@ -127,6 +146,15 @@
         <div id="recent"><p class="sub" style="margin:0">Noch nichts gescannt.</p></div>
       </div>
       <div class="result" id="scanres" aria-live="polite"><p class="sub" style="margin:0">Das Ergebnis erscheint hier.</p></div>
+    </section>
+  </div>
+</div>
+<div id="v-verwaltung" class="view" hidden>
+  <div class="wrap">
+    <section>
+      <h2 style="font-size:clamp(32px,4vw,44px)">Verwaltung</h2>
+      <div class="chips" role="group" aria-label="Bereich"><button class="chip" data-admtab="orte">Orte</button><button class="chip" data-admtab="personen">Personen</button><button class="chip" data-admtab="team">Team &amp; Rechte</button><button class="chip" data-admtab="ebenen">Ebenen</button></div>
+      <div id="adm"></div>
     </section>
   </div>
 </div>
@@ -138,6 +166,8 @@
 <div class="ov" id="camov"><div class="panel" role="dialog" aria-modal="true" aria-label="Kamera-Scan"><div class="ph"><h3>Kamera-Scan</h3><button class="btn sm" data-act="camclose">Schließen</button></div><div class="pb"><div class="cam"><video id="vid" playsinline muted></video></div><div class="camctl" id="camctl"></div><p class="sub" id="camhint" style="margin:12px 0 0;text-align:center"></p></div></div></div>
 <div class="ov" id="phov"><div class="panel" id="phbox" role="dialog" aria-modal="true" aria-label="Foto"></div></div>
 <div class="toast" id="toast" role="status"><span id="tmsg"></span><button id="tbtn" hidden>Rückgängig</button></div>
+
+<div id="print"></div>
 
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>

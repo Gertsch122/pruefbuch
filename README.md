@@ -21,6 +21,7 @@ Prüfungen mit Checkliste dokumentieren und fällige oder gesperrte Teile im Bli
 | `supabase/schema.sql` | Tabellen und Zugriffsregeln, einmal ausführen |
 | `supabase/fotos.sql` | Fotos: Tabelle und privater Speicher, einmal ausführen |
 | `supabase/lebensdauer.sql` | Herstelldatum, Lebensdauer und Link zur Gebrauchsanleitung, einmal ausführen |
+| `supabase/rechte-orte.sql` | Rechte, Orte in bis zu 4 Ebenen, Personen, Verlauf, einmal ausführen |
 | `supabase/seed.sql` | optional: 13 Beispielteile |
 
 ## Einrichtung
@@ -29,7 +30,8 @@ Prüfungen mit Checkliste dokumentieren und fällige oder gesperrte Teile im Bli
 1. Supabase-Dashboard öffnen, Projekt der Schießbuch-App wählen.
 2. **SQL Editor → New query**, den Inhalt von `supabase/schema.sql` einfügen, **Run**.
 3. Genauso mit `supabase/fotos.sql` (Fotos zu Teilen und Prüfungen) und `supabase/lebensdauer.sql`
-   (Herstelldatum, Lebensdauer in Jahren, Link zur Gebrauchsanleitung).
+   (Herstelldatum, Lebensdauer in Jahren, Link zur Gebrauchsanleitung) und zuletzt `supabase/rechte-orte.sql`
+   (Rechte, Orte, Personen, Verlauf).
 4. Optional: `supabase/seed.sql` für Beispieldaten.
 
 Die Tabellen heißen `pb_items` und `pb_inspections` und berühren die Schießbuch-Tabellen nicht.
@@ -98,3 +100,27 @@ eingetragen ist. Wird ein Teil mit bekannter Artikelnummer oder Bezeichnung ange
 App diese Angaben vom vorhandenen Teil. Das Herstelldatum wird, wenn möglich, aus der
 Seriennummer gelesen. Die Werte stammen von euch, nicht automatisch vom Hersteller: einmal
 anhand der Gebrauchsanleitung prüfen.
+
+## Rechte
+
+| Rolle | darf |
+|---|---|
+| Hauptadmin | alles, dazu Rechte vergeben (Verwaltung → Team & Rechte) |
+| Admin | Teile anlegen und löschen, Orte und Personen pflegen, umlagern, ausmustern |
+| Schreiben | Teile bearbeiten (ohne Ort/Person), Prüfungen eintragen, Fotos hinzufügen |
+| Lesen | nur ansehen, Inventur zählen, Etiketten drucken |
+
+Die Rechte gelten in der Datenbank selbst (Row Level Security), nicht nur in der Oberfläche.
+Wer sich neu registriert, erscheint als „Wartet auf Freigabe“ und sieht nichts, bis der
+Hauptadmin eine Rolle vergibt. Beim Einrichten werden alle, die im Prüfbuch schon etwas
+angelegt oder geprüft haben, zu Admins. Gibt es noch keinen Hauptadmin, kann ein Admin diese
+Rolle einmal unter „Team & Rechte“ übernehmen.
+
+## Orte, Personen, Umlagern, Inventur
+
+- Orte in 3 Ebenen (z. B. Standort › Fahrzeug › Fach), unter „Verwaltung → Ebenen“ auf 4 erweiterbar.
+- Ein Teil liegt entweder an einem Ort oder ist einer Person persönlich zugewiesen.
+- Jeder Ort hat einen QR-Code (`?ort=…`). Scannen öffnet den Ort; im Modus „Umlagern“ wird er
+  zum Ziel, im Modus „Inventur“ zum geprüften Ort.
+- Verlauf: Jede Änderung von Ort oder Person wird mit Datum und Name gespeichert.
+- Drucken: Etiketten für Teile und Orte (A4), Ausgabeprotokoll pro Person, Inventurergebnis.
