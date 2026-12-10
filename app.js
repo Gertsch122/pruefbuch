@@ -114,7 +114,7 @@ function treeMatch(id){const q=low(treeQ.trim());if(!q)return true;return [...su
 function adminTree(pid=null,d=0){
   const ks=kids(pid).filter(p=>placeShown(p.id)&&treeMatch(p.id));if(!ks.length)return '';
   return `<ul class="ptree${d?'':' root'}">${ks.map(p=>{const sub=kids(p.id).filter(x=>placeShown(x.id)),open=!!treeQ.trim()||treeOpen.has(p.id),n=itemsAt(p.id).length,hit=treeQ.trim()&&low(p.name).includes(low(treeQ.trim()));
-    return `<li><div class="pnode${d?'':' top'}${hit?' hit':''}" style="--c:${placeColor(p.id)}">${sub.length?`<button class="tg" data-tog="${esc(p.id)}" aria-expanded="${open}" aria-label="${open?'Zuklappen':'Aufklappen'}"></button>`:'<span class="tg none"></span>'}<button class="nm" data-place="${esc(p.id)}">${esc(p.name)}</button>${awayBadge(p.id)}<span class="cnt">${n} Teil${n===1?'':'e'}${sub.length&&!open?' · '+sub.length+' Ordner':''}</span></div>${sub.length&&open?adminTree(p.id,d+1):''}</li>`}).join('')}</ul>`}
+    return `<li><div class="pnode${d?'':' top'}${hit?' hit':''}" style="--c:${placeColor(p.id)}">${sub.length?`<button class="tg" data-tog="${esc(p.id)}" aria-expanded="${open}" aria-label="${open?'Zuklappen':'Aufklappen'}"></button>`:'<span class="tg none"></span>'}<button class="nm" data-place="${esc(p.id)}">${esc(p.name)}</button>${awayBadge(p.id)}<span class="cnt">${n} Teil${n===1?'':'e'}${sub.length&&!open?' · '+sub.length+' Ordner':''}</span>${lvl()>=3&&placeAllowed(p.id)?`<button class="padd2" data-act="addsub" data-id="${esc(p.id)}" title="Unterordner in „${esc(p.name)}“ anlegen" aria-label="Unterordner in ${esc(p.name)} anlegen">+</button>`:''}</div>${sub.length&&open?adminTree(p.id,d+1):''}</li>`}).join('')}</ul>`}
 function colorBox(id){const p=placeById(id);if(!p||lvl()<3||!placeAllowed(id))return '';
   if(!colorOk())return '<p class="hint">Farben wählen geht, sobald die aktuelle mengen-standorte.sql in Supabase ausgeführt wurde.</p>';
   return `<div class="colpick"><span>Farbe</span>${PAL.map(c=>`<button class="sw" style="--c:${c}" data-setcol="${c}" data-id="${esc(id)}" aria-pressed="${p.color===c}" title="${PAL_N[c]}" aria-label="${PAL_N[c]}"></button>`).join('')}<button class="btn sm${p.color?'':' on'}" data-setcol="auto" data-id="${esc(id)}" aria-pressed="${!p.color}">Automatisch</button></div>`}
@@ -161,7 +161,7 @@ function tileGo(k){
   else if(k==='orte'){admTab='orte';location.hash='#verwaltung';renderAdmin()}
 }
 function compactActs(root){ // viele Knöpfe: die zwei wichtigsten zeigen, Rest unter „Weitere Aktionen“
-  root.querySelectorAll('.acts').forEach(a=>{if(a.querySelector('.more'))return;
+  root.querySelectorAll('.acts:not(.placeed)').forEach(a=>{if(a.querySelector('.more'))return;
     const vis=[...a.children].filter(b=>getComputedStyle(b).display!=='none');if(vis.length<=3)return;
     const det=document.createElement('details');det.className='more';det.innerHTML='<summary class="btn">Weitere Aktionen</summary><div class="menu"></div>';
     vis.slice(2).forEach(b=>det.lastChild.appendChild(b));a.appendChild(det)});
@@ -846,7 +846,7 @@ function showPlace(id){
   openPanel(`<div class="ph" style="box-shadow:inset 6px 0 0 ${placeColor(id)}"><h3>${esc(p.name)}</h3><button class="btn sm" data-act="close">Schließen</button></div><div class="pb">
   <p class="crumbs">${ch.map((c,i)=>i<d-1?`<button class="nm" data-place="${esc(c.id)}">${esc(c.name)}</button> › `:`<b>${esc(c.name)}</b>`).join('')}<span class="meta"> · ${esc(levelName(d-1))}</span></p>
   <div class="tag"><div class="qr">${qrSvg(placeLink(id))}</div><div><b>${esc(levelName(d-1))}</b><code>${esc(pathText(id))}</code><p style="margin:8px 0 0">${its.length} Teil${its.length===1?'':'e'}${ks.length?' · '+ks.length+' Unterorte':''}</p></div></div>
-  ${adm&&placeAllowed(id)?`<div class="acts placeed" style="margin:18px 0 0"><button class="btn" data-act="renplace" data-id="${esc(id)}">Umbenennen</button>${canDupPlace(id)?`<button class="btn" data-act="dupplace" data-id="${esc(id)}">Duplizieren</button>`:''}${ks.length?`<button class="btn" data-act="subsite" data-id="${esc(id)}">Außenstelle mit gleichen Ordnern</button>`:''}${ks.length||its.some(i=>i.placeId===id)?`<button class="btn" data-act="midplace" data-id="${esc(id)}">Ebene dazwischen einfügen</button>`:''}${canDelPlace(id)?`<button class="btn danger" data-act="delplace" data-id="${esc(id)}">Löschen</button>`:''}</div>`:''}
+  ${adm&&placeAllowed(id)?`<div class="acts placeed" style="margin:18px 0 0">${d<maxDepth()?`<button class="btn pri" data-act="addsub" data-id="${esc(id)}">+ Unterordner in „${esc(p.name)}“</button>`:''}<button class="btn" data-act="renplace" data-id="${esc(id)}">Umbenennen</button><button class="btn" data-act="mvopen" data-id="${esc(id)}">Verschieben in …</button>${canDupPlace(id)?`<button class="btn" data-act="dupplace" data-id="${esc(id)}">Duplizieren</button>`:''}${ks.length?`<button class="btn" data-act="subsite" data-id="${esc(id)}">Außenstelle mit gleichen Ordnern</button>`:''}${ks.length||its.some(i=>i.placeId===id)?`<button class="btn" data-act="midplace" data-id="${esc(id)}">Ebene dazwischen einfügen</button>`:''}${canDelPlace(id)?`<button class="btn danger" data-act="delplace" data-id="${esc(id)}">Löschen</button>`:''}</div>`:''}
   ${colorBox(id)}
   <div class="acts" style="margin-top:18px"><button class="btn" data-act="printplace" data-id="${esc(id)}">QR-Etikett drucken</button>${ks.length?`<button class="btn" data-act="printplacetree" data-id="${esc(id)}">Etiketten mit Unterorten</button>`:''}<button class="btn" data-act="invhere" data-id="${esc(id)}">Inventur hier</button>${adm?`<button class="btn" data-act="movehere" data-id="${esc(id)}">Teile hierher umlagern</button>`:''}<button class="btn" data-act="listplace" data-id="${esc(id)}">Im Inventar zeigen</button><button class="btn" data-act="reportplace" data-id="${esc(id)}">Bestandsliste drucken</button>${adm&&placeAllowed(id)&&its.some(i=>!i.retired&&!i.transferId)?`<button class="btn" data-act="placeout" data-id="${esc(id)}">Alle Teile an anderen Standort ausgeben</button>`:''}</div>
   ${putPlaceBox(id)}
@@ -888,6 +888,8 @@ async function placeAction(act,id){
     toast('Zusammengeführt mit „'+pathText(to)+'“');await loadAll();showPlace(to);}
   else if(act==='delplace')delPlaceView(id);
   else if(act==='delplacego')delPlaceGo(id);
+  else if(act==='addsub'){const n=prompt('Neuer Unterordner in „'+p.name+'“\n(mehrere mit Komma trennen, z. B. Turm, Lager – oder Fach 1-10):','');if(n&&n.trim()&&await createPlaces(n,id)){treeOpen.add(id);saveOpen();render();showPlace(id)}}
+  else if(act==='mvopen'){const m=document.querySelector('#panel details.mgmt');if(m){m.open=true;const s=$('#mvplace');s.scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>s.focus(),300)}}
   else if(act==='dupplace')dupPlaceView(id);
   else if(act==='subsite')dupPlaceView(id,'in');
   else if(act==='midplace')midPlaceView(id);
@@ -1847,7 +1849,7 @@ document.addEventListener('click',e=>{
   else if(d.act==='listanyperson'){personF='__any';placeF='';filter='alle';route('inventar');renderInventory()}
   else if(d.act==='listnoplace'){placeF='__none';personF='';filter='alle';route('inventar');renderInventory()}
   else if(d.act==='handover')printHandover(d.id);
-  else if(['mvplace','mgplace','delplace','delplacego','renplace','dupplace','dupplacego','midplace','midplacego','subsite'].includes(d.act))placeAction(d.act,d.id);
+  else if(['mvplace','mgplace','delplace','delplacego','renplace','dupplace','dupplacego','midplace','midplacego','subsite','addsub','mvopen'].includes(d.act))placeAction(d.act,d.id);
   else if(['mgperson','delperson'].includes(d.act))personAction(d.act,d.id);
   else if(d.act==='invprint')printInv();
   else if(d.act==='invreset'){if(!t.dataset.sure){t.dataset.sure='1';t.textContent='Wirklich neu beginnen?';return}inv={placeId:inv.placeId,found:[],extra:[],unknown:[]};saveInv();renderMode()}

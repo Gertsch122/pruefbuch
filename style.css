@@ -617,3 +617,6 @@ small.warn{display:block;color:var(--lent);font-weight:600}
 .awnote .nm{display:block;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:8px 0;cursor:pointer;font-weight:600;color:var(--ink)}
 .awnote .nm .meta{display:block;font-weight:400;color:var(--mut);font-size:14px}
 .catb .away{margin-left:8px}
+.padd2{flex:none;width:36px;height:36px;margin-left:8px;border-radius:50%;border:1.5px solid color-mix(in srgb,var(--c) 60%,var(--line));background:var(--bg);color:var(--ink);font-size:22px;line-height:1;cursor:pointer;display:grid;place-items:center;padding:0 0 2px}
+.padd2:hover{background:color-mix(in srgb,var(--c) 25%,var(--bg))}
+.acts.placeed .btn.pri{flex-basis:100%}
