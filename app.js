@@ -877,12 +877,18 @@ function dupPlaceView(id){
     <label class="l">Wie viele Kopien?<input id="dupn" type="number" min="1" max="20" value="1" inputmode="numeric"></label>
     <p class="hint w" id="dupprev"></p>
     ${its.length?`<label class="chk1 w"><input type="checkbox" id="dupitems"> Inhalt mitkopieren (${pcs} Teil${pcs===1?'':'e'}${its.some(isBulk)?', Mengenartikel mit gleicher Stückzahl':''})</label>
+    <div class="duplist w" id="duplist" hidden><div class="dupbar"><span id="dupcnt"></span><button type="button" class="linkbtn" data-dupall="1">alle</button><button type="button" class="linkbtn" data-dupall="0">keine</button></div>
+    ${[...new Set(its.map(i=>i.placeId))].sort((a,b)=>pathText(a).localeCompare(pathText(b),'de')).map(pid=>`<div class="dupgrp"><b>${esc(pid===id?p.name:pathText(pid).split(' › ').slice(chainOf(id).length-1).join(' › '))}</b>${its.filter(i=>i.placeId===pid).sort((a,b)=>a.name.localeCompare(b.name,'de')).map(i=>`<label class="duprow"><input type="checkbox" class="dupchk" value="${esc(i.id)}" checked><span>${esc(i.name)}<small>${esc(sn(i)||i.tag||'')}${i.maker?' · '+esc(i.maker):''}</small></span></label>`).join('')}</div>`).join('')}</div>
     <p class="hint w">Kopierte Teile werden als <b>neue Teile</b> angelegt: gleiche Bezeichnung, Hersteller, Modell, Kategorie, Prüfintervall und Bild. Seriennummer bleibt leer, der Etikett-Code wird neu vergeben (QR-Etiketten kannst du danach drucken). Prüfungen werden nicht übernommen – die Teile stehen auf „Erstprüfung offen“.</p>`:''}
   </form>
   <div class="acts" style="margin-top:18px"><button class="btn pri" data-act="dupplacego" data-id="${esc(id)}">Duplizieren</button><button class="btn" data-place="${esc(id)}">Abbrechen</button></div>
   </div>`);
   const upd=()=>{const n=Math.max(1,Math.min(20,+$('#dupn').value||1)),l=nameSeq($('#dupname').value.trim()||p.name,n);$('#dupprev').textContent=n>1?'Es entstehen: '+(l.length>6?l.slice(0,5).join(', ')+' … '+l[l.length-1]:l.join(', ')):''};
   $('#dupname').addEventListener('input',upd);$('#dupn').addEventListener('input',upd);upd();$('#dupname').select();
+  const cnt=()=>{const a=[...document.querySelectorAll('.dupchk')];if($('#dupcnt'))$('#dupcnt').textContent=a.filter(x=>x.checked).length+' von '+a.length+' ausgewählt'};
+  $('#dupitems')?.addEventListener('change',e=>{$('#duplist').hidden=!e.target.checked;cnt()});
+  $('#duplist')?.addEventListener('change',cnt);
+  $('#duplist')?.addEventListener('click',e=>{const b=e.target.closest('[data-dupall]');if(!b)return;document.querySelectorAll('.dupchk').forEach(x=>x.checked=b.dataset.dupall==='1');cnt()});
 }
 const newTag=()=>'K-'+uuid().replace(/-/g,'').slice(0,8).toUpperCase();
 async function dupPlaceGo(id){
@@ -891,7 +897,7 @@ async function dupPlaceGo(id){
   const sib=new Set(kids(p.parent_id).map(x=>low(x.name))),clash=names.filter(x=>sib.has(low(x)));
   if(clash.length)return toast('Diesen Namen gibt es hier schon: '+clash.slice(0,3).join(', '));
   const btn=document.querySelector('[data-act=dupplacego]');if(btn){btn.disabled=true;btn.textContent='Wird angelegt …'}
-  const byDepth=[],itemRows=[],firstIds=[],src=withItems?copyable(id):[];
+  const byDepth=[],itemRows=[],firstIds=[],pick=new Set([...document.querySelectorAll('.dupchk:checked')].map(x=>x.value)),src=withItems?copyable(id).filter(i=>pick.has(i.id)):[];
   for(const nm of names){const map=new Map();
     const walk=(oid,newParent,d,name)=>{const nid=uuid();map.set(oid,nid);(byDepth[d]=byDepth[d]||[]).push({id:nid,parent_id:newParent,name});kids(oid).forEach(k=>walk(k.id,nid,d+1,k.name))};
     walk(id,p.parent_id||null,0,nm);firstIds.push(map.get(id));

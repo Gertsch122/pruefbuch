@@ -139,7 +139,7 @@ mit führender Null). Vor dem Anlegen fragt die App nach; vorhandene Namen werde
 
 **Ordner duplizieren:** Ordner öffnen › „Duplizieren“. Die Kopie bekommt alle Unterordner; der Name wird
 hochgezählt (Einsatzrucksack 1 → Einsatzrucksack 2), mehrere Kopien auf einmal sind möglich. Mit „Inhalt
-mitkopieren“ werden die Teile als neue Teile angelegt (ohne Seriennummer, mit neuem Etikett-Code, Erstprüfung offen;
+mitkopieren“ erscheint eine Liste aller Teile zum An- und Abhaken; die gewählten werden als neue Teile angelegt (ohne Seriennummer, mit neuem Etikett-Code, Erstprüfung offen;
 Mengenartikel mit gleicher Stückzahl).
 
 **Ordner umbenennen und löschen:** Ort bzw. Ordner antippen (Übersicht „Nach Ort“, Verwaltung › Orte oder im

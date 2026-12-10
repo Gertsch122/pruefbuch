@@ -563,3 +563,11 @@ small.warn{display:block;color:var(--lent);font-weight:600}
 .tn.add{color:var(--mut);margin-top:8px}
 :root[data-ui=neu] #tabbar a:hover{background:none;color:var(--ink)}
 .addhint{margin:-8px 0 16px}
+.duplist{border:1.5px solid var(--line);border-radius:12px;padding:6px 12px 10px;max-height:46vh;overflow-y:auto}
+.dupbar{display:flex;gap:14px;align-items:center;position:sticky;top:-6px;background:var(--bg);padding:6px 0;font-size:14px;color:var(--mut);z-index:1}
+.dupbar span{flex:1}
+.dupgrp{padding-top:6px}
+.dupgrp>b{display:block;font-size:13px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;margin:6px 0 2px}
+.duprow{display:flex;gap:10px;align-items:center;min-height:44px;padding:4px 0;border-top:1px solid var(--line);cursor:pointer}
+.duprow span{display:flex;flex-direction:column;font-weight:500}
+.duprow small{color:var(--mut);font-weight:400;font-size:13px}
