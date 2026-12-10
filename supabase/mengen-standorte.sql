@@ -2,7 +2,9 @@
 --   Mengenartikel: Teile ohne eigene Seriennummer (z. B. Handschuhe, Karabiner im Karton) mit Stückzahl.
 --                  Ein Code, ein Bestand je Ort. Zubuchen, Entnehmen, Ausgeben und Verleihen von Teilmengen.
 --   Standorte:     Der Hauptadmin kann Personen auf einen oder mehrere Standorte beschränken. Sie sehen und
---                  bearbeiten dann nur Teile dort (und Teile, die gerade zu ihnen unterwegs sind).
+--                  bearbeiten dann nur Teile dort (und Teile, die gerade zu ihnen unterwegs sind). Ansehen
+--                  können sie alle Standorte, außer der Hauptadmin blendet andere Standorte aus.
+--   Einräumen:     Angekommene Teile am Ziel-Standort auf Unterorte verteilen (auch mit "Schreiben").
 --                  Ohne Eintrag gilt wie bisher: alle Standorte. Der Hauptadmin sieht immer alles.
 -- Einmal im Supabase-Dashboard unter "SQL Editor" ausführen. Kann gefahrlos mehrfach ausgeführt werden.
 -- Vorher müssen rechte-orte.sql, ausgabe-verleih.sql und lieferung-bestaetigen.sql ausgeführt sein.
@@ -127,6 +129,22 @@ language sql stable security definer set search_path = public as $$
       or (transfer is not null and exists (select 1 from public.pb_transfers t
                                             where t.id = transfer and t.status = 'active' and t.to_place is not null
                                               and public.pb_place_ok(t.to_place)))
+$$;
+
+-- Sehen Beschränkte auch die anderen Standorte? Standard: ja (nur ansehen). Einstellung "hide_other_places".
+create or replace function public.pb_hide_others() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select value = 'true'::jsonb from public.pb_settings where key = 'hide_other_places'), false)
+$$;
+-- Lesen: alles, außer der Hauptadmin hat "andere Standorte ausblenden" eingeschaltet
+create or replace function public.pb_item_r(place uuid, transfer uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select not public.pb_hide_others() or public.pb_item_ok(place, transfer)
+$$;
+-- Schreiben am Teil (Prüfung, Fotos): nur eigene Standorte
+create or replace function public.pb_item_w(item uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.pb_items i where i.id = item and public.pb_item_ok(i.place_id, i.transfer_id))
 $$;
 
 -- Lieferungen bestätigen: zusätzlich nur an eigene Standorte
@@ -545,11 +563,50 @@ begin
   return n;
 end $$;
 
+-- ===================================================================== Einräumen
+-- Angekommene Teile am Standort auf einen Unterort verteilen (z. B. Wien -> Wien › Regal 2).
+-- Admins (für ihre Standorte) dürfen frei umlagern; mit "Schreiben" darf, wer am Standort Lieferungen
+-- bestätigen darf, Teile innerhalb dieses Orts nach unten einräumen.
+create or replace function public.pb_put_away(ids uuid[], target uuid) returns int
+language plpgsql security definer set search_path = public as $$
+declare r public.pb_items; x uuid; n int := 0;
+begin
+  if public.pb_level() < 2 then raise exception 'Dafür fehlen dir die Rechte' using errcode = '42501'; end if;
+  if target is null or not exists (select 1 from public.pb_places where id = target) then
+    raise exception 'Bitte einen Lagerort wählen' using errcode = '23514';
+  end if;
+  perform set_config('pb.rpc', '1', true);
+  foreach x in array coalesce(ids, '{}') loop
+    select * into r from public.pb_items where id = x for update;
+    if not found then continue; end if;
+    if r.transfer_id is not null then
+      raise exception '%: ist noch unterwegs oder verliehen', coalesce(nullif(r.name, ''), r.tag) using errcode = '23514';
+    end if;
+    if r.place_id is not distinct from target and r.person_id is null then continue; end if;
+    if not ((public.pb_level() >= 3 and public.pb_place_w(r.place_id) and public.pb_place_ok(target))
+            or (r.place_id is not null and r.place_id in (select public.pb_place_chain(target)) and public.pb_can_receive(r.place_id))) then
+      raise exception 'Dafür fehlen dir die Rechte: %', coalesce(nullif(r.name, ''), r.tag) using errcode = '42501';
+    end if;
+    if r.qty is not null then
+      perform public.pb_merge(r.id, target, 'eingeräumt');
+    else
+      perform set_config('pb.note', 'eingeräumt', true);
+      update public.pb_items set place_id = target, person_id = null where id = r.id;
+      perform set_config('pb.note', '', true);
+    end if;
+    n := n + 1;
+  end loop;
+  perform set_config('pb.rpc', '', true);
+  return n;
+end $$;
+
 -- ===================================================================== Zugriffsregeln
 grant select, insert, delete on public.pb_user_places to authenticated;
 revoke all on public.pb_user_places from anon;
 
 revoke execute on function public.pb_split(uuid, int, uuid, uuid), public.pb_merge(uuid, uuid, text) from public, anon, authenticated;
+revoke execute on function public.pb_hide_others(), public.pb_item_r(uuid, uuid), public.pb_item_w(uuid), public.pb_put_away(uuid[], uuid) from public, anon;
+grant execute on function public.pb_hide_others(), public.pb_item_r(uuid, uuid), public.pb_item_w(uuid), public.pb_put_away(uuid[], uuid) to authenticated;
 revoke execute on function public.pb_limited(), public.pb_place_ok(uuid), public.pb_place_w(uuid), public.pb_item_ok(uuid, uuid),
   public.pb_qty(uuid, int, boolean, text), public.pb_bulk_move(uuid, int, uuid),
   public.pb_issue(uuid[], uuid, text, boolean, int[]), public.pb_issue_receive(uuid, uuid[]), public.pb_issue_cancel(uuid, uuid[]),
@@ -565,7 +622,7 @@ do $$
 declare t text;
 begin
   foreach t in array array['pb_items','pb_inspections','pb_photos','pb_moves','pb_places','pb_user_places',
-                           'pb_transfers','pb_transfer_items','pb_docs','pb_place_staff'] loop
+                           'pb_transfers','pb_transfer_items','pb_docs','pb_place_staff','pb_settings'] loop
     execute format('drop policy if exists "%s lesen" on public.%I', t, t);
     execute format('drop policy if exists "%s anlegen" on public.%I', t, t);
     execute format('drop policy if exists "%s ändern" on public.%I', t, t);
@@ -573,9 +630,9 @@ begin
   end loop;
 end $$;
 
--- Teile: nur eigene Standorte (ohne Beschränkung: alle)
+-- Teile: ansehen alle (außer "andere Standorte ausblenden"), ändern nur eigene Standorte
 create policy "pb_items lesen"   on public.pb_items for select to authenticated
-  using (public.pb_level() >= 1 and public.pb_item_ok(place_id, transfer_id));
+  using (public.pb_level() >= 1 and public.pb_item_r(place_id, transfer_id));
 create policy "pb_items ändern"  on public.pb_items for update to authenticated
   using (public.pb_level() >= 2 and public.pb_item_ok(place_id, transfer_id)) with check (public.pb_level() >= 2 and public.pb_place_w(place_id));
 create policy "pb_items anlegen" on public.pb_items for insert to authenticated
@@ -587,21 +644,21 @@ create policy "pb_items löschen" on public.pb_items for delete to authenticated
 create policy "pb_inspections lesen"   on public.pb_inspections for select to authenticated
   using (public.pb_level() >= 1 and exists (select 1 from public.pb_items i where i.id = item_id));
 create policy "pb_inspections anlegen" on public.pb_inspections for insert to authenticated
-  with check (public.pb_level() >= 2 and exists (select 1 from public.pb_items i where i.id = item_id));
+  with check (public.pb_level() >= 2 and public.pb_item_w(item_id));
 create policy "pb_inspections ändern"  on public.pb_inspections for update to authenticated
-  using (public.pb_level() >= 3 and exists (select 1 from public.pb_items i where i.id = item_id))
-  with check (public.pb_level() >= 3 and exists (select 1 from public.pb_items i where i.id = item_id));
+  using (public.pb_level() >= 3 and public.pb_item_w(item_id))
+  with check (public.pb_level() >= 3 and public.pb_item_w(item_id));
 create policy "pb_inspections löschen" on public.pb_inspections for delete to authenticated
-  using (public.pb_level() >= 3 and exists (select 1 from public.pb_items i where i.id = item_id));
+  using (public.pb_level() >= 3 and public.pb_item_w(item_id));
 create policy "pb_photos lesen"   on public.pb_photos for select to authenticated
   using (public.pb_level() >= 1 and exists (select 1 from public.pb_items i where i.id = item_id));
 create policy "pb_photos anlegen" on public.pb_photos for insert to authenticated
-  with check (public.pb_level() >= 2 and exists (select 1 from public.pb_items i where i.id = item_id));
+  with check (public.pb_level() >= 2 and public.pb_item_w(item_id));
 create policy "pb_photos ändern"  on public.pb_photos for update to authenticated
-  using (public.pb_level() >= 2 and exists (select 1 from public.pb_items i where i.id = item_id))
-  with check (public.pb_level() >= 2 and exists (select 1 from public.pb_items i where i.id = item_id));
+  using (public.pb_level() >= 2 and public.pb_item_w(item_id))
+  with check (public.pb_level() >= 2 and public.pb_item_w(item_id));
 create policy "pb_photos löschen" on public.pb_photos for delete to authenticated
-  using (public.pb_level() >= 3 and exists (select 1 from public.pb_items i where i.id = item_id));
+  using (public.pb_level() >= 3 and public.pb_item_w(item_id));
 create policy "pb_moves lesen"    on public.pb_moves for select to authenticated
   using (public.pb_level() >= 1 and exists (select 1 from public.pb_items i where i.id = item_id));
 
@@ -622,7 +679,7 @@ create policy "pb_user_places löschen" on public.pb_user_places for delete to a
 
 -- Ausgaben, Verleih, Wareneingänge: eigene Standorte (von oder nach) oder selbst angelegt
 create policy "pb_transfers lesen"   on public.pb_transfers for select to authenticated
-  using (public.pb_level() >= 1 and (not public.pb_limited() or public.pb_place_ok(from_place) or public.pb_place_ok(to_place)
+  using (public.pb_level() >= 1 and (not public.pb_hide_others() or not public.pb_limited() or public.pb_place_ok(from_place) or public.pb_place_ok(to_place)
                                      or created_by = auth.uid()));
 create policy "pb_transfers anlegen" on public.pb_transfers for insert to authenticated
   with check (public.pb_level() >= 3 and (not public.pb_limited() or to_place is null or public.pb_place_ok(to_place)));
@@ -646,6 +703,13 @@ create policy "pb_docs anlegen" on public.pb_docs for insert to authenticated
   with check (public.pb_level() >= 3 and exists (select 1 from public.pb_transfers t where t.id = transfer_id));
 create policy "pb_docs löschen" on public.pb_docs for delete to authenticated
   using (public.pb_level() >= 3 and exists (select 1 from public.pb_transfers t where t.id = transfer_id));
+
+-- Einstellungen: "andere Standorte ausblenden" darf nur der Hauptadmin ändern
+create policy "pb_settings lesen"   on public.pb_settings for select to authenticated using (public.pb_level() >= 1);
+create policy "pb_settings anlegen" on public.pb_settings for insert to authenticated
+  with check (public.pb_level() >= 3 and (key <> 'hide_other_places' or public.pb_level() >= 4));
+create policy "pb_settings ändern"  on public.pb_settings for update to authenticated
+  using (public.pb_level() >= 3) with check (public.pb_level() >= 3 and (key <> 'hide_other_places' or public.pb_level() >= 4));
 
 -- Zuständige: Admins für ihre Standorte
 create policy "pb_place_staff lesen"   on public.pb_place_staff for select to authenticated using (public.pb_level() >= 1);

@@ -124,7 +124,8 @@ Rolle einmal unter „Team & Rechte“ übernehmen.
 **Rechte je Standort:** Unter „Team & Rechte“ kann der Hauptadmin bei jeder Person einen oder mehrere
 Standorte eintragen („+ nur Standort …“). Die Person sieht und bearbeitet dann nur Teile dort (mit allen
 Unterorten), Teile ohne Ort und Lieferungen, die zu ihr unterwegs sind; Lieferungen bestätigen kann sie
-nur für ihre Standorte. Ohne Eintrag gelten wie bisher alle Standorte. Hauptadmins sehen immer alles.
+nur für ihre Standorte. Alle anderen Standorte kann sie ansehen, aber nicht ändern; mit „Beschränkte Personen sehen
+andere Standorte gar nicht“ blendet der Hauptadmin sie ganz aus. Ohne Eintrag gelten alle Standorte. Hauptadmins dürfen immer alles.
 Auch das gilt in der Datenbank selbst.
 
 ## Orte, Personen, Umlagern, Inventur
@@ -187,3 +188,11 @@ mit Summen, letzter und nächster Prüfung, Lebensdauer und Unterschriftsfeldern
 Verwaltung → „Sicherung“ (nur Hauptadmin): ein Knopf lädt eine ZIP-Datei mit allen Tabellen (JSON), allen Fotos,
 Symbolbildern und Lieferscheinen sowie einer Bestandsliste als CSV. Die App erinnert in der Übersicht, wenn die
 letzte Sicherung mehr als 30 Tage her ist.
+
+## Teile an einen anderen Standort geben und dort einräumen
+
+Im Ort-Panel (z. B. Haiku › Turm › Kasten) „Alle Teile an anderen Standort ausgeben“ legt alle Teile von dort in den Korb.
+Als Ziel reicht der Standort (z. B. Wien); die Ordner Turm und Kasten bleiben in Haiku. Nach der Ankunft liegen die Teile
+direkt in „Wien“ und sind für alle so zu sehen. Die Zuständigen in Wien sehen in der Übersicht „… angekommen, noch
+einzuräumen“, kreuzen die Teile an und wählen den Lagerort. Einräumen dürfen Admins des Standorts und alle, die dort
+Lieferungen bestätigen dürfen (auch mit „Schreiben“). Im Inventar zeigt der Filter „– noch einzuräumen –“ alle offenen.

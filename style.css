@@ -322,3 +322,9 @@ small.warn{display:block;color:var(--lent);font-weight:600}
 .doc.rep .grid td small{font-size:8pt;color:#333}
 .doc.rep .sum td{font:800 13pt Archivo,Arial,sans-serif}
 .doc.rep tr{break-inside:avoid}
+
+.acts.ro .need2,.acts.ro .need3{display:none!important}
+.putbox .inrow{width:100%}
+.putplace{border:2px solid var(--y);border-radius:12px;padding:4px 14px 14px;margin:16px 0}
+.putrow{cursor:pointer}
+.putrow input{width:20px;height:20px;accent-color:var(--ink)}
