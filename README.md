@@ -133,6 +133,10 @@ Auch das gilt in der Datenbank selbst.
 Räume, Regale und Fächer an (Verwaltung › Orte), räumen angekommene Teile ein und bestätigen Lieferungen –
 an anderen Standorten können sie nichts ändern.
 
+**Mehrere Ordner auf einmal anlegen:** Im Ort-Fenster unten bei „Neu: …“ mehrere Namen mit Komma trennen
+(„Regal A, Regal B, Kühlraum“) oder einen Bereich eingeben („Fach 1-10“ legt Fach 1 bis Fach 10 an, „Box 01-12“
+mit führender Null). Vor dem Anlegen fragt die App nach; vorhandene Namen werden übersprungen.
+
 **Ordner umbenennen und löschen:** Ort bzw. Ordner antippen (Übersicht „Nach Ort“, Verwaltung › Orte oder im
 Inventar links im Ordnerbaum). Oben stehen „Umbenennen“ und „Löschen“. Ein Ordner mit Inhalt kann auch gelöscht
 werden: Unterordner werden mitgelöscht, die Teile kommen in einen Ordner, den man auswählt (vorgeschlagen ist der

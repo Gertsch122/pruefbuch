@@ -706,6 +706,21 @@ async function createPlace(name,parent){
   if(error){toast(/Ebenen/.test(error.message||'')?error.message:/duplicate|23505/.test((error.code||'')+(error.message||''))?'Diesen Namen gibt es hier schon.':dbErr(error));return null}
   places.push(row);toast('„'+name+'“ angelegt');return row;
 }
+// Mehrere Ordner auf einmal: "Regal 1, Regal 2; Lager" oder Bereich "Fach 1-10" (auch "A1-A20")
+function splitNames(t){const out=[];String(t||'').split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean).forEach(x=>{
+  const m=x.match(/^(.*?)(\d+)\s*[-–]\s*(?:\1)?(\d+)$/);
+  if(m&&+m[3]>+m[2]&&+m[3]-+m[2]<200){const w=m[2].length>1&&m[2].startsWith('0')?m[2].length:0;for(let n=+m[2];n<=+m[3];n++)out.push(m[1]+(w?String(n).padStart(w,'0'):n))}else out.push(x)});
+  return [...new Map(out.map(n=>[low(n),n])).values()]}
+async function createPlaces(text,parent){
+  const names=splitNames(text);if(!names.length)return false;
+  if(names.length>1&&!confirm(names.length+' Ordner anlegen?\n\n'+names.slice(0,12).join(', ')+(names.length>12?' … '+names[names.length-1]:'')))return false;
+  if(names.length===1)return !!(await createPlace(names[0],parent));
+  const have=new Set(kids(parent).map(p=>low(p.name))),rows=names.filter(n=>!have.has(low(n))).map(name=>({id:uuid(),parent_id:parent||null,name}));
+  if(!rows.length){toast('Diese Ordner gibt es hier schon.');return false}
+  const {error}=await sb.from(T_PL).insert(rows);
+  if(error){toast(/Ebenen/.test(error.message||'')?error.message:/duplicate|23505/.test((error.code||'')+(error.message||''))?'Einen dieser Namen gibt es hier schon.':dbErr(error));return false}
+  places.push(...rows);toast(rows.length+' Ordner angelegt'+(rows.length<names.length?' ('+(names.length-rows.length)+' gab es schon)':''));return true;
+}
 async function ensurePerson(name){
   name=name.trim();if(!name)return null;
   const ex=people.find(p=>low(p.name)===low(name));if(ex)return ex;
@@ -754,7 +769,7 @@ function renderAdmin(){
   if(admTab==='orte'){
     const tree=pid=>{const ks=kids(pid).filter(p=>placeShown(p.id));return ks.length?`<ul class="tree">${ks.map(p=>{const n=itemsAt(p.id).length;return `<li><button class="nm" data-place="${esc(p.id)}">${esc(p.name)}</button><span class="cnt">${n} Teil${n===1?'':'e'}</span>${tree(p.id)}</li>`}).join('')}</ul>`:''};
     h=`<p class="sub">Ebenen: ${levels.map((x,i)=>esc(levelName(i))).join(' › ')} › … – beliebig tief. Auf einen Ort tippen zum Anlegen von Unterordnern, Umbenennen, Verschieben, Löschen oder für das QR-Etikett.</p>
-    ${limited()?`<p class="sub">Du verwaltest: <b>${esc(myPlacesText())}</b></p>`:`<form class="inrow addrow" id="addtop"><input id="addtopname" placeholder="Neuer ${esc(levelName(0))}" aria-label="Name"><button class="btn pri sm">+ ${esc(levelName(0))}</button></form>`}
+    ${limited()?`<p class="sub">Du verwaltest: <b>${esc(myPlacesText())}</b></p>`:`<form class="inrow addrow" id="addtop"><input id="addtopname" placeholder="Neuer ${esc(levelName(0))} (mehrere mit Komma)" aria-label="Name"><button class="btn pri sm">+ ${esc(levelName(0))}</button></form>`}
     ${tree(null)||'<div class="empty">Noch keine Orte angelegt.</div>'}
     ${places.length?`<div class="acts" style="margin-top:18px"><button class="btn sm" data-act="printallplaces">QR-Etiketten aller Orte drucken</button></div>`:''}`;
   }else if(admTab==='personen'){
@@ -803,7 +818,7 @@ function showPlace(id){
   ${adm&&placeAllowed(id)?`<div class="acts placeed" style="margin:18px 0 0"><button class="btn" data-act="renplace" data-id="${esc(id)}">Umbenennen</button>${canDelPlace(id)?`<button class="btn danger" data-act="delplace" data-id="${esc(id)}">Löschen</button>`:''}</div>`:''}
   <div class="acts" style="margin-top:18px"><button class="btn" data-act="printplace" data-id="${esc(id)}">QR-Etikett drucken</button>${ks.length?`<button class="btn" data-act="printplacetree" data-id="${esc(id)}">Etiketten mit Unterorten</button>`:''}<button class="btn" data-act="invhere" data-id="${esc(id)}">Inventur hier</button>${adm?`<button class="btn" data-act="movehere" data-id="${esc(id)}">Teile hierher umlagern</button>`:''}<button class="btn" data-act="listplace" data-id="${esc(id)}">Im Inventar zeigen</button><button class="btn" data-act="reportplace" data-id="${esc(id)}">Bestandsliste drucken</button>${adm&&placeAllowed(id)&&its.some(i=>!i.retired&&!i.transferId)?`<button class="btn" data-act="placeout" data-id="${esc(id)}">Alle Teile an anderen Standort ausgeben</button>`:''}</div>
   ${putPlaceBox(id)}
-  ${ks.length||(adm&&d<maxDepth())?`<h3 class="h3s">${esc(levelName(d))}</h3>${ks.map(k=>{const n=itemsAt(k.id).length;return `<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><button class="nm" data-place="${esc(k.id)}">${esc(k.name)}</button><span class="cnt">${n}</span></div>`}).join('')}${adm&&d<maxDepth()&&placeAllowed(id)?`<form class="inrow addrow" id="addchild" data-parent="${esc(id)}"><input id="addchildname" placeholder="Neu: ${esc(levelName(d))}" aria-label="Name"><button class="btn sm pri">Anlegen</button></form>`:''}`:''}
+  ${ks.length||(adm&&d<maxDepth())?`<h3 class="h3s">${esc(levelName(d))}</h3>${ks.map(k=>{const n=itemsAt(k.id).length;return `<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><button class="nm" data-place="${esc(k.id)}">${esc(k.name)}</button><span class="cnt">${n}</span></div>`}).join('')}${adm&&d<maxDepth()&&placeAllowed(id)?`<form class="inrow addrow" id="addchild" data-parent="${esc(id)}"><input id="addchildname" placeholder="Neu: ${esc(levelName(d))}, z. B. Regal 1, Regal 2" aria-label="Name"><button class="btn sm pri">Anlegen</button></form><p class="hint addhint">Mehrere auf einmal: mit Komma trennen (Regal A, Regal B, Kühlraum) oder als Bereich (Fach 1-10 legt Fach 1 bis Fach 10 an).</p>`:''}`:''}
   <h3 class="h3s">Teile hier${ks.length?' (mit Unterorten)':''}</h3>
   ${its.length?its.sort((a,b)=>a.name.localeCompare(b.name,'de')).map(i=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}<span class="meta">${esc(sn(i))}${i.placeId!==id?' · '+esc(pathText(i.placeId).split(' › ').slice(d).join(' › ')):''}</span></button>${pill(status(i))}</div>`).join(''):'<div class="empty">Hier ist noch nichts.</div>'}
   ${staffBox(id)}
@@ -1767,7 +1782,7 @@ document.addEventListener('ppchange',e=>{const k=e.target.dataset.pp,v=e.target.
   else if(k==='o'){basket.target=v||'';saveBasket();renderOut()}
   else if(k==='i'){if(v!==inv.placeId){inv={placeId:v,found:[],extra:[],unknown:[]};saveInv()}renderMode()}});
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target;
-  if(f.id==='addtop'||f.id==='addchild'){const inp=f.querySelector('input'),n=inp.value.trim();if(!n)return;const p=await createPlace(n,f.dataset.parent||null);if(p){inp.value='';render();if(f.id==='addchild')showPlace(f.dataset.parent)}return}
+  if(f.id==='addtop'||f.id==='addchild'){const inp=f.querySelector('input'),n=inp.value.trim();if(!n)return;const ok=await createPlaces(n,f.dataset.parent||null);if(ok){inp.value='';render();if(f.id==='addchild'){showPlace(f.dataset.parent);$('#addchildname')?.focus()}else $('#addtopname')?.focus()}return}
   if(f.id==='addperson'){const inp=$('#addpersonname'),n=inp.value.trim();if(!n)return;if(people.some(p=>low(p.name)===low(n)))return toast('Diese Person gibt es schon.');const p=await ensurePerson(n);if(p){inp.value='';render()}return}
   if(f.id==='renplace'){renamePlace(f.dataset.id,$('#renplacename').value);return}
   if(f.id==='renperson'){const id=f.dataset.id,n=$('#renpersonname').value.trim();if(!n)return;const {error}=await sb.from(T_PE).update({name:n}).eq('id',id);if(error)return toast(/duplicate|23505/.test((error.code||'')+(error.message||''))?'Diesen Namen gibt es schon.':dbErr(error));personById(id).name=n;toast('Umbenannt');render();showPerson(id);return}

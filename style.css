@@ -562,3 +562,4 @@ small.warn{display:block;color:var(--lent);font-weight:600}
 .tn.on em{color:#ddd}
 .tn.add{color:var(--mut);margin-top:8px}
 :root[data-ui=neu] #tabbar a:hover{background:none;color:var(--ink)}
+.addhint{margin:-8px 0 16px}
