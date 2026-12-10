@@ -815,7 +815,7 @@ function showPlace(id){
   openPanel(`<div class="ph"><h3>${esc(p.name)}</h3><button class="btn sm" data-act="close">Schließen</button></div><div class="pb">
   <p class="crumbs">${ch.map((c,i)=>i<d-1?`<button class="nm" data-place="${esc(c.id)}">${esc(c.name)}</button> › `:`<b>${esc(c.name)}</b>`).join('')}<span class="meta"> · ${esc(levelName(d-1))}</span></p>
   <div class="tag"><div class="qr">${qrSvg(placeLink(id))}</div><div><b>${esc(levelName(d-1))}</b><code>${esc(pathText(id))}</code><p style="margin:8px 0 0">${its.length} Teil${its.length===1?'':'e'}${ks.length?' · '+ks.length+' Unterorte':''}</p></div></div>
-  ${adm&&placeAllowed(id)?`<div class="acts placeed" style="margin:18px 0 0"><button class="btn" data-act="renplace" data-id="${esc(id)}">Umbenennen</button>${canDelPlace(id)?`<button class="btn danger" data-act="delplace" data-id="${esc(id)}">Löschen</button>`:''}</div>`:''}
+  ${adm&&placeAllowed(id)?`<div class="acts placeed" style="margin:18px 0 0"><button class="btn" data-act="renplace" data-id="${esc(id)}">Umbenennen</button>${canDupPlace(id)?`<button class="btn" data-act="dupplace" data-id="${esc(id)}">Duplizieren</button>`:''}${canDelPlace(id)?`<button class="btn danger" data-act="delplace" data-id="${esc(id)}">Löschen</button>`:''}</div>`:''}
   <div class="acts" style="margin-top:18px"><button class="btn" data-act="printplace" data-id="${esc(id)}">QR-Etikett drucken</button>${ks.length?`<button class="btn" data-act="printplacetree" data-id="${esc(id)}">Etiketten mit Unterorten</button>`:''}<button class="btn" data-act="invhere" data-id="${esc(id)}">Inventur hier</button>${adm?`<button class="btn" data-act="movehere" data-id="${esc(id)}">Teile hierher umlagern</button>`:''}<button class="btn" data-act="listplace" data-id="${esc(id)}">Im Inventar zeigen</button><button class="btn" data-act="reportplace" data-id="${esc(id)}">Bestandsliste drucken</button>${adm&&placeAllowed(id)&&its.some(i=>!i.retired&&!i.transferId)?`<button class="btn" data-act="placeout" data-id="${esc(id)}">Alle Teile an anderen Standort ausgeben</button>`:''}</div>
   ${putPlaceBox(id)}
   ${ks.length||(adm&&d<maxDepth())?`<h3 class="h3s">${esc(levelName(d))}</h3>${ks.map(k=>{const n=itemsAt(k.id).length;return `<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><button class="nm" data-place="${esc(k.id)}">${esc(k.name)}</button><span class="cnt">${n}</span></div>`}).join('')}${adm&&d<maxDepth()&&placeAllowed(id)?`<form class="inrow addrow" id="addchild" data-parent="${esc(id)}"><input id="addchildname" placeholder="Neu: ${esc(levelName(d))}, z. B. Regal 1, Regal 2" aria-label="Name"><button class="btn sm pri">Anlegen</button></form><p class="hint addhint">Mehrere auf einmal: mit Komma trennen (Regal A, Regal B, Kühlraum) oder als Bereich (Fach 1-10 legt Fach 1 bis Fach 10 an).</p>`:''}`:''}
@@ -855,7 +855,54 @@ async function placeAction(act,id){
     toast('Zusammengeführt mit „'+pathText(to)+'“');await loadAll();showPlace(to);}
   else if(act==='delplace')delPlaceView(id);
   else if(act==='delplacego')delPlaceGo(id);
+  else if(act==='dupplace')dupPlaceView(id);
+  else if(act==='dupplacego')dupPlaceGo(id);
   else if(act==='renplace'){const n=prompt('Neuer Name für „'+p.name+'“:',p.name);if(n!==null)renamePlace(id,n)}
+}
+// Ordner duplizieren: mit allen Unterordnern, Teile auf Wunsch als neue Teile (ohne Seriennummer, neues Etikett)
+function canDupPlace(id){const p=placeById(id);return !!p&&lvl()>=3&&(p.parent_id?placeAllowed(p.parent_id):!limited())}
+function nameSeq(first,n){const m=String(first).match(/^(.*?)(\d+)(\D*)$/);
+  if(m){const w=m[2].startsWith('0')?m[2].length:0;return Array.from({length:n},(_,i)=>m[1]+(w?String(+m[2]+i).padStart(w,'0'):(+m[2]+i))+m[3])}
+  return Array.from({length:n},(_,i)=>i?first+' '+(i+1):first)}
+function nextFree(p){const sib=new Set(kids(p.parent_id).map(x=>low(x.name)));const m=p.name.match(/^(.*?)(\d+)(\D*)$/);
+  for(let k=1;k<500;k++){const c=m?nameSeq(p.name,k+1)[k]:p.name+' '+(k+1);if(!sib.has(low(c)))return c}return p.name+' (Kopie)'}
+const copyable=(id)=>{const S=subtree(id);return items.filter(i=>i.placeId&&S.has(i.placeId)&&!i.retired&&!i.transferId&&!i.personId)};
+function dupPlaceView(id){
+  const p=placeById(id);if(!p)return;const sub=subtree(id).size-1,its=copyable(id),pcs=its.reduce((a,i)=>a+(isBulk(i)?1:1),0);
+  openPanel(`<div class="ph"><h3>„${esc(p.name)}“ duplizieren</h3><button class="btn sm" data-place="${esc(id)}">Abbrechen</button></div><div class="pb">
+  <p class="crumbs">${esc(pathText(id))}</p>
+  <p>Es entsteht ein gleicher Ordner daneben${sub===1?' mit seinem <b>Unterordner</b>':sub?` mit allen <b>${sub} Unterordnern</b>`:''}.</p>
+  <form class="f" id="dupf" data-id="${esc(id)}" onsubmit="return false">
+    <label class="l">Name der Kopie<input id="dupname" value="${esc(nextFree(p))}" required></label>
+    <label class="l">Wie viele Kopien?<input id="dupn" type="number" min="1" max="20" value="1" inputmode="numeric"></label>
+    <p class="hint w" id="dupprev"></p>
+    ${its.length?`<label class="chk1 w"><input type="checkbox" id="dupitems"> Inhalt mitkopieren (${pcs} Teil${pcs===1?'':'e'}${its.some(isBulk)?', Mengenartikel mit gleicher Stückzahl':''})</label>
+    <p class="hint w">Kopierte Teile werden als <b>neue Teile</b> angelegt: gleiche Bezeichnung, Hersteller, Modell, Kategorie, Prüfintervall und Bild. Seriennummer bleibt leer, der Etikett-Code wird neu vergeben (QR-Etiketten kannst du danach drucken). Prüfungen werden nicht übernommen – die Teile stehen auf „Erstprüfung offen“.</p>`:''}
+  </form>
+  <div class="acts" style="margin-top:18px"><button class="btn pri" data-act="dupplacego" data-id="${esc(id)}">Duplizieren</button><button class="btn" data-place="${esc(id)}">Abbrechen</button></div>
+  </div>`);
+  const upd=()=>{const n=Math.max(1,Math.min(20,+$('#dupn').value||1)),l=nameSeq($('#dupname').value.trim()||p.name,n);$('#dupprev').textContent=n>1?'Es entstehen: '+(l.length>6?l.slice(0,5).join(', ')+' … '+l[l.length-1]:l.join(', ')):''};
+  $('#dupname').addEventListener('input',upd);$('#dupn').addEventListener('input',upd);upd();$('#dupname').select();
+}
+const newTag=()=>'K-'+uuid().replace(/-/g,'').slice(0,8).toUpperCase();
+async function dupPlaceGo(id){
+  const p=placeById(id);if(!p)return;const first=$('#dupname').value.trim();if(!first)return toast('Bitte einen Namen eingeben.');
+  const n=Math.max(1,Math.min(20,+$('#dupn').value||1)),names=nameSeq(first,n),withItems=!!$('#dupitems')?.checked;
+  const sib=new Set(kids(p.parent_id).map(x=>low(x.name))),clash=names.filter(x=>sib.has(low(x)));
+  if(clash.length)return toast('Diesen Namen gibt es hier schon: '+clash.slice(0,3).join(', '));
+  const btn=document.querySelector('[data-act=dupplacego]');if(btn){btn.disabled=true;btn.textContent='Wird angelegt …'}
+  const byDepth=[],itemRows=[],firstIds=[],src=withItems?copyable(id):[];
+  for(const nm of names){const map=new Map();
+    const walk=(oid,newParent,d,name)=>{const nid=uuid();map.set(oid,nid);(byDepth[d]=byDepth[d]||[]).push({id:nid,parent_id:newParent,name});kids(oid).forEach(k=>walk(k.id,nid,d+1,k.name))};
+    walk(id,p.parent_id||null,0,nm);firstIds.push(map.get(id));
+    for(const it of src){const r={id:uuid(),name:it.name,maker:it.maker||'',model:it.model||'',serial:'',tag:isBulk(it)?it.tag:newTag(),batch:'',category:it.category||'Sonstiges',place_id:map.get(it.placeId),person_id:null,first_use:null,expiry:null,interval_months:+it.interval||12,notes:'',retired:false,made:null,life_years:it.life??null,manual_url:it.manual||'',image_url:it.image||'',qty:it.qty??null};
+      if(!lifeOk)LIFE_COLS.forEach(k=>delete r[k]);if(!imgOk)delete r.image_url;if(!qtyOk)delete r.qty;itemRows.push(r)}}
+  const fail=async e=>{await loadAll();if(btn){btn.disabled=false;btn.textContent='Duplizieren'}toast('Duplizieren fehlgeschlagen: '+dbErr(e))};
+  for(const rows of byDepth){const {error}=await sb.from(T_PL).insert(rows);if(error)return fail(error)}
+  for(let i=0;i<itemRows.length;i+=200){const {error}=await sb.from(T_ITEMS).insert(itemRows.slice(i,i+200));if(error)return fail(error)}
+  await loadAll();
+  toast(names.length===1?'„'+names[0]+'“ angelegt'+(itemRows.length?' · '+itemRows.length+' Teile kopiert':''):names.length+' Kopien angelegt'+(itemRows.length?' · '+itemRows.length+' Teile kopiert':''));
+  showPlace(firstIds[0]);
 }
 // Ordner umbenennen und löschen (auch mit Inhalt: Teile wandern vorher in einen anderen Ordner)
 function canDelPlace(id){return lvl()>=3&&placeAllowed(id)&&!(limited()&&myPlaceIds().includes(id))}
@@ -1717,7 +1764,7 @@ document.addEventListener('click',e=>{
   else if(d.act==='listanyperson'){personF='__any';placeF='';filter='alle';route('inventar');renderInventory()}
   else if(d.act==='listnoplace'){placeF='__none';personF='';filter='alle';route('inventar');renderInventory()}
   else if(d.act==='handover')printHandover(d.id);
-  else if(['mvplace','mgplace','delplace','delplacego','renplace'].includes(d.act))placeAction(d.act,d.id);
+  else if(['mvplace','mgplace','delplace','delplacego','renplace','dupplace','dupplacego'].includes(d.act))placeAction(d.act,d.id);
   else if(['mgperson','delperson'].includes(d.act))personAction(d.act,d.id);
   else if(d.act==='invprint')printInv();
   else if(d.act==='invreset'){if(!t.dataset.sure){t.dataset.sure='1';t.textContent='Wirklich neu beginnen?';return}inv={placeId:inv.placeId,found:[],extra:[],unknown:[]};saveInv();renderMode()}

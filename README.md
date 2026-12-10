@@ -137,6 +137,11 @@ an anderen Standorten können sie nichts ändern.
 („Regal A, Regal B, Kühlraum“) oder einen Bereich eingeben („Fach 1-10“ legt Fach 1 bis Fach 10 an, „Box 01-12“
 mit führender Null). Vor dem Anlegen fragt die App nach; vorhandene Namen werden übersprungen.
 
+**Ordner duplizieren:** Ordner öffnen › „Duplizieren“. Die Kopie bekommt alle Unterordner; der Name wird
+hochgezählt (Einsatzrucksack 1 → Einsatzrucksack 2), mehrere Kopien auf einmal sind möglich. Mit „Inhalt
+mitkopieren“ werden die Teile als neue Teile angelegt (ohne Seriennummer, mit neuem Etikett-Code, Erstprüfung offen;
+Mengenartikel mit gleicher Stückzahl).
+
 **Ordner umbenennen und löschen:** Ort bzw. Ordner antippen (Übersicht „Nach Ort“, Verwaltung › Orte oder im
 Inventar links im Ordnerbaum). Oben stehen „Umbenennen“ und „Löschen“. Ein Ordner mit Inhalt kann auch gelöscht
 werden: Unterordner werden mitgelöscht, die Teile kommen in einen Ordner, den man auswählt (vorgeschlagen ist der
