@@ -22,6 +22,7 @@ Prüfungen mit Checkliste dokumentieren und fällige oder gesperrte Teile im Bli
 | `supabase/fotos.sql` | Fotos: Tabelle und privater Speicher, einmal ausführen |
 | `supabase/lebensdauer.sql` | Herstelldatum, Lebensdauer und Link zur Gebrauchsanleitung, einmal ausführen |
 | `supabase/rechte-orte.sql` | Rechte, Orte in bis zu 4 Ebenen, Personen, Verlauf, einmal ausführen |
+| `supabase/ausgabe-verleih.sql` | Ausgabe an Standorte, Verleih, Wareneingang mit Lieferschein, danach ausführen |
 | `supabase/seed.sql` | optional: 13 Beispielteile |
 
 ## Einrichtung
@@ -31,7 +32,7 @@ Prüfungen mit Checkliste dokumentieren und fällige oder gesperrte Teile im Bli
 2. **SQL Editor → New query**, den Inhalt von `supabase/schema.sql` einfügen, **Run**.
 3. Genauso mit `supabase/fotos.sql` (Fotos zu Teilen und Prüfungen) und `supabase/lebensdauer.sql`
    (Herstelldatum, Lebensdauer in Jahren, Link zur Gebrauchsanleitung) und zuletzt `supabase/rechte-orte.sql`
-   (Rechte, Orte, Personen, Verlauf).
+   (Rechte, Orte, Personen, Verlauf) und danach `supabase/ausgabe-verleih.sql` (Ausgabe, Verleih, Wareneingang).
 4. Optional: `supabase/seed.sql` für Beispieldaten.
 
 Die Tabellen heißen `pb_items` und `pb_inspections` und berühren die Schießbuch-Tabellen nicht.
@@ -106,8 +107,8 @@ anhand der Gebrauchsanleitung prüfen.
 | Rolle | darf |
 |---|---|
 | Hauptadmin | alles, dazu Rechte vergeben (Verwaltung → Team & Rechte) |
-| Admin | Teile anlegen und löschen, Orte und Personen pflegen, umlagern, ausmustern |
-| Schreiben | Teile bearbeiten (ohne Ort/Person), Prüfungen eintragen, Fotos hinzufügen |
+| Admin | Teile anlegen und löschen, Orte und Personen pflegen, umlagern, ausmustern, ausgeben, verleihen, Wareneingänge |
+| Schreiben | Teile bearbeiten (ohne Ort/Person), Prüfungen eintragen, Fotos hinzufügen, Verliehenes zurückbuchen |
 | Lesen | nur ansehen, Inventur zählen, Etiketten drucken |
 
 Die Rechte gelten in der Datenbank selbst (Row Level Security), nicht nur in der Oberfläche.
@@ -124,3 +125,18 @@ Rolle einmal unter „Team & Rechte“ übernehmen.
   zum Ziel, im Modus „Inventur“ zum geprüften Ort.
 - Verlauf: Jede Änderung von Ort oder Person wird mit Datum und Name gespeichert.
 - Drucken: Etiketten für Teile und Orte (A4), Ausgabeprotokoll pro Person, Inventurergebnis.
+
+## Ausgabe, Verleih, Wareneingang (Seite „Ausgabe“)
+
+- **An Standort ausgeben:** Teile scannen (auch mehrere hintereinander mit der Kamera) oder im
+  Inventar ankreuzen, Ziel-Standort wählen, „ausgeben“. Die Teile sind sofort am Ziel gebucht.
+  Jede Ausgabe bleibt mit Nummer, Datum, Name und Teileliste unter „Verlauf“; Ausgabeschein druckbar.
+- **Verleihen:** an eine Person oder Firma und/oder einen Standort, optional mit Rückgabedatum.
+  Die Teile bleiben im eigenen Bestand, sind aber als „Verliehen an …“ markiert (Inventar-Filter
+  „– verliehen –“, Übersicht, Teil-Detail). Überfällige Rückgaben werden rot angezeigt.
+  Zurückbuchen per Knopf oder per Scan; danach sind die Teile wieder normaler Bestand. Leihschein druckbar.
+- **Wareneingang:** Lieferant, Bestell-/Lieferscheinnummer und Datum erfassen, Lieferschein als Foto
+  oder PDF hochladen, dann die gelieferten Teile zubuchen (Code scannen: bekannte Teile werden verknüpft,
+  neue gleich angelegt; „+ gleiches“ für mehrere gleiche Teile). Im Teil steht dann, aus welchem
+  Wareneingang es kommt.
+

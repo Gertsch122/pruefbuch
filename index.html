@@ -19,6 +19,7 @@
       <a href="#uebersicht" data-v="uebersicht">Übersicht</a>
       <a href="#inventar" data-v="inventar">Inventar</a>
       <a href="#scannen" data-v="scannen">Scannen</a>
+      <a href="#ausgabe" data-v="ausgabe">Ausgabe</a>
       <a href="#verwaltung" data-v="verwaltung" class="need3">Verwaltung</a>
     </nav>
     <div class="hx" id="hx" hidden>
@@ -116,6 +117,7 @@
         <span class="bset need2"><select id="bf" aria-label="Feld"><option value="place" class="need3">Ort</option><option value="person" class="need3">Person</option><option value="batch">Charge</option><option value="expiry">Lebensdauer bis</option><option value="interval">Prüfintervall (Monate)</option></select>
         <span id="bvwrap"></span>
         <button class="btn y sm" data-act="bulkset">Übernehmen</button></span>
+        <button class="btn y sm need3" data-act="bulkbasket">Ausgeben / Verleihen</button>
         <button class="btn y sm" data-act="printlabels">Etiketten drucken</button>
         <button class="btn ghost sm" data-act="bulkclear">Auswahl aufheben</button>
       </div>
@@ -146,6 +148,15 @@
         <div id="recent"><p class="sub" style="margin:0">Noch nichts gescannt.</p></div>
       </div>
       <div class="result" id="scanres" aria-live="polite"><p class="sub" style="margin:0">Das Ergebnis erscheint hier.</p></div>
+    </section>
+  </div>
+</div>
+<div id="v-ausgabe" class="view" hidden>
+  <div class="wrap">
+    <section>
+      <h2 style="font-size:clamp(32px,4vw,44px)">Ausgabe &amp; Verleih</h2>
+      <div class="chips" id="outtabs" role="group" aria-label="Bereich"></div>
+      <div id="out"></div>
     </section>
   </div>
 </div>

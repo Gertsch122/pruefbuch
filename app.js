@@ -31,7 +31,7 @@ const lvl=()=>LV[role]||0;
 const T_PL='pb_places', T_PE='pb_people', T_ROLES='pb_roles', T_SET='pb_settings', T_MV='pb_moves';
 
 /* ---------- Datenzuordnung ---------- */
-const fromRow=r=>({id:r.id,name:r.name,maker:r.maker||'',model:r.model||'',serial:r.serial,tag:r.tag,batch:r.batch||'',category:r.category||'Sonstiges',location:r.location||'',assignee:r.assignee||'',firstUse:r.first_use||'',expiry:r.expiry||'',interval:r.interval_months||12,notes:r.notes||'',retired:!!r.retired,made:r.made||'',life:r.life_years??null,manual:r.manual_url||'',placeId:r.place_id||null,personId:r.person_id||null,
+const fromRow=r=>({id:r.id,name:r.name,maker:r.maker||'',model:r.model||'',serial:r.serial,tag:r.tag,batch:r.batch||'',category:r.category||'Sonstiges',location:r.location||'',assignee:r.assignee||'',firstUse:r.first_use||'',expiry:r.expiry||'',interval:r.interval_months||12,notes:r.notes||'',retired:!!r.retired,made:r.made||'',life:r.life_years??null,manual:r.manual_url||'',placeId:r.place_id||null,personId:r.person_id||null,transferId:r.transfer_id||null,
   inspections:(r[T_INSP]||[]).map(x=>({id:x.id,date:x.date,result:x.result,by:x.inspector,notes:x.notes||'',checks:x.checks||{}}))});
 const toRow=it=>({id:it.id,name:it.name,maker:it.maker||'',model:it.model||'',serial:it.serial,tag:it.tag||it.serial,batch:it.batch||'',category:it.category||'Sonstiges',place_id:it.placeId||null,person_id:it.personId||null,first_use:it.firstUse||null,expiry:it.expiry||null,interval_months:+it.interval||12,notes:it.notes||'',retired:!!it.retired,made:it.made||null,life_years:it.life??null,manual_url:it.manual||''});
 const LIFE_COLS=['made','life_years','manual_url'];let lifeOk=true;
@@ -82,7 +82,7 @@ function renderOverview(){
   act.forEach(i=>c[grp(status(i).k)]++);
   const n=act.length, bad=c.over+c.lock;
   $('#headline').textContent=!n?'Noch keine Ausrüstung erfasst':bad?`${bad} von ${n} Teilen nicht einsatzbereit`:c.soon?`${c.soon} Prüfung${c.soon>1?'en':''} in den nächsten 30 Tagen`:'Alles einsatzbereit';
-  $('#subline').textContent=n?`${n} aktive Teile · ${items.length-n} ausgemustert`:'Lege das erste Teil an oder scanne ein Etikett.';
+  $('#subline').textContent=n?`${n} aktive Teile · ${items.length-n} ausgemustert${lentItems().length?' · '+lentItems().length+' verliehen':''}`:'Lege das erste Teil an oder scanne ein Etikett.';
   const F=[['ok','Einsatzbereit'],['soon','Bald fällig'],['over','Überfällig / offen'],['lock','Gesperrt / abgelaufen']];
   $('#figs').innerHTML=F.map(([k,t])=>`<div class="fig"><b>${c[k]}</b><span><i class="c-${k}"></i>${t}</span></div>`).join('');
   $('#strip').innerHTML=n?F.filter(([k])=>c[k]).map(([k,t])=>`<div class="c-${k}" style="width:${c[k]/n*100}%" title="${t}: ${c[k]}"></div>`).join(''):'';
@@ -94,6 +94,7 @@ function renderOverview(){
     const tops=kids(null).map(p=>({p,its:itemsAt(p.id).filter(i=>!i.retired)})),pers=act.filter(i=>i.personId),none=act.filter(i=>!i.personId&&!i.placeId);
     $('#byplace').innerHTML=(tops.map(({p,its})=>`<button class="cat catb" data-place="${esc(p.id)}"><div><span>${esc(p.name)}</span><span>${its.length}</span></div>${its.length?mini(its):'<div class="mini"></div>'}</button>`).join('')
       +(pers.length?`<button class="cat catb" data-act="listanyperson"><div><span>Persönlich zugewiesen</span><span>${pers.length}</span></div>${mini(pers)}</button>`:'')
+      +(lentItems().length?`<button class="cat catb" data-act="golent"><div><span>Verliehen${activeLoans().some(overdue)?' · <b class="warn">Rückgabe überfällig</b>':''}</span><span>${lentItems().length}</span></div><div class="mini"><div class="c-lent" style="width:100%"></div></div></button>`:'')
       +(none.length?`<button class="cat catb" data-act="listnoplace"><div><span>Ohne Ort</span><span>${none.length}</span></div>${mini(none)}</button>`:''))||'<p class="sub">Noch keine Orte. Admins legen sie unter „Verwaltung“ an.</p>'}
   const cats={};act.forEach(i=>{const k=i.category||'Sonstiges';(cats[k]=cats[k]||{n:0,ok:0,soon:0,over:0,lock:0}).n++;cats[k][grp(status(i).k)]++});
   $('#cats').innerHTML=Object.entries(cats).sort((a,b)=>b[1].n-a[1].n).map(([k,v])=>`<div class="cat"><div><span>${esc(k)}</span><span>${v.n}</span></div><div class="mini">${['ok','soon','over','lock'].filter(x=>v[x]).map(x=>`<div class="c-${x}" style="width:${v[x]/v.n*100}%"></div>`).join('')}</div></div>`).join('')||'<p class="sub">Keine Daten.</p>';
@@ -106,17 +107,17 @@ function visible(){
   return items.filter(i=>{const g=grp(status(i).k);
     if(filter==='alle'?g==='ret':g!==filter)return false;
     if(placeF==='__none'){if(i.placeId||i.personId)return false}else if(placeF&&(i.personId||!i.placeId||!subtree(placeF).has(i.placeId)))return false;
-    if(personF==='__any'){if(!i.personId)return false}else if(personF&&i.personId!==personF)return false;
-    return !q||[i.name,i.serial,i.tag,i.batch,whereText(i),i.category,i.maker,i.model].join(' ').toLowerCase().includes(q)})
+    if(personF==='__lent'){if(!i.transferId)return false}else if(personF==='__any'){if(!i.personId)return false}else if(personF&&i.personId!==personF)return false;
+    return !q||[i.name,i.serial,i.tag,i.batch,whereText(i),lentText(i),i.category,i.maker,i.model].join(' ').toLowerCase().includes(q)})
    .sort((a,b)=>a.name.localeCompare(b.name,'de'));
 }
 function renderInventory(){
   $('#chips').innerHTML=FILTERS.map(([k,t])=>{const n=items.filter(i=>{const g=grp(status(i).k);return k==='alle'?g!=='ret':g===k}).length;return `<button class="chip" data-filter="${k}" aria-pressed="${filter===k}">${t} · ${n}</button>`}).join('');
   {const fp=$('#fplace'),fq=$('#fperson');
-    if(placeF&&placeF!=='__none'&&!placeById(placeF))placeF='';if(personF&&personF!=='__any'&&!personById(personF))personF='';
+    if(placeF&&placeF!=='__none'&&!placeById(placeF))placeF='';if(personF&&personF!=='__any'&&personF!=='__lent'&&!personById(personF))personF='';
     fp.innerHTML=`<option value="">Alle Orte</option>${placeOptions(placeF)}<option value="__none"${placeF==='__none'?' selected':''}>– ohne Ort –</option>`;
-    fq.innerHTML=`<option value="">Alle Personen</option><option value="__any"${personF==='__any'?' selected':''}>Nur persönlich zugewiesen</option>${[...people].sort((a,b)=>a.name.localeCompare(b.name,'de')).map(p=>`<option value="${esc(p.id)}"${p.id===personF?' selected':''}>${esc(p.name)}</option>`).join('')}`;
-    fq.hidden=!people.length;}
+    fq.innerHTML=`<option value="">Alle Personen</option><option value="__any"${personF==='__any'?' selected':''}>Nur persönlich zugewiesen</option><option value="__lent"${personF==='__lent'?' selected':''}>– verliehen –</option>${[...people].sort((a,b)=>a.name.localeCompare(b.name,'de')).map(p=>`<option value="${esc(p.id)}"${p.id===personF?' selected':''}>${esc(p.name)}</option>`).join('')}`;
+    fq.hidden=!people.length&&!lentItems().length&&personF!=='__lent';}
   {const bf=$('#bf'),want=(lvl()>=3?'place,person,':'')+'batch,expiry,interval';
     if([...bf.options].map(o=>o.value).join(',')!==want){const T={place:'Ort',person:'Person',batch:'Charge',expiry:'Lebensdauer bis',interval:'Prüfintervall (Monate)'};bf.innerHTML=want.split(',').map(k=>`<option value="${k}">${T[k]}</option>`).join('');bulkField()}}
   if(!$('#bvwrap').innerHTML)bulkField();
@@ -125,7 +126,7 @@ function renderInventory(){
   $('#bulk').hidden=!sel.size;$('#bulkn').textContent=sel.size+' ausgewählt';
   const all=v.length&&v.every(i=>sel.has(i.id));
   $('#tbl').innerHTML=v.length?`<thead><tr><th><input type="checkbox" id="selall" aria-label="Alle auswählen" ${all?'checked':''}></th><th>Ausrüstung</th><th>Kategorie</th><th>Ort / Person</th><th>Nächste Prüfung</th><th>Status</th></tr></thead><tbody>`+
-    v.map(i=>{const s=status(i);return `<tr class="${sel.has(i.id)?'sel':''}"><td data-l="Auswahl"><input type="checkbox" data-sel="${esc(i.id)}" ${sel.has(i.id)?'checked':''} aria-label="Auswählen"></td><td data-l="Ausrüstung"><span><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}</button><small>${esc(i.serial)}${i.maker?' · '+esc(i.maker):''}</small></span></td><td data-l="Kategorie">${esc(i.category)}</td><td data-l="Ort / Person"><span>${i.personId?`<small>Person</small>${esc(personName(i.personId))}`:esc(pathText(i.placeId)||'–')}</span></td><td data-l="Nächste Prüfung" class="nowrap">${s.due?fmt(s.due):s.k==='new'?'vor Erstnutzung':'–'}</td><td data-l="Status">${pill(s)}</td></tr>`}).join('')+'</tbody>'
+    v.map(i=>{const s=status(i);return `<tr class="${sel.has(i.id)?'sel':''}"><td data-l="Auswahl"><input type="checkbox" data-sel="${esc(i.id)}" ${sel.has(i.id)?'checked':''} aria-label="Auswählen"></td><td data-l="Ausrüstung"><span><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}</button><small>${esc(i.serial)}${i.maker?' · '+esc(i.maker):''}</small></span></td><td data-l="Kategorie">${esc(i.category)}</td><td data-l="Ort / Person"><span>${i.personId?`<small>Person</small>${esc(personName(i.personId))}`:esc(pathText(i.placeId)||'–')}${i.transferId?`<small class="warn">${esc(lentText(i))}</small>`:''}</span></td><td data-l="Nächste Prüfung" class="nowrap">${s.due?fmt(s.due):s.k==='new'?'vor Erstnutzung':'–'}</td><td data-l="Status">${pill(s)}${i.transferId?' <span class="pill p-lent">Verliehen</span>':''}</td></tr>`}).join('')+'</tbody>'
     :`<tbody><tr><td><div class="empty">Keine Treffer. ${query?'Suche anpassen oder ':''}<button class="btn sm need3" data-act="new">Ausrüstung anlegen</button></div></td></tr></tbody>`;
 }
 
@@ -195,6 +196,7 @@ function codeFacts(p){
 }
 function doScan(code){
   code=String(code||'').trim();if(!code)return;
+  if(location.hash==='#ausgabe'&&!$('#ov').classList.contains('on')&&xferOk){if(curOut()==='korb')return basketScan(code);if(curOut()==='verliehen'&&lvl()>=2)return retScan(code)}
   if(scanMode==='move'){route('scannen');return moveScan(code)}
   if(scanMode==='inv'){route('scannen');return invScan(code)}
   {const pl=placeFromCode(code);if(pl){if(!placeById(pl))return toast('Diesen Ort gibt es nicht (mehr).');return showPlace(pl)}}
@@ -204,7 +206,7 @@ function doScan(code){
   route('scannen');
   const r=$('#scanres');
   if(it){const s=status(it);
-    r.innerHTML=`<p class="sub" style="margin:0 0 6px;overflow-wrap:anywhere">Gefunden für <b>${esc(p.raw)}</b></p><h3 style="font-size:28px">${esc(it.name)}</h3><p style="margin:8px 0 14px">${pill(s)}</p><div class="facts" style="margin:0 0 18px"><div><span>Seriennummer</span><b>${esc(it.serial)}</b></div><div><span>${it.personId?'Bei Person':'Ort'}</span><b>${esc(whereText(it).replace(/^Person: /,'')||'–')}</b></div><div><span>Letzte Prüfung</span><b>${last(it)?fmt(last(it).date):'–'}</b></div><div><span>Nächste Prüfung</span><b>${s.due?fmt(s.due):'–'}</b></div></div><div class="acts"><button class="btn pri need2" data-insp="${esc(it.id)}">Prüfung durchführen</button><button class="btn" data-open="${esc(it.id)}">Details</button></div>`;
+    r.innerHTML=`<p class="sub" style="margin:0 0 6px;overflow-wrap:anywhere">Gefunden für <b>${esc(p.raw)}</b></p><h3 style="font-size:28px">${esc(it.name)}</h3><p style="margin:8px 0 14px">${pill(s)}</p><div class="facts" style="margin:0 0 18px"><div><span>Seriennummer</span><b>${esc(it.serial)}</b></div><div><span>${it.personId?'Bei Person':'Ort'}</span><b>${esc(whereText(it).replace(/^Person: /,'')||'–')}</b></div><div><span>Letzte Prüfung</span><b>${last(it)?fmt(last(it).date):'–'}</b></div><div><span>Nächste Prüfung</span><b>${s.due?fmt(s.due):'–'}</b></div></div>${itemXferBox(it)}<div class="acts"><button class="btn pri need2" data-insp="${esc(it.id)}">Prüfung durchführen</button><button class="btn" data-open="${esc(it.id)}">Details</button></div>`;
   } else r.innerHTML=`<p class="sub" style="margin:0 0 6px">Neuer Code, noch keinem Teil zugeordnet</p><h3 style="font-size:28px;overflow-wrap:anywhere">${esc(p.serial)}</h3>${p.serial!==p.raw?`<p class="sub" style="margin:4px 0 14px;overflow-wrap:anywhere">Gelesen: ${esc(p.raw)}</p>`:'<p></p>'}${codeFacts(p)}<button class="btn pri need3" data-newcode="${esc(code)}">Als neue Ausrüstung anlegen</button><p class="sub only-lt3" style="margin:8px 0 0">Neue Teile legen Admins an.</p>`;
   renderRecent();
   r.scrollIntoView({block:'nearest'});
@@ -337,14 +339,14 @@ async function fillThumbs(root){
   }
   imgs.forEach(i=>{const u=photoUrls[i.dataset.path];if(u&&i.src!==u)i.src=u});
 }
-async function shrink(file){
+async function shrink(file,max=1600,q=0.82){
   let src;
   try{src=await createImageBitmap(file,{imageOrientation:'from-image'})}
   catch(e){src=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error('Bildformat wird nicht unterstützt'));i.src=URL.createObjectURL(file)})}
-  const w=src.width,h=src.height,k=Math.min(1,1600/Math.max(w,h));
+  const w=src.width,h=src.height,k=Math.min(1,max/Math.max(w,h));
   const c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);
   c.getContext('2d').drawImage(src,0,0,c.width,c.height);
-  return await new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error('Bild konnte nicht umgewandelt werden')),'image/jpeg',0.82));
+  return await new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error('Bild konnte nicht umgewandelt werden')),'image/jpeg',q));
 }
 async function uploadPhotos(files,itemId,inspId){
   if(!files.length)return 0;
@@ -397,17 +399,18 @@ async function deletePhoto(id){
 
 /* ---------- Panel ---------- */
 function openPanel(html){$('#panel').innerHTML=html;$('#ov').classList.add('on');document.body.style.overflow='hidden';const f=$('#panel').querySelector('input,button');f&&f.focus()}
-function closePanel(){$('#ov').classList.remove('on');document.body.style.overflow='';openId=null}
+function closePanel(){$('#ov').classList.remove('on');document.body.style.overflow='';openId=null;rcptCtx=null}
 function qrSvg(text){try{if(typeof qrcode!=='function')return '';const q=qrcode(0,'M');q.addData(text);q.make();return q.createSvgTag({cellSize:4,margin:0,scalable:true})}catch(e){return ''}}
 function showItem(id){
   const it=items.find(i=>i.id===id);if(!it)return closePanel();openId=id;
   const s=status(it), h=(it.inspections||[]).slice().sort((a,b)=>a.date<b.date?1:-1);
   openPanel(`<div class="ph"><h3>${esc(it.name)}</h3><button class="btn sm" data-act="close" aria-label="Schließen">Schließen</button></div><div class="pb">
   <div class="tag"><div class="qr">${qrSvg(appLink(it))}</div><div><b>${esc(it.category)}</b><code>${esc(it.tag||it.serial)}</code><p style="margin:8px 0 0">${s.due?'Nächste Prüfung '+fmt(s.due):esc(s.t)}</p></div></div>
-  <p style="margin:16px 0 0">${pill(s)}</p>
+  <p style="margin:16px 0 0">${pill(s)}${it.transferId?' <span class="pill p-lent">Verliehen</span>':''}</p>
+  ${itemXferBox(it)}
   <div class="facts">${[['Hersteller',it.maker],['Modell',it.model],['Seriennummer',it.serial],['Charge',it.batch],[it.personId?'Bei Person':'Ort',whereText(it).replace(/^Person: /,'')],['Erstnutzung',fmt(it.firstUse)],['Herstelldatum',it.made?fmt(it.made):''],['Lebensdauer',lifeText(it.life)],['Lebensdauer bis',it.expiry?fmt(it.expiry):it.life===0?'unbegrenzt':''],['Prüfintervall',(it.interval||12)+' Monate'],['Letzte Prüfung',last(it)?fmt(last(it).date):'–']].map(([k,v])=>`<div><span>${k}</span><b>${esc(v||'–')}</b></div>`).join('')}</div>
   ${it.notes?`<p style="margin:-6px 0 20px">${esc(it.notes)}</p>`:''}
-  <div class="acts">${it.retired?'':`<button class="btn pri need2" data-insp="${esc(it.id)}">Prüfung durchführen</button>`}<button class="btn need2" data-edit="${esc(it.id)}">Bearbeiten</button>${it.placeId&&!it.personId?`<button class="btn" data-place="${esc(it.placeId)}">Ort anzeigen</button>`:''}${it.personId?`<button class="btn" data-person="${esc(it.personId)}">Person anzeigen</button>`:''}${safeUrl(it.manual)?`<a class="btn" href="${esc(it.manual)}" target="_blank" rel="noopener">Gebrauchsanleitung</a>`:''}<button class="btn need3" data-dup="${esc(it.id)}">Weiteres gleiches Teil</button><button class="btn" data-copy="${esc(appLink(it))}" data-copymsg="Link kopiert">Link kopieren</button>${'NDEFReader' in window?`<button class="btn need2" data-nfcw="${esc(it.id)}">NFC-Chip beschreiben</button>`:''}<button class="btn" data-act="printitem" data-id="${esc(it.id)}">Etikett drucken</button><button class="btn need3" data-retire="${esc(it.id)}">${it.retired?'Reaktivieren':'Ausmustern'}</button><button class="btn danger need3" data-del="${esc(it.id)}">Löschen</button></div>
+  <div class="acts">${it.retired?'':`<button class="btn pri need2" data-insp="${esc(it.id)}">Prüfung durchführen</button>`}<button class="btn need2" data-edit="${esc(it.id)}">Bearbeiten</button>${it.placeId&&!it.personId?`<button class="btn" data-place="${esc(it.placeId)}">Ort anzeigen</button>`:''}${it.personId?`<button class="btn" data-person="${esc(it.personId)}">Person anzeigen</button>`:''}${safeUrl(it.manual)?`<a class="btn" href="${esc(it.manual)}" target="_blank" rel="noopener">Gebrauchsanleitung</a>`:''}${it.retired||it.transferId?'':`<button class="btn need3" data-tobasket="${esc(it.id)}">Ausgeben / Verleihen</button>`}<button class="btn need3" data-dup="${esc(it.id)}">Weiteres gleiches Teil</button><button class="btn" data-copy="${esc(appLink(it))}" data-copymsg="Link kopiert">Link kopieren</button>${'NDEFReader' in window?`<button class="btn need2" data-nfcw="${esc(it.id)}">NFC-Chip beschreiben</button>`:''}<button class="btn" data-act="printitem" data-id="${esc(it.id)}">Etikett drucken</button><button class="btn need3" data-retire="${esc(it.id)}">${it.retired?'Reaktivieren':'Ausmustern'}</button><button class="btn danger need3" data-del="${esc(it.id)}">Löschen</button></div>
   ${photoSection(it)}
   <details class="nfchelp"><summary>NFC-Chip oder QR-Etikett für dieses Teil</summary>
   <p>Der QR-Code oben und ein NFC-Chip mit diesem Link öffnen das Teil direkt im Prüfbuch, auch mit der normalen Handykamera oder beim iPhone ohne Knopf.</p>
@@ -448,6 +451,7 @@ const SUG=['name','maker','model','category','batch'];
 function sugVals(k){const m=new Map();
   items.forEach(i=>{const v=(k==='life'?lifeStr(i.life):String(i[k]||'')).trim();if(!v)return;const key=v.toLowerCase(),e=m.get(key);if(e)e.n++;else m.set(key,{v,n:1})});
   if(k==='person')return people.map(p=>p.name).sort((a,b)=>a.localeCompare(b,'de'));
+  if(k==='borrower'||k==='supplier'){const c=new Map();const add=v=>{v=String(v||'').trim();if(v)c.set(v.toLowerCase(),v)};if(k==='borrower'){xfers.filter(t=>t.kind==='loan').forEach(t=>add(t.borrower));people.forEach(p=>add(p.name))}else{xfers.filter(t=>t.kind==='receipt').forEach(t=>add(t.supplier));items.forEach(i=>add(i.maker))}return [...c.values()].sort((a,b)=>a.localeCompare(b,'de'))}
   if(k==='life')['unbegrenzt','10','5','7','8','12','15'].forEach(v=>{if(!m.has(v))m.set(v,{v,n:0})});
   if(k==='category')CATS.forEach(v=>{if(!m.has(v.toLowerCase()))m.set(v.toLowerCase(),{v,n:0})});
   return [...m.values()].sort((a,b)=>b.n-a.n||a.v.localeCompare(b.v,'de')).map(x=>x.v)}
@@ -706,7 +710,7 @@ function renderMode(){
     <p class="tgt">${t?'Ziel: <b>'+esc(tgtText(t))+'</b>':'Noch kein Ziel gewählt.'}</p>
     ${mv.done.length?`<h4>Umgelagert (${mv.done.length})</h4>${mv.done.map((d,k)=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><span><b>${esc(d.name)}</b><span class="meta">${esc(d.fromText||'ohne Ort')} → ${esc(d.toText)}</span></span>${d.undone?'<span class="meta">rückgängig</span>':`<button class="btn sm" data-mvundo="${k}">Rückgängig</button>`}</div>`).join('')}`:''}`;
   }else{
-    const pid=inv.placeId,exp=pid?itemsAt(pid).filter(i=>!i.retired):[],found=new Set(inv.found);
+    const pid=inv.placeId,exp=pid?itemsAt(pid).filter(i=>!i.retired&&!i.transferId):[],found=new Set(inv.found),lent=pid?itemsAt(pid).filter(i=>!i.retired&&i.transferId):[];
     const miss=exp.filter(i=>!found.has(i.id)),ok=exp.filter(i=>found.has(i.id));
     box.innerHTML=`<h3>Inventur</h3><p class="sub" style="margin:0 0 10px">Ort wählen oder seinen QR-Code scannen, dann alle Teile dort scannen.</p>
     ${ppHtml('i',pid||'',{noNew:true})}
@@ -714,6 +718,7 @@ function renderMode(){
     ${miss.length?`<h4>Fehlt noch (${miss.length})</h4>${miss.map(i=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}<span class="meta">${esc(i.serial)} · ${esc(pathText(i.placeId))}</span></button><button class="btn sm" data-invok="${esc(i.id)}">Von Hand abhaken</button></div>`).join('')}`:exp.length?'<p class="tgt"><b>Alles gefunden.</b></p>':''}
     ${inv.extra.length?`<h4>Gehört woanders hin (${inv.extra.length})</h4>${inv.extra.map(id=>{const i=items.find(x=>x.id===id);return i?`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}<span class="meta">laut Prüfbuch: ${esc(whereText(i)||'ohne Ort')}</span></button>${lvl()>=3?`<button class="btn sm" data-invmove="${esc(i.id)}">Hierher umlagern</button>`:''}</div>`:''}).join('')}`:''}
     ${inv.unknown.length?`<h4>Unbekannte Codes (${inv.unknown.length})</h4>${inv.unknown.map(c=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><span style="overflow-wrap:anywhere">${esc(c)}</span>${lvl()>=3?`<button class="btn sm" data-newcode="${esc(c)}">Anlegen</button>`:''}</div>`).join('')}`:''}
+    ${lent.length?`<h4>Verliehen, nicht hier (${lent.length})</h4>${lent.map(i=>`<div class="row" style="grid-template-columns:minmax(0,1fr)"><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}<span class="meta">${esc(lentText(i))}</span></button></div>`).join('')}`:''}
     ${ok.length?`<details><summary>Gefunden (${ok.length})</summary>${ok.map(i=>`<div class="row" style="grid-template-columns:minmax(0,1fr)"><span>${esc(i.name)} <span class="meta">${esc(i.serial)}</span></span></div>`).join('')}</details>`:''}
     <div class="acts" style="margin-top:14px"><button class="btn sm" data-act="invprint">Ergebnis drucken</button><button class="btn sm" data-act="invreset">Neu beginnen</button></div>`:''}`;
   }
@@ -748,13 +753,281 @@ function invScan(code){
   saveInv();renderMode();
 }
 function printInv(){
-  const pid=inv.placeId;if(!pid)return;const exp=itemsAt(pid).filter(i=>!i.retired),found=new Set(inv.found);
+  const pid=inv.placeId;if(!pid)return;const exp=itemsAt(pid).filter(i=>!i.retired&&!i.transferId),found=new Set(inv.found);
   const L=(t,arr,f)=>arr.length?`<h2>${t} (${arr.length})</h2><table class="grid"><tbody>${arr.map(f).join('')}</tbody></table>`:'';
   printSheet(`<div class="doc"><h1>Inventur: ${esc(pathText(pid))}</h1><p>${fmt(today())} · ${esc(myName())} · ${exp.filter(i=>found.has(i.id)).length} von ${exp.length} gefunden</p>
   ${L('Fehlt',exp.filter(i=>!found.has(i.id)),i=>`<tr><td>${esc(i.name)}</td><td>${esc(i.serial)}</td><td>${esc(pathText(i.placeId))}</td></tr>`)}
   ${L('Gehört woanders hin',inv.extra.map(id=>items.find(x=>x.id===id)).filter(Boolean),i=>`<tr><td>${esc(i.name)}</td><td>${esc(i.serial)}</td><td>${esc(whereText(i))}</td></tr>`)}
   ${L('Unbekannte Codes',inv.unknown,c=>`<tr><td>${esc(c)}</td></tr>`)}
   ${L('Gefunden',exp.filter(i=>found.has(i.id)),i=>`<tr><td>${esc(i.name)}</td><td>${esc(i.serial)}</td><td>${esc(pathText(i.placeId))}</td></tr>`)}</div>`);
+}
+
+/* ---------- Ausgabe an Standorte, Verleih, Wareneingang ---------- */
+const T_TR='pb_transfers', T_TI='pb_transfer_items', T_DOC='pb_docs';
+let xfers=[], xitems=[], docs=[], xferOk=true, outTab='korb', lastOut=null, rcptCtx=null, rcptQ='', histKind='alle';
+let basket=Object.assign({ids:[],mode:'issue',target:'',who:'',at:'',due:'',note:''},ls.get('pb.basket')||{});
+const saveBasket=()=>ls.set('pb.basket',basket);
+const curOut=()=>outTab==='korb'&&lvl()<3?'verliehen':outTab;
+const xferById=id=>xfers.find(t=>t.id===id)||null;
+const xItemsOf=tid=>xitems.filter(x=>x.transfer_id===tid);
+const loanTo=t=>[t.borrower,t.to_place?pathText(t.to_place):''].filter(Boolean).join(' · ')||'?';
+const loanOf=it=>it&&it.transferId?xferById(it.transferId):null;
+const lentText=it=>{const t=loanOf(it);return it&&it.transferId?'Verliehen an '+(t?loanTo(t):'?'):''};
+const tDay=t=>fmt(ds(new Date(t.created_at)));
+const overdue=t=>t.kind==='loan'&&t.status==='active'&&t.due&&pd(t.due)<today();
+const activeLoans=()=>xfers.filter(t=>t.kind==='loan'&&t.status==='active').sort((a,b)=>(a.due||'9999')<(b.due||'9999')?-1:(a.due||'9999')>(b.due||'9999')?1:a.no-b.no);
+const lentItems=()=>items.filter(i=>i.transferId);
+const receiptsOf=itemId=>xitems.filter(x=>x.item_id===itemId).map(x=>xferById(x.transfer_id)).filter(t=>t&&t.kind==='receipt');
+const rowG='style="grid-template-columns:minmax(0,1fr) auto"';
+async function loadXfers(){
+  const [a,b,c]=await Promise.all([sb.from(T_TR).select('*').order('created_at',{ascending:false}),sb.from(T_TI).select('*'),sb.from(T_DOC).select('*').order('created_at')]);
+  if(a.error||b.error){xferOk=false;xfers=[];xitems=[];docs=[];return}
+  xferOk=true;xfers=a.data||[];xitems=b.data||[];docs=c.error?[]:(c.data||[]);
+}
+function xErr(e){
+  const m=(e&&e.message)||'';
+  if(/pb_issue|pb_loan|function|schema cache/i.test(m)&&/not find|does not exist|schema cache/i.test(m))return 'Noch nicht eingerichtet: bitte ausgabe-verleih.sql in Supabase ausführen.';
+  if(/Verliehen|verliehen|ausgemustert|Bitte |Keine Teile|nicht gefunden|Nur Admins|App-Funktionen|Dafür fehlen/.test(m))return m;
+  return dbErr(e);
+}
+
+/* Korb: Teile sammeln, dann ausgeben oder verleihen */
+function basketAdd(ids){let n=0;ids.forEach(id=>{if(!basket.ids.includes(id)&&items.some(i=>i.id===id)){basket.ids.push(id);n++}});saveBasket();return n}
+function basketScan(code){
+  const it=findCode(code);if(navigator.vibrate)navigator.vibrate(60);
+  if(!it){toast('Unbekannter Code: '+parseCode(code).serial);return}
+  if(basket.ids.includes(it.id)){toast('„'+it.name+'“ ist schon im Korb');return}
+  basket.ids.unshift(it.id);saveBasket();renderOut();
+  toast(it.transferId?'Achtung: „'+it.name+'“ ist gerade verliehen':it.retired?'Achtung: „'+it.name+'“ ist ausgemustert':'✓ '+it.name+' im Korb');
+}
+function goBasket(ids){const n=basketAdd(ids);outTab='korb';closePanel();location.hash='#ausgabe';route('ausgabe');renderOut();toast(n?(n===1?'1 Teil':n+' Teile')+' in den Korb gelegt':'Schon im Korb')}
+function outBasket(){
+  const its=basket.ids.map(id=>items.find(i=>i.id===id)).filter(Boolean);
+  if(its.length!==basket.ids.length){basket.ids=its.map(i=>i.id);saveBasket()}
+  const m=basket.mode,bad=its.filter(i=>i.transferId||i.retired).length,n=its.length,dis=!n||bad?'disabled':'';
+  const nT=n===1?'1 Teil':n+' Teile';
+  return `${lastOut?`<div class="note ok">${esc(lastOut.text)} <button class="btn sm" data-act="printx" data-no="${esc(lastOut.no)}">${lastOut.kind==='loan'?'Leihschein':'Ausgabeschein'} drucken</button></div>`:''}
+  <div class="outgrid"><div>
+  <div class="seg" role="group" aria-label="Art"><button type="button" data-outmode="issue" aria-pressed="${m==='issue'}">An Standort ausgeben</button><button type="button" data-outmode="loan" aria-pressed="${m==='loan'}">Verleihen</button></div>
+  <p class="sub" style="margin:10px 0 12px">${m==='issue'?'Die Teile werden sofort am gewählten Standort gebucht und sind hier weg.':'Die Teile bleiben in eurem Bestand, sind aber als verliehen markiert, bis sie zurückgebucht werden.'}</p>
+  <form class="scanbox" id="outscan"><label for="outsc">Teile scannen</label><div class="scanrow"><input id="outsc" autocomplete="off" placeholder="Code scannen oder tippen"><button class="btn y">Hinzufügen</button></div>
+  <div class="scanbtns"><button type="button" class="btn y sm" data-act="outcam">Kamera: mehrere scannen</button>${'NDEFReader' in window?'<button type="button" class="btn ghost sm" data-act="nfc">NFC lesen</button>':''}</div>
+  <small>Oder im Inventar Teile ankreuzen und „Ausgeben / Verleihen“ wählen.</small></form>
+  <h3 class="h3s">Im Korb (${n})${n?' <button class="btn sm" data-act="basketclear">Korb leeren</button>':''}</h3>
+  ${n?its.map(i=>`<div class="row" ${rowG}><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}<span class="meta">${esc(i.serial)} · ${esc(whereText(i)||'ohne Ort')}${i.transferId?' · <b class="warn">'+esc(lentText(i))+'</b>':''}${i.retired?' · <b class="warn">ausgemustert</b>':''}</span></button><button class="btn sm" data-bskrm="${esc(i.id)}">Entfernen</button></div>`).join(''):'<div class="empty">Noch leer. Scanne die Etiketten der Teile, die rausgehen.</div>'}
+  </div><div class="result">
+  ${m==='issue'?`<h3>An Standort ausgeben</h3>
+    <p class="sub" style="margin:0 0 6px">Ziel-Standort</p>${ppHtml('o',basket.target||'')}
+    <label class="l">Notiz (optional)<input id="outnote" value="${esc(basket.note)}" placeholder="z. B. Nachschub Atemschutz"></label>
+    <div class="acts" style="margin-top:14px"><button class="btn pri" data-act="doissue" ${dis}>${nT} ausgeben${basket.target&&placeById(basket.target)?' an '+esc(placeById(basket.target).name):''}</button></div>`
+  :`<h3>Verleihen</h3>
+    <label class="l">An Person / Firma<span class="sugw"><input id="outwho" value="${esc(basket.who)}" data-sug="borrower" autocomplete="off" placeholder="Name"></span></label>
+    <label class="l">An Standort (optional)<select id="outat"><option value="">– kein Standort –</option>${placeOptions(basket.at)}</select></label>
+    <label class="l">Rückgabe bis (optional)<input type="date" id="outdue" value="${esc(basket.due)}"></label>
+    <label class="l">Notiz (optional)<input id="outnote" value="${esc(basket.note)}" placeholder="z. B. für Übung am Samstag"></label>
+    <div class="acts" style="margin-top:14px"><button class="btn pri" data-act="doloan" ${dis}>${nT} verleihen</button></div>`}
+  ${bad?`<p class="hint" style="color:var(--bad)">${bad===1?'Ein Teil ist':bad+' Teile sind'} verliehen oder ausgemustert. Bitte erst entfernen.</p>`:''}
+  </div></div>`;
+}
+async function doIssue(btn){
+  const ids=basket.ids.filter(id=>items.some(i=>i.id===id));if(!ids.length)return toast('Noch keine Teile im Korb.');
+  const target=ppValue('o');if(!target)return toast('Bitte den Ziel-Standort wählen.');
+  btn.disabled=true;
+  const {data,error}=await sb.rpc('pb_issue',{ids,target,note:basket.note||''});
+  if(error){btn.disabled=false;return toast(xErr(error))}
+  const tx=(ids.length===1?'1 Teil':ids.length+' Teile')+' an '+pathText(target)+' ausgegeben (Ausgabe '+data+').';
+  lastOut={kind:'issue',no:data,text:tx};basket={...basket,ids:[],note:''};saveBasket();toast(tx);await loadAll();
+}
+async function doLoan(btn){
+  const ids=basket.ids.filter(id=>items.some(i=>i.id===id));if(!ids.length)return toast('Noch keine Teile im Korb.');
+  const who=($('#outwho')?.value||'').trim(),at=$('#outat')?.value||null,until=$('#outdue')?.value||null;
+  if(!who&&!at){$('#outwho')?.focus();return toast('Bitte angeben, an wen verliehen wird.')}
+  btn.disabled=true;
+  const {data,error}=await sb.rpc('pb_loan',{ids,who,at,until,note:basket.note||''});
+  if(error){btn.disabled=false;return toast(xErr(error))}
+  const tx=(ids.length===1?'1 Teil':ids.length+' Teile')+' verliehen an '+[who,at?pathText(at):''].filter(Boolean).join(' · ')+(until?' bis '+fmt(until):'')+' (Verleih '+data+').';
+  lastOut={kind:'loan',no:data,text:tx};basket={...basket,ids:[],who:'',at:'',due:'',note:''};saveBasket();toast(tx);await loadAll();
+}
+
+/* Verliehen: Übersicht und Zurückbuchen */
+function outLoans(){
+  const al=activeLoans();
+  return `<p class="sub">Was gerade verliehen ist und an wen. Zurückgebrachte Teile hier oder per Scan zurückbuchen, dann sind sie wieder normaler Bestand.</p>
+  <form class="inrow need2" id="retscan" style="max-width:560px;margin-bottom:18px"><input id="retsc" placeholder="Rückgabe: Code scannen oder tippen" autocomplete="off" aria-label="Code für Rückgabe"><button class="btn sm y">Zurückbuchen</button><button type="button" class="btn sm" data-act="retcam">Kamera</button></form>
+  ${al.length?al.map(loanCard).join(''):'<div class="empty">Zurzeit ist nichts verliehen.</div>'}`;
+}
+function loanCard(t){
+  const xs=xItemsOf(t.id),open=xs.filter(x=>!x.back_at),back=xs.filter(x=>x.back_at),od=overdue(t);
+  return `<div class="xcard${od?' od':''}"><div class="xh"><div><b>${esc(loanTo(t))}</b> ${od?'<span class="pill p-over">Rückgabe überfällig</span>':''}<span class="meta">Verleih ${t.no} · seit ${tDay(t)}${t.due?' · Rückgabe bis '+fmt(t.due):''}${t.created_name?' · '+esc(t.created_name):''}${t.notes?' · '+esc(t.notes):''}</span></div>
+  <div class="acts"><button class="btn sm" data-act="printx" data-id="${esc(t.id)}">Leihschein</button>${open.length>1?`<button class="btn sm pri need2" data-retall="${esc(t.id)}">Alle ${open.length} zurück</button>`:''}</div></div>
+  ${open.map(x=>{const i=items.find(y=>y.id===x.item_id);return i?`<div class="row" ${rowG}><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}<span class="meta">${esc(i.serial)} · gehört nach ${esc(whereText(i)||'ohne Ort')}</span></button><button class="btn sm need2" data-ret="${esc(t.id)}" data-item="${esc(i.id)}">Zurück</button></div>`:''}).join('')}
+  ${back.length?`<p class="meta" style="margin:8px 0 0">Schon zurück: ${back.map(x=>esc(items.find(y=>y.id===x.item_id)?.name||'gelöschtes Teil')).join(', ')}</p>`:''}</div>`;
+}
+async function doReturn(tid,ids){
+  const {data,error}=await sb.rpc('pb_loan_return',{t:tid,ids:ids||null});
+  if(error){toast(xErr(error));return false}
+  toast((data===1?'1 Teil':data+' Teile')+' zurückgebucht, wieder im normalen Bestand');await loadAll();return true;
+}
+function retScan(code){
+  const it=findCode(code);if(navigator.vibrate)navigator.vibrate(60);
+  if(!it)return toast('Unbekannter Code: '+parseCode(code).serial);
+  if(!it.transferId)return toast('„'+it.name+'“ ist nicht verliehen.');
+  doReturn(it.transferId,[it.id]);
+}
+
+/* Wareneingang mit Lieferschein */
+function outReceipts(){
+  const q=rcptQ.trim().toLowerCase();
+  const rs=xfers.filter(t=>t.kind==='receipt').filter(t=>!q||[t.supplier,t.ref_no,t.notes,'we '+t.no,fmt(t.day)].join(' ').toLowerCase().includes(q)).sort((a,b)=>a.day<b.day?1:a.day>b.day?-1:b.no-a.no);
+  return `<p class="sub">Lieferungen vom Hersteller oder Händler: Lieferschein als Foto oder PDF hinterlegen und die zugebuchten Teile verknüpfen.</p>
+  <div class="tools"><input type="search" id="rq" value="${esc(rcptQ)}" placeholder="Suchen nach Lieferant, Bestellnummer, Datum …" aria-label="Wareneingänge durchsuchen"><button class="btn pri sm need3" data-act="newrcpt">+ Wareneingang</button></div>
+  ${rs.length?rs.map(t=>{const n=xItemsOf(t.id).length,d=docs.filter(x=>x.transfer_id===t.id).length;return `<div class="row" ${rowG}><button class="nm" data-rcpt="${esc(t.id)}">${esc(t.supplier||'Ohne Lieferant')}${t.ref_no?' · '+esc(t.ref_no):''}<span class="meta">${fmt(t.day)} · ${n} Teil${n===1?'':'e'} · ${d?d+' Beleg'+(d===1?'':'e'):'<b class="warn">kein Beleg</b>'}${t.to_place?' · '+esc(pathText(t.to_place)):''}</span></button><span class="cnt">WE ${t.no}</span></div>`}).join(''):`<div class="empty">${q?'Keine Treffer.':'Noch keine Wareneingänge.'}</div>`}`;
+}
+function rcptFields(t){
+  t=t||{supplier:'',ref_no:'',day:ds(today()),to_place:ls.get('pb.rcptplace')||'',notes:''};
+  return `<div class="f"><label class="l">Lieferant / Hersteller<span class="sugw"><input id="rc-supplier" value="${esc(t.supplier)}" data-sug="supplier" autocomplete="off" placeholder="z. B. Petzl, Händler XY"></span></label>
+  <label class="l">Bestell- / Lieferscheinnummer<input id="rc-ref" value="${esc(t.ref_no)}" autocomplete="off"></label>
+  <label class="l">Datum<input id="rc-day" type="date" value="${esc(t.day)}"></label>
+  <label class="l w">Notiz<input id="rc-notes" value="${esc(t.notes)}" placeholder="z. B. Bestellung Frühjahr, Rechnung folgt"></label></div>
+  <p class="sub" style="margin:12px 0 6px">Eingelagert in (Vorschlag für neue Teile)</p>${ppHtml('r',placeById(t.to_place)?t.to_place:'')}`;
+}
+function newRcpt(){
+  openPanel(`<div class="ph"><h3>Neuer Wareneingang</h3><button class="btn sm" data-act="close">Abbrechen</button></div><form class="pb" id="rcptf">
+  ${rcptFields()}
+  <label class="l" style="margin-top:14px">Lieferschein (Foto oder PDF, mehrere möglich)<input type="file" id="rc-files" accept="image/*,application/pdf" multiple></label>
+  <div class="acts" style="margin-top:18px"><button class="btn pri">Speichern und Teile zubuchen</button></div></form>`);
+  $('#rc-supplier').focus();
+}
+function readRcpt(){return {supplier:$('#rc-supplier').value.trim(),ref_no:$('#rc-ref').value.trim(),day:$('#rc-day').value||ds(today()),notes:$('#rc-notes').value.trim(),to_place:ppValue('r')||null}}
+const docThumb=(d,adm)=>`<span class="pth dtile">${/^image\//.test(d.mime)?`<button type="button" data-doc="${esc(d.id)}" aria-label="Beleg öffnen"><img data-path="${esc(d.path)}" alt="${esc(d.name||'Beleg')}" loading="lazy"></button>`:`<button type="button" class="pdf" data-doc="${esc(d.id)}"><b>PDF</b><small>${esc(d.name||'Lieferschein')}</small></button>`}${adm?`<button type="button" class="pdel" data-docdel="${esc(d.id)}" aria-label="Beleg löschen">×</button>`:''}</span>`;
+function showRcpt(id){
+  const t=xferById(id);if(!t)return closePanel();openId=null;const adm=lvl()>=3;
+  const its=xItemsOf(id).map(x=>items.find(i=>i.id===x.item_id)).filter(Boolean).sort((a,b)=>a.name.localeCompare(b.name,'de')),dd=docs.filter(d=>d.transfer_id===id);
+  openPanel(`<div class="ph"><h3>Wareneingang ${t.no}</h3><button class="btn sm" data-act="close">Schließen</button></div><div class="pb">
+  <div class="facts">${[['Lieferant',t.supplier],['Bestell-/Lieferscheinnr.',t.ref_no],['Datum',fmt(t.day)],['Eingelagert in',t.to_place?pathText(t.to_place):''],['Erfasst von',t.created_name]].map(([k,v])=>`<div><span>${k}</span><b>${esc(v||'–')}</b></div>`).join('')}</div>
+  ${t.notes?`<p style="margin:-6px 0 18px">${esc(t.notes)}</p>`:''}
+  <h3 class="h3s">Lieferschein / Belege</h3>
+  <div class="pgrid">${dd.map(d=>docThumb(d,adm)).join('')}${adm?`<label class="padd"><span>+ Beleg</span><input type="file" accept="image/*,application/pdf" multiple data-updoc="${esc(id)}"></label>`:''}</div>
+  ${!dd.length&&!adm?'<p class="sub">Kein Beleg hinterlegt.</p>':''}
+  <h3 class="h3s">Zugebuchte Teile (${its.length})</h3>
+  ${adm?`<form class="inrow" id="rcptscan" data-id="${esc(id)}"><input id="rcsc" placeholder="Code scannen oder tippen" autocomplete="off" aria-label="Code"><button class="btn sm y">Zubuchen</button><button type="button" class="btn sm" data-act="rcptcam" data-id="${esc(id)}">Kamera</button></form>
+  <p class="hint" style="margin:6px 0 10px">Bekannte Codes werden verknüpft, neue Codes als neues Teil angelegt.</p>
+  <div class="acts" style="margin:0 0 14px"><button class="btn pri sm" data-rcptnew="${esc(id)}">+ Neues Teil anlegen</button></div>`:''}
+  ${its.length?its.map(i=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto auto"><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}<span class="meta">${esc(i.serial)} · ${esc(whereText(i)||'ohne Ort')}</span></button>${adm?`<button class="btn sm" data-rcptdup="${esc(id)}" data-item="${esc(i.id)}" title="Weiteres gleiches Teil zubuchen">+ gleiches</button><button class="btn sm" data-rcptrm="${esc(id)}" data-item="${esc(i.id)}">Entfernen</button>`:pill(status(i))+'<span></span>'}</div>`).join(''):'<div class="empty">Noch keine Teile zugebucht.</div>'}
+  ${adm?`<details class="mgmt"><summary>Wareneingang bearbeiten</summary>${rcptFields(t)}<div class="acts" style="margin-top:12px"><button class="btn sm pri" data-act="rcptsave" data-id="${esc(id)}">Speichern</button><button class="btn danger sm" data-act="rcptdel" data-id="${esc(id)}">Wareneingang löschen</button></div></details>`:''}
+  </div>`);
+  fillThumbs($('#panel'));
+}
+async function saveRcpt(f){
+  const v=readRcpt();if(!v.supplier&&!v.ref_no)return toast('Bitte Lieferant oder Nummer angeben.');
+  const btn=f.querySelector('.btn.pri');btn.disabled=true;
+  const row={id:uuid(),kind:'receipt',...v};
+  const {data,error}=await sb.from(T_TR).insert(row).select().single();
+  if(error){btn.disabled=false;return toast(xErr(error))}
+  xfers.unshift(data);if(v.to_place)ls.set('pb.rcptplace',v.to_place);
+  const files=[...($('#rc-files')?.files||[])];if(files.length)await uploadDocs(files,data.id);
+  toast('Wareneingang '+data.no+' angelegt. Jetzt die Teile zubuchen.');showRcpt(data.id);renderOut();
+}
+async function uploadDocs(files,tid){
+  let n=0;
+  for(const [k,f] of [...files].entries()){
+    toast(`Beleg ${k+1} von ${files.length} wird hochgeladen …`);
+    try{
+      const pdf=f.type==='application/pdf'||/\.pdf$/i.test(f.name||'');
+      if(!pdf&&!/^image\//.test(f.type||''))throw new Error('Nur Fotos oder PDF-Dateien');
+      const blob=pdf?f:await shrink(f,2400,0.85),mime=pdf?'application/pdf':'image/jpeg';
+      if(blob.size>20*1024*1024)throw new Error('Datei ist größer als 20 MB');
+      const path='belege/'+tid+'/'+uuid()+(pdf?'.pdf':'.jpg');
+      const up=await sb.storage.from(BUCKET).upload(path,blob,{contentType:mime,upsert:false});if(up.error)throw up.error;
+      const row={id:uuid(),transfer_id:tid,path,name:f.name||'',mime};
+      const {error}=await sb.from(T_DOC).insert(row);if(error){await sb.storage.from(BUCKET).remove([path]);throw error}
+      docs.push({...row,created_at:new Date().toISOString()});if(!pdf)photoUrls[path]=URL.createObjectURL(blob);n++;
+    }catch(e){toast('Beleg konnte nicht hochgeladen werden: '+(/mime|content type|not supported/i.test(e.message||'')?'PDF ist noch nicht erlaubt, bitte ausgabe-verleih.sql ausführen.':(e.message||e)));return n}
+  }
+  toast(n===1?'Beleg gespeichert':n+' Belege gespeichert');return n;
+}
+async function openDoc(id){
+  const d=docs.find(x=>x.id===id);if(!d)return;
+  const w=window.open('','_blank');
+  const {data,error}=await sb.storage.from(BUCKET).createSignedUrl(d.path,3600);
+  if(error||!data?.signedUrl){w&&w.close();return toast('Beleg konnte nicht geöffnet werden.')}
+  if(w)w.location.href=data.signedUrl;else location.href=data.signedUrl;
+}
+async function deleteDoc(id){
+  const d=docs.find(x=>x.id===id);if(!d)return;
+  const {error}=await sb.from(T_DOC).delete().eq('id',id);if(error)return toast(dbErr(error));
+  docs=docs.filter(x=>x.id!==id);await sb.storage.from(BUCKET).remove([d.path]);toast('Beleg gelöscht');showRcpt(d.transfer_id);
+}
+async function rcptLink(tid,code){
+  const t=xferById(tid);if(!t)return;
+  const it=findCode(code);if(navigator.vibrate)navigator.vibrate(60);
+  if(!it){if($('#camov').classList.contains('on'))closeCam();rcptNew(tid,code);return}
+  if(xitems.some(x=>x.transfer_id===tid&&x.item_id===it.id))return toast('„'+it.name+'“ ist schon zugebucht.');
+  const {error}=await sb.from(T_TI).insert({transfer_id:tid,item_id:it.id});
+  if(error)return toast(xErr(error));
+  xitems.push({transfer_id:tid,item_id:it.id,added_at:new Date().toISOString()});toast('✓ '+it.name+' zugebucht');
+  showRcpt(tid);
+}
+function rcptNew(tid,code,tpl){
+  const t=xferById(tid);rcptCtx=tid;editForm(null,code||'',tpl);
+  if(!tpl&&t?.to_place&&placeById(t.to_place)){const el=ppEl('f');if(el)ppSet(el,t.to_place)}
+  if(!tpl&&t?.supplier&&$('#f-maker')&&!$('#f-maker').value)$('#f-maker').placeholder=t.supplier;
+}
+async function rcptAfterSave(it){
+  const tid=rcptCtx;rcptCtx=null;
+  const {error}=await sb.from(T_TI).insert({transfer_id:tid,item_id:it.id});
+  if(error)toast(xErr(error));else xitems.push({transfer_id:tid,item_id:it.id,added_at:new Date().toISOString()});
+  showRcpt(tid);
+}
+async function rcptAction(act,id){
+  const t=xferById(id);if(!t)return;
+  if(act==='rcptsave'){const v=readRcpt();const {error}=await sb.from(T_TR).update(v).eq('id',id);if(error)return toast(xErr(error));Object.assign(t,v);toast('Gespeichert');showRcpt(id);renderOut()}
+  else if(act==='rcptdel'){const b=document.querySelector('[data-act=rcptdel]');if(!b.dataset.sure){b.dataset.sure='1';b.textContent='Wirklich löschen? (Teile bleiben erhalten)';return}
+    const paths=docs.filter(d=>d.transfer_id===id).map(d=>d.path);
+    const {error}=await sb.from(T_TR).delete().eq('id',id);if(error)return toast(xErr(error));
+    if(paths.length)await sb.storage.from(BUCKET).remove(paths);
+    xfers=xfers.filter(x=>x.id!==id);xitems=xitems.filter(x=>x.transfer_id!==id);docs=docs.filter(d=>d.transfer_id!==id);closePanel();toast('Wareneingang gelöscht');renderOut()}
+}
+
+/* Verlauf der Ausgaben und Verleihe */
+function outHistory(){
+  const K={alle:'Alle',issue:'Ausgaben',loan:'Verleih'};
+  const xs=xfers.filter(t=>t.kind!=='receipt'&&(histKind==='alle'||t.kind===histKind)).slice(0,150);
+  return `<div class="chips" role="group" aria-label="Art">${Object.entries(K).map(([k,v])=>`<button class="chip" data-histkind="${k}" aria-pressed="${histKind===k}">${v}</button>`).join('')}</div>
+  ${xs.length?xs.map(t=>{const n=xItemsOf(t.id).length;return `<div class="row" ${rowG}><button class="nm" data-xfer="${esc(t.id)}">${t.kind==='issue'?`${esc(t.from_place?pathText(t.from_place):'?')} → <b>${esc(t.to_place?pathText(t.to_place):'?')}</b>`:`Verliehen an <b>${esc(loanTo(t))}</b>`}<span class="meta">${t.kind==='issue'?'Ausgabe':'Verleih'} ${t.no} · ${tDay(t)} · ${n} Teil${n===1?'':'e'}${t.created_name?' · '+esc(t.created_name):''}${t.notes?' · '+esc(t.notes):''}</span></button>${t.kind==='loan'?(t.status==='active'?`<span class="pill ${overdue(t)?'p-over':'p-lent'}">${overdue(t)?'überfällig':'verliehen'}</span>`:'<span class="pill p-ok">zurück</span>'):'<span class="cnt">ausgegeben</span>'}</div>`}).join(''):'<div class="empty">Noch keine Einträge.</div>'}`;
+}
+function showXfer(id){
+  const t=xferById(id);if(!t)return;if(t.kind==='receipt')return showRcpt(id);openId=null;
+  const loan=t.kind==='loan',xs=xItemsOf(id);
+  openPanel(`<div class="ph"><h3>${loan?'Verleih':'Ausgabe'} ${t.no}</h3><button class="btn sm" data-act="close">Schließen</button></div><div class="pb">
+  <div class="facts">${(loan?[['Verliehen an',loanTo(t)],['Seit',tDay(t)],['Rückgabe bis',t.due?fmt(t.due):''],['Status',t.status==='active'?(overdue(t)?'Rückgabe überfällig':'verliehen'):'zurück am '+fmt(ds(new Date(t.done_at||t.created_at)))]]:[['Von',t.from_place?pathText(t.from_place):''],['An',t.to_place?pathText(t.to_place):''],['Datum',tDay(t)]]).concat([['Von wem',t.created_name],['Notiz',t.notes]]).map(([k,v])=>`<div><span>${k}</span><b>${esc(v||'–')}</b></div>`).join('')}</div>
+  <div class="acts"><button class="btn" data-act="printx" data-id="${esc(id)}">${loan?'Leihschein':'Ausgabeschein'} drucken</button>${loan&&t.status==='active'&&xs.filter(x=>!x.back_at).length>1?`<button class="btn pri need2" data-retall="${esc(id)}">Alle zurückbuchen</button>`:''}</div>
+  <h3 class="h3s">Teile (${xs.length})</h3>
+  ${xs.map(x=>{const i=items.find(y=>y.id===x.item_id);return `<div class="row" ${rowG}>${i?`<button class="nm" data-open="${esc(i.id)}">${esc(i.name)}<span class="meta">${esc(i.serial)} · vorher: ${esc(x.from_text||'ohne Ort')}</span></button>`:'<span class="meta">gelöschtes Teil</span>'}${loan?(x.back_at?`<span class="meta">zurück ${fmt(ds(new Date(x.back_at)))}</span>`:i?`<button class="btn sm need2" data-ret="${esc(id)}" data-item="${esc(i.id)}">Zurück</button>`:'<span></span>'):'<span></span>'}</div>`}).join('')}
+  </div>`);
+}
+function printXfer(t){
+  if(!t)return toast('Noch nicht geladen, bitte gleich nochmal.');
+  const loan=t.kind==='loan',its=xItemsOf(t.id).map(x=>({x,i:items.find(y=>y.id===x.item_id)})).filter(o=>o.i);
+  printSheet(`<div class="doc"><h1>${loan?'Leihschein':'Ausgabeschein'} Nr. ${t.no}</h1>
+  <table class="kv">${loan?`<tr><th>Verliehen an</th><td>${esc(loanTo(t))}</td></tr><tr><th>Rückgabe bis</th><td>${t.due?fmt(t.due):'–'}</td></tr>`:`<tr><th>Von</th><td>${esc(t.from_place?pathText(t.from_place):'–')}</td></tr><tr><th>An</th><td>${esc(t.to_place?pathText(t.to_place):'–')}</td></tr>`}<tr><th>Datum</th><td>${tDay(t)}</td></tr><tr><th>${loan?'Verliehen':'Ausgegeben'} von</th><td>${esc(t.created_name||'')}</td></tr>${t.notes?`<tr><th>Notiz</th><td>${esc(t.notes)}</td></tr>`:''}</table>
+  <table class="grid"><thead><tr><th>#</th><th>Bezeichnung</th><th>Hersteller / Modell</th><th>Seriennummer</th><th>Nächste Prüfung</th>${loan?'<th>Zurück am</th>':''}</tr></thead><tbody>${its.map(({x,i},n)=>{const s=status(i);return `<tr><td>${n+1}</td><td>${esc(i.name)}</td><td>${esc([i.maker,i.model].filter(Boolean).join(' '))}</td><td>${esc(i.serial)}</td><td>${s.due?fmt(s.due):esc(s.t)}</td>${loan?`<td>${x.back_at?fmt(ds(new Date(x.back_at))):''}</td>`:''}</tr>`}).join('')}</tbody></table>
+  <p>${loan?'Die Ausrüstung wurde vollständig und in ordnungsgemäßem Zustand übergeben. Sie ist pfleglich zu behandeln und bis zum genannten Datum zurückzugeben. Mängel, Beschädigungen und Verlust sind sofort zu melden.':'Die oben aufgeführten Teile sind ab diesem Datum am genannten Standort gebucht.'}</p>
+  <div class="sig"><div><span></span>Ort, Datum</div><div><span></span>Unterschrift Ausgabe</div><div><span></span>Unterschrift ${loan?'Entleiher/in':'Empfang'}</div></div></div>`);
+}
+function itemXferBox(it){
+  const t=loanOf(it),rs=receiptsOf(it.id);let h='';
+  if(it.transferId)h+=`<div class="note lentnote"><b>${esc(lentText(it))}</b><span class="meta">${t?'Verleih '+t.no+' · seit '+tDay(t)+(t.due?' · Rückgabe bis '+fmt(t.due):'')+(overdue(t)?' · überfällig':''):''}</span>${t?`<span class="acts"><button class="btn sm pri need2" data-ret="${esc(t.id)}" data-item="${esc(it.id)}">Zurückbuchen</button><button class="btn sm" data-xfer="${esc(t.id)}">Verleih ansehen</button></span>`:''}</div>`;
+  if(rs.length)h+=`<p class="meta" style="margin:10px 0 0">Wareneingang: ${rs.map(r=>`<button class="linkbtn" data-rcpt="${esc(r.id)}">${esc([r.supplier,r.ref_no].filter(Boolean).join(' · ')||'WE '+r.no)} (${fmt(r.day)})</button>`).join(', ')}</p>`;
+  return h;
+}
+function renderOut(){
+  const box=$('#out');if(!box||!user)return;
+  const tab=curOut();
+  const al=activeLoans(),od=al.filter(overdue).length,nl=lentItems().length;
+  $('#outtabs').innerHTML=[['korb','Ausgeben / Verleihen',3],['verliehen','Verliehen'+(nl?' · '+nl:''),1],['eingang','Wareneingang',1],['verlauf','Verlauf',1]].filter(x=>lvl()>=x[2]).map(([k,t])=>`<button class="chip" data-outtab="${k}" aria-pressed="${tab===k}">${esc(t)}${k==='verliehen'&&od?` <span class="badge">${od} überfällig</span>`:''}</button>`).join('');
+  if(!xferOk){box.innerHTML=`<div class="note">Ausgabe, Verleih und Wareneingang sind noch nicht eingerichtet. Bitte einmal <code>supabase/ausgabe-verleih.sql</code> im Supabase SQL Editor ausführen.</div>`;return}
+  box.innerHTML=tab==='korb'?outBasket():tab==='verliehen'?outLoans():tab==='eingang'?outReceipts():outHistory();
 }
 
 /* ---------- Toast ---------- */
@@ -774,9 +1047,9 @@ async function loadAll(){
   await loadRole();applyLevel();
   if(lvl()<1){showWait();return}
   $('#wait').hidden=true;$('#app').hidden=false;$('#nav').hidden=false;
-  const q=[sb.from(T_ITEMS).select('*,'+T_INSP+'(*)').order('name'),loadPhotos(),sb.from(T_PL).select('*'),sb.from(T_PE).select('*'),sb.from(T_SET).select('*')];
+  const q=[sb.from(T_ITEMS).select('*,'+T_INSP+'(*)').order('name'),loadPhotos(),sb.from(T_PL).select('*'),sb.from(T_PE).select('*'),sb.from(T_SET).select('*'),loadXfers()];
   if(lvl()>=3)q.push(sb.from(T_ROLES).select('*'));
-  const [{data,error},,pl,pe,st,tm]=await Promise.all(q);
+  const [{data,error},,pl,pe,st,,tm]=await Promise.all(q);
   if(error){toast('Laden fehlgeschlagen: '+dbErr(error));return}
   if(data.length)lifeOk='made' in data[0];
   items=data.map(fromRow);places=pl.data||[];people=pe.data||[];team=tm?.data||[];
@@ -833,12 +1106,13 @@ async function bulkSet(ids,field,v){
 function bulkField(){const f=$('#bf').value,w=$('#bvwrap');
   w.innerHTML=f==='place'?ppHtml('b',''):f==='person'?'<span class="sugw"><input id="bv" aria-label="Person" placeholder="Name der Person" data-sug="person" autocomplete="off"></span>':`<input id="bv" aria-label="Neuer Wert" placeholder="${f==='expiry'?'TT.MM.JJJJ':f==='interval'?'Monate':'Neuer Wert'}" autocomplete="off">`}
 /* ---------- Routing & Render ---------- */
-const VIEWS=['uebersicht','inventar','scannen','verwaltung'];
+const VIEWS=['uebersicht','inventar','scannen','ausgabe','verwaltung'];
 function route(v){v=VIEWS.includes(v)?v:'uebersicht';if(v==='verwaltung'&&lvl()<3){if(!loaded){VIEWS.forEach(x=>$('#v-'+x).hidden=x!=='uebersicht');return}v='uebersicht'}if(location.hash!=='#'+v)history.replaceState(null,'','#'+v);
   VIEWS.forEach(x=>$('#v-'+x).hidden=x!==v);document.querySelectorAll('nav a').forEach(a=>a.setAttribute('aria-current',a.dataset.v===v?'page':'false'));}
 function render(){
   if(!user)return;
   renderOverview();renderInventory();renderRecent();renderAdmin();renderMode();
+  {const o=$('#out'),a=document.activeElement;if(!(o&&o.contains(a)&&a.matches('input,select,textarea')&&a.id!=='outsc'&&a.id!=='retsc'))renderOut()}
   $('#mode').textContent=loaded?`${items.length} Teile · angemeldet als ${user.email} · Rechte: ${ROLE_T[role]||role}`:'Daten werden geladen …';
   if(openId&&$('#ov').classList.contains('on')&&!$('#editf')&&!$('#inspf')&&!$('#vid'))showItem(openId);
 }
@@ -887,6 +1161,9 @@ function showApp(){
       .on('postgres_changes',{event:'*',schema:'public',table:T_PE},scheduleReload)
       .on('postgres_changes',{event:'*',schema:'public',table:T_SET},scheduleReload)
       .on('postgres_changes',{event:'*',schema:'public',table:T_ROLES},scheduleReload)
+      .on('postgres_changes',{event:'*',schema:'public',table:T_TR},scheduleReload)
+      .on('postgres_changes',{event:'*',schema:'public',table:T_TI},scheduleReload)
+      .on('postgres_changes',{event:'*',schema:'public',table:T_DOC},scheduleReload)
       .subscribe();
   }
 }
@@ -908,6 +1185,31 @@ document.addEventListener('click',e=>{
   else if(d.mvundo!==undefined){const x=mv.done[+d.mvundo],it=items.find(i=>i.id===x?.id);if(!it||x.undone)return;moveItem(it,x.prev.personId?{type:'person',id:x.prev.personId}:{type:'place',id:x.prev.placeId}).then(r=>{if(r){x.undone=true;renderMode();toast('Rückgängig gemacht')}})}
   else if(d.invok){if(!inv.found.includes(d.invok))inv.found.push(d.invok);saveInv();renderMode()}
   else if(d.invmove){const it=items.find(i=>i.id===d.invmove);if(it)moveItem(it,{type:'place',id:inv.placeId}).then(r=>{if(r){inv.extra=inv.extra.filter(x=>x!==it.id);if(!inv.found.includes(it.id))inv.found.push(it.id);saveInv();renderMode();toast('„'+it.name+'“ hierher umgelagert')}})}
+  else if(d.outtab){outTab=d.outtab;lastOut=null;renderOut()}
+  else if(d.outmode){basket.mode=d.outmode;saveBasket();renderOut()}
+  else if(d.bskrm){basket.ids=basket.ids.filter(x=>x!==d.bskrm);saveBasket();renderOut()}
+  else if(d.act==='basketclear'){basket.ids=[];saveBasket();renderOut()}
+  else if(d.act==='outcam')startCamera(basketScan,true);
+  else if(d.act==='retcam')startCamera(retScan,true);
+  else if(d.act==='doissue')doIssue(t);
+  else if(d.act==='doloan')doLoan(t);
+  else if(d.retall){t.disabled=true;doReturn(d.retall,null).then(ok=>{if(ok&&$('#ov').classList.contains('on')&&!$('#editf'))showXfer(d.retall)})}
+  else if(d.ret){t.disabled=true;const inPanel=$('#ov').classList.contains('on'),cur=openId;doReturn(d.ret,[d.item]).then(ok=>{if(!ok){t.disabled=false;return}if(inPanel){if(cur)showItem(cur);else showXfer(d.ret)}})}
+  else if(d.act==='printx'){printXfer(d.id?xferById(d.id):xfers.find(x=>String(x.no)===String(d.no)))}
+  else if(d.xfer)showXfer(d.xfer);
+  else if(d.rcpt)showRcpt(d.rcpt);
+  else if(d.act==='newrcpt')newRcpt();
+  else if(d.rcptnew)rcptNew(d.rcptnew);
+  else if(d.rcptdup){const it=items.find(i=>i.id===d.item);if(it)rcptNew(d.rcptdup,'',it)}
+  else if(d.rcptrm){sb.from(T_TI).delete().eq('transfer_id',d.rcptrm).eq('item_id',d.item).then(({error})=>{if(error)return toast(xErr(error));xitems=xitems.filter(x=>!(x.transfer_id===d.rcptrm&&x.item_id===d.item));toast('Verknüpfung entfernt (Teil bleibt im Bestand)');showRcpt(d.rcptrm)})}
+  else if(d.act==='rcptcam'){const id=d.id;startCamera(code=>rcptLink(id,code),true)}
+  else if(['rcptsave','rcptdel'].includes(d.act))rcptAction(d.act,d.id);
+  else if(d.doc)openDoc(d.doc);
+  else if(d.docdel){if(t.dataset.sure)deleteDoc(d.docdel);else{t.dataset.sure='1';t.textContent='?';toast('Nochmal tippen zum Löschen')}}
+  else if(d.histkind){histKind=d.histkind;renderOut()}
+  else if(d.act==='golent'){outTab='verliehen';location.hash='#ausgabe'}
+  else if(d.tobasket)goBasket([d.tobasket]);
+  else if(d.act==='bulkbasket'){const ids=[...sel];sel.clear();goBasket(ids)}
   else if(d.act==='recheck'){loadAll()}
   else if(d.act==='claimowner'){sb.rpc('pb_claim_owner').then(({error})=>{if(error)toast(error.message||dbErr(error));else{toast('Du bist jetzt Hauptadmin.');loadAll()}})}
   else if(d.act==='printallplaces'){const out=[];const walk=pid=>kids(pid).forEach(p=>{out.push(p.id);walk(p.id)});walk(null);printPlaceLabels(out)}
@@ -945,7 +1247,7 @@ document.addEventListener('click',e=>{
   else if(d.chk){insp.checks[d.chk]=d.v;if(d.v==='bad'&&insp.result==='pass')insp.result='fail';drawInsp()}
   else if(d.res){insp.result=d.res;drawInsp()}
   else if(d.act==='close')closePanel();
-  else if(d.act==='new')editForm(null);
+  else if(d.act==='new'){rcptCtx=null;editForm(null)}
   else if(d.act==='camera')startCamera(null,scanMode!=='find');
   else if(d.act==='camclose')closeCam();
   else if(d.act==='torch')toggleTorch(t);
@@ -967,6 +1269,8 @@ document.addEventListener('click',e=>{
 document.addEventListener('change',e=>{const t=e.target;
   if(t.dataset.ppl!==undefined){ppChange(t);return}
   if(t.id==='mvperson'){mv.target={type:'person',id:t.value};renderMode();return}
+  if(t.id==='outat'){basket.at=t.value;saveBasket();return}
+  if(t.dataset.updoc&&t.files.length){const id=t.dataset.updoc,files=[...t.files];t.value='';uploadDocs(files,id).then(()=>{if($('#ov').classList.contains('on'))showRcpt(id)});return}
   if(t.dataset.setrole){const uid=t.dataset.setrole,r=t.value;sb.rpc('pb_set_role',{target:uid,new_role:r}).then(({error})=>{if(error){toast(error.message||dbErr(error));loadAll()}else{const x=team.find(m=>m.user_id===uid);if(x)x.role=r;toast('Rechte geändert: '+ROLE_T[r]);if(uid===user.id)loadAll();else renderAdmin()}});return}
   if(t.dataset.sel){t.checked?sel.add(t.dataset.sel):sel.delete(t.dataset.sel);renderInventory()}
   else if(t.id==='selall'){visible().forEach(i=>t.checked?sel.add(i.id):sel.delete(i.id));renderInventory()}
@@ -976,6 +1280,7 @@ document.addEventListener('change',e=>{const t=e.target;
 });
 document.addEventListener('ppchange',e=>{const k=e.target.dataset.pp,v=e.target.dataset.cur||null;
   if(k==='m'){mv.target=v?{type:'place',id:v}:null;renderMode()}
+  else if(k==='o'){basket.target=v||'';saveBasket();renderOut()}
   else if(k==='i'){if(v!==inv.placeId){inv={placeId:v,found:[],extra:[],unknown:[]};saveInv()}renderMode()}});
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target;
   if(f.id==='addtop'||f.id==='addchild'){const inp=f.querySelector('input'),n=inp.value.trim();if(!n)return;const p=await createPlace(n,f.dataset.parent||null);if(p){inp.value='';render();if(f.id==='addchild')showPlace(f.dataset.parent)}return}
@@ -1005,6 +1310,10 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
     finally{btn.disabled=false}
     return;
   }
+  if(f.id==='outscan'){const v=$('#outsc').value;if(v.trim())basketScan(v);const i=$('#outsc');if(i){i.value='';i.focus()}return}
+  if(f.id==='retscan'){const v=$('#retsc').value;$('#retsc').value='';if(v.trim())retScan(v);return}
+  if(f.id==='rcptf'){saveRcpt(f);return}
+  if(f.id==='rcptscan'){const v=$('#rcsc').value;$('#rcsc').value='';if(v.trim())await rcptLink(f.dataset.id,v);return}
   if(f.id==='quickscan'){doScan($('#qs').value);$('#qs').value=''}
   else if(f.id==='scanform'){doScan($('#sc').value);$('#sc').value='';$('#sc').focus()}
   else if(f.id==='editf'){const g=k=>$('#f-'+k).value.trim();
@@ -1023,7 +1332,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
     SUG.forEach(k=>{const v=(it[k]||'').toLowerCase();if(!v)return;const m=sugVals(k).find(x=>x.toLowerCase()===v);if(m)it[k]=m});
     const btn=f.querySelector('.btn.pri');btn.disabled=true;
     const ok=await saveItem(it);
-    if(ok){toast(!lifeOk&&(it.made||it.life!=null||it.manual)?'Gespeichert, aber ohne Herstelldatum, Lebensdauer und Anleitung: dafür lebensdauer.sql in Supabase ausführen.':f.dataset.new==='true'?'Ausrüstung angelegt':'Gespeichert');const files=pendFiles.edit.map(x=>x.file);if(files.length)await uploadPhotos(files,it.id);clearPend('edit');showItem(it.id)}
+    if(ok){toast(!lifeOk&&(it.made||it.life!=null||it.manual)?'Gespeichert, aber ohne Herstelldatum, Lebensdauer und Anleitung: dafür lebensdauer.sql in Supabase ausführen.':f.dataset.new==='true'?'Ausrüstung angelegt':'Gespeichert');const files=pendFiles.edit.map(x=>x.file);if(files.length)await uploadPhotos(files,it.id);clearPend('edit');if(rcptCtx&&f.dataset.new==='true')await rcptAfterSave(it);else showItem(it.id)}
     btn.disabled=false;}
   else if(f.id==='phform'){const id=f.dataset.id,cap=$('#ph-cap').value.trim();const p=photos.find(x=>x.id===id);if(!p)return;p.caption=cap;
     const {error}=await sb.from(T_PH).update({caption:cap}).eq('id',id);toast(error?dbErr(error):'Bemerkung gespeichert');if(openId)showItem(openId);return}
@@ -1037,6 +1346,9 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
     btn.disabled=false;}
 });
 $('#q').addEventListener('input',e=>{query=e.target.value;renderInventory()});
+document.addEventListener('input',e=>{const t=e.target;
+  if(['outwho','outdue','outnote'].includes(t.id)){basket[t.id.slice(3)]=t.value;saveBasket()}
+  else if(t.id==='rq'){rcptQ=t.value;const pos=t.selectionStart;renderOut();const n=$('#rq');if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(_){}}}});
 $('#ov').addEventListener('click',e=>{if(e.target.id==='ov')closePanel()});
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if($('#phov').classList.contains('on'))closePhoto();else if($('#camov').classList.contains('on'))closeCam();else if($('#ov').classList.contains('on'))closePanel()});
 document.addEventListener('focusin',e=>{const t=e.target;if(t.dataset&&t.dataset.sug)showSug(t);else if(!t.closest||!t.closest('.sug'))hideSug()});
@@ -1082,7 +1394,7 @@ if(!cfg.supabaseUrl||!cfg.supabaseAnonKey||!window.supabase){
     if(ev==='PASSWORD_RECOVERY'){user=null;showAuth();setAuthMode('reset');return}
     const nu=session?.user||null;
     if(nu&&!(authMode==='reset'&&!user)){const changed=!user||user.id!==nu.id;user=nu;if(changed){loaded=false;items=[]}showApp()}
-    else if(!nu){user=null;items=[];loaded=false;role='none';places=[];people=[];team=[];applyLevel();if(channel){sb.removeChannel(channel);channel=null}closePanel();showAuth();if(authMode==='reset')setAuthMode('login')}
+    else if(!nu){user=null;items=[];loaded=false;role='none';places=[];people=[];team=[];xfers=[];xitems=[];docs=[];lastOut=null;applyLevel();if(channel){sb.removeChannel(channel);channel=null}closePanel();showAuth();if(authMode==='reset')setAuthMode('login')}
   },0));
   sb.auth.getSession().then(({data})=>{if(!data.session&&!user){showAuth()}});
 }
