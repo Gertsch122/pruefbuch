@@ -147,6 +147,10 @@ mit dem Pfeil auf- und zuklappen, oben „Alle aufklappen“, „Alle einklappen
 automatisch eine eigene Farbe; im Ort-Fenster unter „Farbe“ lässt sich eine andere (oder für mehrere die gleiche)
 wählen, „Automatisch“ stellt zurück. Dafür braucht es die Spalte `color` aus `mengen-standorte.sql`.
 
+**Ebene dazwischen einfügen:** Ort öffnen › „Ebene dazwischen einfügen“, Namen eingeben und anhaken, welche
+Unterordner (und ob die direkt dort liegenden Teile) hineinrutschen. Alles darunter wandert mit eine Ebene tiefer,
+z. B. Wien › Turm wird zu Wien › Gebäude A › Turm.
+
 **Ordner umbenennen und löschen:** Ort bzw. Ordner antippen (Übersicht „Nach Ort“, Verwaltung › Orte oder im
 Inventar links im Ordnerbaum). Oben stehen „Umbenennen“ und „Löschen“. Ein Ordner mit Inhalt kann auch gelöscht
 werden: Unterordner werden mitgelöscht, die Teile kommen in einen Ordner, den man auswählt (vorgeschlagen ist der

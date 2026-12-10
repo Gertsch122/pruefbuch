@@ -839,7 +839,7 @@ function showPlace(id){
   openPanel(`<div class="ph" style="box-shadow:inset 6px 0 0 ${placeColor(id)}"><h3>${esc(p.name)}</h3><button class="btn sm" data-act="close">Schließen</button></div><div class="pb">
   <p class="crumbs">${ch.map((c,i)=>i<d-1?`<button class="nm" data-place="${esc(c.id)}">${esc(c.name)}</button> › `:`<b>${esc(c.name)}</b>`).join('')}<span class="meta"> · ${esc(levelName(d-1))}</span></p>
   <div class="tag"><div class="qr">${qrSvg(placeLink(id))}</div><div><b>${esc(levelName(d-1))}</b><code>${esc(pathText(id))}</code><p style="margin:8px 0 0">${its.length} Teil${its.length===1?'':'e'}${ks.length?' · '+ks.length+' Unterorte':''}</p></div></div>
-  ${adm&&placeAllowed(id)?`<div class="acts placeed" style="margin:18px 0 0"><button class="btn" data-act="renplace" data-id="${esc(id)}">Umbenennen</button>${canDupPlace(id)?`<button class="btn" data-act="dupplace" data-id="${esc(id)}">Duplizieren</button>`:''}${canDelPlace(id)?`<button class="btn danger" data-act="delplace" data-id="${esc(id)}">Löschen</button>`:''}</div>`:''}
+  ${adm&&placeAllowed(id)?`<div class="acts placeed" style="margin:18px 0 0"><button class="btn" data-act="renplace" data-id="${esc(id)}">Umbenennen</button>${canDupPlace(id)?`<button class="btn" data-act="dupplace" data-id="${esc(id)}">Duplizieren</button>`:''}${ks.length||its.some(i=>i.placeId===id)?`<button class="btn" data-act="midplace" data-id="${esc(id)}">Ebene dazwischen einfügen</button>`:''}${canDelPlace(id)?`<button class="btn danger" data-act="delplace" data-id="${esc(id)}">Löschen</button>`:''}</div>`:''}
   ${colorBox(id)}
   <div class="acts" style="margin-top:18px"><button class="btn" data-act="printplace" data-id="${esc(id)}">QR-Etikett drucken</button>${ks.length?`<button class="btn" data-act="printplacetree" data-id="${esc(id)}">Etiketten mit Unterorten</button>`:''}<button class="btn" data-act="invhere" data-id="${esc(id)}">Inventur hier</button>${adm?`<button class="btn" data-act="movehere" data-id="${esc(id)}">Teile hierher umlagern</button>`:''}<button class="btn" data-act="listplace" data-id="${esc(id)}">Im Inventar zeigen</button><button class="btn" data-act="reportplace" data-id="${esc(id)}">Bestandsliste drucken</button>${adm&&placeAllowed(id)&&its.some(i=>!i.retired&&!i.transferId)?`<button class="btn" data-act="placeout" data-id="${esc(id)}">Alle Teile an anderen Standort ausgeben</button>`:''}</div>
   ${putPlaceBox(id)}
@@ -881,6 +881,8 @@ async function placeAction(act,id){
   else if(act==='delplace')delPlaceView(id);
   else if(act==='delplacego')delPlaceGo(id);
   else if(act==='dupplace')dupPlaceView(id);
+  else if(act==='midplace')midPlaceView(id);
+  else if(act==='midplacego')midPlaceGo(id);
   else if(act==='dupplacego')dupPlaceGo(id);
   else if(act==='renplace'){const n=prompt('Neuer Name für „'+p.name+'“:',p.name);if(n!==null)renamePlace(id,n)}
 }
@@ -934,6 +936,41 @@ async function dupPlaceGo(id){
   await loadAll();
   toast(names.length===1?'„'+names[0]+'“ angelegt'+(itemRows.length?' · '+itemRows.length+' Teile kopiert':''):names.length+' Kopien angelegt'+(itemRows.length?' · '+itemRows.length+' Teile kopiert':''));
   showPlace(firstIds[0]);
+}
+// Ebene dazwischen einfügen: neuer Ordner unter diesem Ort, gewählte Unterordner (und Teile) rutschen eine Ebene tiefer
+function midPlaceView(id){
+  const p=placeById(id);if(!p)return;const ks=kids(id),direct=items.filter(i=>i.placeId===id&&!i.personId);
+  openPanel(`<div class="ph"><h3>Ebene einfügen in „${esc(p.name)}“</h3><button class="btn sm" data-place="${esc(id)}">Abbrechen</button></div><div class="pb">
+  <p class="crumbs">${esc(pathText(id))}</p>
+  <p>Es entsteht ein neuer Ordner direkt unter „${esc(p.name)}“. Was du unten anhakst, rutscht samt allen Unterordnern und Teilen eine Ebene tiefer in den neuen Ordner.</p>
+  <form class="f" id="midf" onsubmit="return false">
+    <label class="l w">Name des neuen Ordners<input id="midname" required placeholder="z. B. Gebäude A, Halle 2, Fahrzeughalle"></label>
+    ${ks.length?`<div class="duplist w"><div class="dupbar"><span>Diese Ordner hineinschieben</span><button type="button" class="linkbtn" data-midall="1">alle</button><button type="button" class="linkbtn" data-midall="0">keine</button></div>
+    ${ks.map(k=>{const n=itemsAt(k.id).length;return `<label class="duprow"><input type="checkbox" class="midchk" value="${esc(k.id)}" checked><span>${esc(k.name)}<small>${n} Teil${n===1?'':'e'}${kids(k.id).length?' · '+kids(k.id).length+' Unterordner':''}</small></span></label>`}).join('')}</div>`:''}
+    ${direct.length?`<label class="chk1 w"><input type="checkbox" id="miditems" checked> ${direct.length===1?'Auch das Teil, das':'Auch die '+direct.length+' Teile, die'} direkt in „${esc(p.name)}“ ${direct.length===1?'liegt':'liegen'}, hineinschieben</label>`:''}
+  </form>
+  <p class="hint">Vorschau: <span id="midprev"></span></p>
+  <div class="acts" style="margin-top:16px"><button class="btn pri" data-act="midplacego" data-id="${esc(id)}">Einfügen</button><button class="btn" data-place="${esc(id)}">Abbrechen</button></div>
+  </div>`);
+  const prev=()=>{const nm=$('#midname').value.trim()||'Neuer Ordner',sel=[...document.querySelectorAll('.midchk:checked')].map(x=>placeById(x.value)?.name);$('#midprev').textContent=p.name+' › '+nm+(sel.length?' › '+(sel.length>3?sel.slice(0,3).join(' / ')+' …':sel.join(' / ')):'')};
+  $('#midf').addEventListener('input',prev);$('#midf').addEventListener('change',prev);
+  $('#midf').addEventListener('click',e=>{const b=e.target.closest('[data-midall]');if(!b)return;document.querySelectorAll('.midchk').forEach(x=>x.checked=b.dataset.midall==='1');prev()});
+  prev();$('#midname').focus();
+}
+async function midPlaceGo(id){
+  const p=placeById(id);if(!p)return;const nm=$('#midname').value.trim();if(!nm)return toast('Bitte einen Namen für den neuen Ordner eingeben.');
+  const move=[...document.querySelectorAll('.midchk:checked')].map(x=>x.value),withItems=!!$('#miditems')?.checked;
+  if(kids(id).some(k=>low(k.name)===low(nm)&&!move.includes(k.id)))return toast('Diesen Namen gibt es in „'+p.name+'“ schon.');
+  if(kids(id).some(k=>low(k.name)===low(nm)))return toast('Ein Ordner, der hineinrutscht, heißt schon so. Bitte anderen Namen wählen.');
+  const btn=document.querySelector('[data-act=midplacego]');if(btn)btn.disabled=true;
+  const nid=uuid(),fail=async e=>{await loadAll();if(btn)btn.disabled=false;toast('Einfügen fehlgeschlagen: '+dbErr(e))};
+  let r=await sb.from(T_PL).insert({id:nid,parent_id:id,name:nm});if(r.error)return fail(r.error);
+  if(move.length){r=await sb.from(T_PL).update({parent_id:nid}).in('id',move);if(r.error)return fail(r.error)}
+  if(withItems){const direct=items.filter(i=>i.placeId===id&&!i.personId),single=direct.filter(i=>!isBulk(i)||i.transferId),bulk=direct.filter(i=>isBulk(i)&&!i.transferId);
+    if(single.length){r=await sb.from(T_ITEMS).update({place_id:nid}).in('id',single.map(i=>i.id));if(r.error)return fail(r.error)}
+    for(const i of bulk){r=await sb.rpc('pb_bulk_move',{item:i.id,n:i.qty,at:nid});if(r.error)return fail(r.error)}}
+  treeOpen.add(id);treeOpen.add(nid);saveOpen();
+  await loadAll();toast('„'+nm+'“ eingefügt'+(move.length?' · '+move.length+' Ordner eine Ebene tiefer':''));showPlace(nid);
 }
 // Ordner umbenennen und löschen (auch mit Inhalt: Teile wandern vorher in einen anderen Ordner)
 function canDelPlace(id){return lvl()>=3&&placeAllowed(id)&&!(limited()&&myPlaceIds().includes(id))}
@@ -1798,7 +1835,7 @@ document.addEventListener('click',e=>{
   else if(d.act==='listanyperson'){personF='__any';placeF='';filter='alle';route('inventar');renderInventory()}
   else if(d.act==='listnoplace'){placeF='__none';personF='';filter='alle';route('inventar');renderInventory()}
   else if(d.act==='handover')printHandover(d.id);
-  else if(['mvplace','mgplace','delplace','delplacego','renplace','dupplace','dupplacego'].includes(d.act))placeAction(d.act,d.id);
+  else if(['mvplace','mgplace','delplace','delplacego','renplace','dupplace','dupplacego','midplace','midplacego'].includes(d.act))placeAction(d.act,d.id);
   else if(['mgperson','delperson'].includes(d.act))personAction(d.act,d.id);
   else if(d.act==='invprint')printInv();
   else if(d.act==='invreset'){if(!t.dataset.sure){t.dataset.sure='1';t.textContent='Wirklich neu beginnen?';return}inv={placeId:inv.placeId,found:[],extra:[],unknown:[]};saveInv();renderMode()}
