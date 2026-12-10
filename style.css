@@ -300,3 +300,25 @@ small.warn{display:block;color:var(--lent);font-weight:600}
 .nmimg{display:flex;gap:10px;align-items:center}
 .ithumb{width:40px;height:40px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px;flex:none}
 .symedit{grid-column:1/-1}
+
+/* Mengenartikel */
+.qbig{font-size:22px}
+.qtyf{background:var(--card,#fff);border:2px solid var(--ink);border-radius:12px;padding:12px 14px;margin:0 0 18px}
+.qtyf>label{display:block;font-weight:700;margin-bottom:6px}
+.qtyf .scanrow{display:flex;gap:8px;flex-wrap:wrap}
+.qtyf .scanrow input{flex:1 1 120px;min-width:0;font-size:20px}
+.qrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center}
+.qrow input{flex:1 1 180px;min-width:0}
+.qtybox{border:1px dashed var(--line,#ccc);border-radius:10px;padding:10px 12px}
+.bql{display:flex;align-items:center;gap:6px;font-size:14px;white-space:nowrap}
+.bqin{width:76px;padding:6px 8px}
+/* Standorte je Person */
+.upl{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+.upchip{display:inline-flex;align-items:center;gap:4px;background:color-mix(in srgb,var(--y) 35%,var(--bg));border-radius:999px;padding:2px 4px 2px 10px;font-size:13px}
+.upchip .linkbtn{font-size:16px;padding:0 6px;text-decoration:none}
+.upl select{font-size:13px;padding:4px 6px;max-width:220px}
+/* Bestandsliste */
+.doc.rep h2 small{font-weight:400;font-size:9pt}
+.doc.rep .grid td small{font-size:8pt;color:#333}
+.doc.rep .sum td{font:800 13pt Archivo,Arial,sans-serif}
+.doc.rep tr{break-inside:avoid}

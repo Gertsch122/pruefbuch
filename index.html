@@ -109,7 +109,7 @@
         <input type="search" id="q" placeholder="Suchen nach Name, Seriennummer, Standort, Person …" aria-label="Inventar durchsuchen">
         <select id="fplace" aria-label="Nach Ort filtern"></select>
         <select id="fperson" aria-label="Nach Person filtern"></select>
-        <button class="btn sm" data-act="csv">CSV herunterladen</button>
+        <button class="btn sm" data-act="report">Bestandsliste drucken</button><button class="btn sm" data-act="csv">CSV herunterladen</button>
         <button class="btn pri sm need3" data-act="new">+ Ausrüstung</button>
       </div>
       <div class="chips" id="chips"></div>
@@ -165,7 +165,7 @@
   <div class="wrap">
     <section>
       <h2 style="font-size:clamp(32px,4vw,44px)">Verwaltung</h2>
-      <div class="chips" role="group" aria-label="Bereich"><button class="chip" data-admtab="orte">Orte</button><button class="chip" data-admtab="personen">Personen</button><button class="chip" data-admtab="team">Team &amp; Rechte</button><button class="chip" data-admtab="ebenen">Ebenen</button></div>
+      <div class="chips" role="group" aria-label="Bereich"><button class="chip" data-admtab="orte">Orte</button><button class="chip" data-admtab="personen">Personen</button><button class="chip" data-admtab="team">Team &amp; Rechte</button><button class="chip" data-admtab="ebenen">Ebenen</button><button class="chip need4" data-admtab="sicherung">Sicherung</button></div>
       <div id="adm"></div>
     </section>
   </div>

@@ -25,6 +25,7 @@ Prüfungen mit Checkliste dokumentieren und fällige oder gesperrte Teile im Bli
 | `supabase/ausgabe-verleih.sql` | Ausgabe an Standorte, Verleih, Wareneingang mit Lieferschein, danach ausführen |
 | `supabase/lieferung-bestaetigen.sql` | Ausgabe mit Empfangsbestätigung und Zuständigen je Standort, danach ausführen |
 | `supabase/symbolbild.sql` | Symbolbild pro Teil, einmal ausführen |
+| `supabase/mengen-standorte.sql` | Mengenartikel mit Stückzahl und Rechte je Standort, als letzte ausführen |
 | `supabase/seed.sql` | optional: 13 Beispielteile |
 
 ## Einrichtung
@@ -34,7 +35,8 @@ Prüfungen mit Checkliste dokumentieren und fällige oder gesperrte Teile im Bli
 2. **SQL Editor → New query**, den Inhalt von `supabase/schema.sql` einfügen, **Run**.
 3. Genauso mit `supabase/fotos.sql` (Fotos zu Teilen und Prüfungen) und `supabase/lebensdauer.sql`
    (Herstelldatum, Lebensdauer in Jahren, Link zur Gebrauchsanleitung) und zuletzt `supabase/rechte-orte.sql`
-   (Rechte, Orte, Personen, Verlauf) und danach `supabase/ausgabe-verleih.sql` (Ausgabe, Verleih, Wareneingang) und `supabase/lieferung-bestaetigen.sql` (Empfangsbestätigung).
+   (Rechte, Orte, Personen, Verlauf) und danach `supabase/ausgabe-verleih.sql` (Ausgabe, Verleih, Wareneingang) und `supabase/lieferung-bestaetigen.sql` (Empfangsbestätigung), `supabase/symbolbild.sql` und als letzte `supabase/mengen-standorte.sql`
+   (Mengenartikel, Rechte je Standort). Wird eine ältere Datei später noch einmal ausgeführt, danach `mengen-standorte.sql` erneut ausführen.
 4. Optional: `supabase/seed.sql` für Beispieldaten.
 
 Die Tabellen heißen `pb_items` und `pb_inspections` und berühren die Schießbuch-Tabellen nicht.
@@ -119,6 +121,12 @@ Hauptadmin eine Rolle vergibt. Beim Einrichten werden alle, die im Prüfbuch sch
 angelegt oder geprüft haben, zu Admins. Gibt es noch keinen Hauptadmin, kann ein Admin diese
 Rolle einmal unter „Team & Rechte“ übernehmen.
 
+**Rechte je Standort:** Unter „Team & Rechte“ kann der Hauptadmin bei jeder Person einen oder mehrere
+Standorte eintragen („+ nur Standort …“). Die Person sieht und bearbeitet dann nur Teile dort (mit allen
+Unterorten), Teile ohne Ort und Lieferungen, die zu ihr unterwegs sind; Lieferungen bestätigen kann sie
+nur für ihre Standorte. Ohne Eintrag gelten wie bisher alle Standorte. Hauptadmins sehen immer alles.
+Auch das gilt in der Datenbank selbst.
+
 ## Orte, Personen, Umlagern, Inventur
 
 - Orte in 3 Ebenen (z. B. Standort › Fahrzeug › Fach), unter „Verwaltung → Ebenen“ auf 4 erweiterbar.
@@ -158,3 +166,24 @@ Im Formular „Bild suchen“ (oder in der Teil-Ansicht „Symbolbild suchen“)
 Das Bild erscheint in der Teil-Ansicht, im Inventar und beim Scannen. „Weiteres gleiches Teil“ und gleiche Artikelnummern übernehmen es.
 Bilder aus dem Internet werden nur verlinkt; verschwindet das Bild beim Anbieter, fehlt es auch hier. Hochgeladene Bilder liegen im eigenen Speicher.
 
+
+## Mengenartikel (Stückzahl statt Seriennummer)
+
+Für Dinge ohne eigene Seriennummer (Handschuhe, Karabiner im Karton …): im Formular „Mengenartikel“ ankreuzen
+und den Bestand eintragen. Der Etikett-Code (z. B. auf dem Karton oder Regal) gilt je Ort einmal.
+- **Scannen → Menge eingeben → Enter** bucht zu. „Entnehmen“ zieht ab, „Bestand auf diese Zahl setzen“ nach dem Zählen.
+- **Ausgeben / Verleihen:** im Korb die Stückzahl eintragen. Am Ziel wird die Menge zum vorhandenen Bestand dazugezählt.
+- **Umlagern:** beim Scannen fragt die App, wie viele Stück umgelagert werden.
+- Jede Änderung steht im Verlauf (z. B. „Bestand 50 → 90 (+40) · Lieferung“).
+
+## Bestandsliste (Jahresbericht)
+
+Inventar → „Bestandsliste drucken“ druckt die aktuelle Auswahl (Filter, Ort, Suche), gegliedert nach Orten,
+mit Summen, letzter und nächster Prüfung, Lebensdauer und Unterschriftsfeldern. Im Ort-Panel druckt
+„Bestandsliste drucken“ alles an diesem Ort mit Unterorten. Als PDF speichern geht über den Druckdialog.
+
+## Sicherung
+
+Verwaltung → „Sicherung“ (nur Hauptadmin): ein Knopf lädt eine ZIP-Datei mit allen Tabellen (JSON), allen Fotos,
+Symbolbildern und Lieferscheinen sowie einer Bestandsliste als CSV. Die App erinnert in der Übersicht, wenn die
+letzte Sicherung mehr als 30 Tage her ist.
