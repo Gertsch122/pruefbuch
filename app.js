@@ -121,7 +121,7 @@ function renderTree(){
   const B=(id,name,n,d)=>`<button class="tn${cur===id?' on':''}" data-tree="${esc(id)}" style="--d:${d}"><span>${esc(name)}</span><em>${n}</em></button>`;
   const walk=(pid,d)=>kids(pid).filter(p=>placeShown(p.id)).map(p=>B(p.id,p.name,cnt(p.id),d)+(d<5?walk(p.id,d+1):'')).join('');
   const ex=[['__any','Persönlich zugewiesen',act.filter(i=>i.personId).length],['__transit','Unterwegs',transitItems().length],['__lent','Verliehen',lentItems().length],['__unsorted','Noch einzuräumen',unsortedItems().length],['__none','Ohne Ort',act.filter(i=>!i.placeId&&!i.personId).length]].filter(x=>x[2]);
-  box.innerHTML=`<h3>Ordner</h3>${B('','Alle Orte',act.length,0)}${walk(null,0)}${ex.length?'<hr>'+ex.map(([k,t,n])=>B(k,t,n,0)).join(''):''}${lvl()>=3?'<button class="tn add" data-tile="orte">+ Ordner anlegen</button>':''}`;
+  box.innerHTML=`<h3>Ordner</h3>${B('','Alle Orte',act.length,0)}${walk(null,0)}${ex.length?'<hr>'+ex.map(([k,t,n])=>B(k,t,n,0)).join(''):''}${lvl()>=3&&placeById(placeF)?`<button class="tn add" data-place="${esc(placeF)}">„${esc(placeById(placeF).name)}“ öffnen: umbenennen, löschen, Unterordner</button>`:''}${lvl()>=3?'<button class="tn add" data-tile="orte">+ Ordner anlegen</button>':''}`;
 }
 function tileGo(k){
   if(k==='due'){route('uebersicht');$('#duelist')?.scrollIntoView({behavior:'smooth',block:'start'})}
@@ -800,6 +800,7 @@ function showPlace(id){
   openPanel(`<div class="ph"><h3>${esc(p.name)}</h3><button class="btn sm" data-act="close">Schließen</button></div><div class="pb">
   <p class="crumbs">${ch.map((c,i)=>i<d-1?`<button class="nm" data-place="${esc(c.id)}">${esc(c.name)}</button> › `:`<b>${esc(c.name)}</b>`).join('')}<span class="meta"> · ${esc(levelName(d-1))}</span></p>
   <div class="tag"><div class="qr">${qrSvg(placeLink(id))}</div><div><b>${esc(levelName(d-1))}</b><code>${esc(pathText(id))}</code><p style="margin:8px 0 0">${its.length} Teil${its.length===1?'':'e'}${ks.length?' · '+ks.length+' Unterorte':''}</p></div></div>
+  ${adm&&placeAllowed(id)?`<div class="acts placeed" style="margin:18px 0 0"><button class="btn" data-act="renplace" data-id="${esc(id)}">Umbenennen</button>${canDelPlace(id)?`<button class="btn danger" data-act="delplace" data-id="${esc(id)}">Löschen</button>`:''}</div>`:''}
   <div class="acts" style="margin-top:18px"><button class="btn" data-act="printplace" data-id="${esc(id)}">QR-Etikett drucken</button>${ks.length?`<button class="btn" data-act="printplacetree" data-id="${esc(id)}">Etiketten mit Unterorten</button>`:''}<button class="btn" data-act="invhere" data-id="${esc(id)}">Inventur hier</button>${adm?`<button class="btn" data-act="movehere" data-id="${esc(id)}">Teile hierher umlagern</button>`:''}<button class="btn" data-act="listplace" data-id="${esc(id)}">Im Inventar zeigen</button><button class="btn" data-act="reportplace" data-id="${esc(id)}">Bestandsliste drucken</button>${adm&&placeAllowed(id)&&its.some(i=>!i.retired&&!i.transferId)?`<button class="btn" data-act="placeout" data-id="${esc(id)}">Alle Teile an anderen Standort ausgeben</button>`:''}</div>
   ${putPlaceBox(id)}
   ${ks.length||(adm&&d<maxDepth())?`<h3 class="h3s">${esc(levelName(d))}</h3>${ks.map(k=>{const n=itemsAt(k.id).length;return `<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><button class="nm" data-place="${esc(k.id)}">${esc(k.name)}</button><span class="cnt">${n}</span></div>`}).join('')}${adm&&d<maxDepth()&&placeAllowed(id)?`<form class="inrow addrow" id="addchild" data-parent="${esc(id)}"><input id="addchildname" placeholder="Neu: ${esc(levelName(d))}" aria-label="Name"><button class="btn sm pri">Anlegen</button></form>`:''}`:''}
@@ -810,7 +811,7 @@ function showPlace(id){
     <form class="inrow" id="renplace" data-id="${esc(id)}"><input id="renplacename" value="${esc(p.name)}" aria-label="Neuer Name"><button class="btn sm pri">Umbenennen</button></form>
     <label class="l">Verschieben unter<span class="inrow"><select id="mvplace"><option value="">– oberste Ebene (${esc(levelName(0))}) –</option>${placeOptions(p.parent_id,st)}</select><button class="btn sm" data-act="mvplace" data-id="${esc(id)}">Verschieben</button></span></label>
     <label class="l">Zusammenführen mit (Teile und Unterorte wandern dorthin, dieser Ort wird gelöscht)<span class="inrow"><select id="mgplace"><option value="">– Ziel wählen –</option>${placeOptions('',st)}</select><button class="btn sm" data-act="mgplace" data-id="${esc(id)}">Zusammenführen</button></span></label>
-    <button class="btn danger sm" data-act="delplace" data-id="${esc(id)}" ${its.length||ks.length?'disabled title="Erst leeren"':''}>Ort löschen</button>${its.length||ks.length?'<small class="hint"> Nur leere Orte können gelöscht werden.</small>':''}
+    ${canDelPlace(id)?`<button class="btn danger sm" data-act="delplace" data-id="${esc(id)}">Ort löschen …</button>`:''}
   </details>`:''}
   </div>`);
 }
@@ -837,9 +838,41 @@ async function placeAction(act,id){
     r=await sb.from(T_PL).update({parent_id:to}).eq('parent_id',id);if(r.error){await loadAll();return toast(/Ebenen/.test(r.error.message||'')?r.error.message:'Unterorte konnten nicht verschoben werden (gleicher Name am Ziel?).')}
     r=await sb.from(T_PL).delete().eq('id',id);if(r.error){await loadAll();return toast(dbErr(r.error))}
     toast('Zusammengeführt mit „'+pathText(to)+'“');await loadAll();showPlace(to);}
-  else if(act==='delplace'){const b=document.querySelector('[data-act=delplace]');if(!b.dataset.sure){b.dataset.sure='1';b.textContent='Wirklich löschen?';return}
-    const {error}=await sb.from(T_PL).delete().eq('id',id);if(error)return toast(dbErr(error));
-    places=places.filter(x=>x.id!==id);closePanel();toast('Ort gelöscht');render();}
+  else if(act==='delplace')delPlaceView(id);
+  else if(act==='delplacego')delPlaceGo(id);
+  else if(act==='renplace'){const n=prompt('Neuer Name für „'+p.name+'“:',p.name);if(n!==null)renamePlace(id,n)}
+}
+// Ordner umbenennen und löschen (auch mit Inhalt: Teile wandern vorher in einen anderen Ordner)
+function canDelPlace(id){return lvl()>=3&&placeAllowed(id)&&!(limited()&&myPlaceIds().includes(id))}
+async function renamePlace(id,n){n=String(n||'').trim();const p=placeById(id);if(!n||!p||n===p.name)return;
+  const {error}=await sb.from(T_PL).update({name:n}).eq('id',id);
+  if(error)return toast(/duplicate|23505/.test((error.code||'')+(error.message||''))?'Diesen Namen gibt es hier schon.':dbErr(error));
+  p.name=n;toast('Umbenannt in „'+n+'“');render();showPlace(id)}
+function delInfo(id){const S=subtree(id);return {S,its:items.filter(i=>i.placeId&&S.has(i.placeId)),busy:xfers.filter(t=>t.status==='active'&&t.to_place&&S.has(t.to_place))}}
+function delPlaceView(id){
+  const p=placeById(id);if(!p)return;const {S,its,busy}=delInfo(id),sub=S.size-1;
+  const what=[sub?sub+' Unterordner':'',its.length?its.length+' Teil'+(its.length===1?'':'e'):''].filter(Boolean).join(' und ');
+  openPanel(`<div class="ph"><h3>„${esc(p.name)}“ löschen</h3><button class="btn sm" data-place="${esc(id)}">Abbrechen</button></div><div class="pb">
+  <p class="crumbs">${esc(pathText(id))}</p>
+  ${busy.length?`<p class="note">Das geht gerade nicht: ${busy.length===1?'Eine Lieferung bzw. ein Verleih ist':busy.length+' Lieferungen bzw. Verleihe sind'} noch an diesen Ordner unterwegs. Erst bestätigen oder zurückbuchen, dann löschen.</p>`:`
+  <p>${what?`Darin: <b>${esc(what)}</b>.`:'Der Ordner ist leer.'}${sub?' Die Unterordner werden mitgelöscht.':''}</p>
+  ${its.length?`<label class="l">Die Teile kommen nach<select id="delto">${p.parent_id?'':'<option value="">– bitte wählen –</option>'}${placeOptions(p.parent_id||'',S)}</select></label>
+  <p class="hint" style="margin:6px 0 0">Prüfungen, Fotos und Verlauf der Teile bleiben erhalten. Im Verlauf steht, wohin sie verschoben wurden.</p>`:''}
+  <div class="acts" style="margin-top:20px"><button class="btn danger" data-act="delplacego" data-id="${esc(id)}">${what?'Ordner löschen und Teile verschieben':'Ordner löschen'}</button><button class="btn" data-place="${esc(id)}">Abbrechen</button></div>`}
+  </div>`);
+}
+async function delPlaceGo(id){
+  const p=placeById(id);if(!p)return;const {S,its,busy}=delInfo(id);if(busy.length)return;
+  const to=$('#delto')?.value||null;if(its.length&&!to)return toast('Bitte wählen, wohin die Teile kommen.');
+  const btn=document.querySelector('[data-act=delplacego]');if(btn)btn.disabled=true;
+  const single=its.filter(i=>!isBulk(i)||i.transferId),bulk=its.filter(i=>isBulk(i)&&!i.transferId);
+  if(single.length){const {error}=await sb.from(T_ITEMS).update({place_id:to}).in('id',single.map(i=>i.id));if(error){if(btn)btn.disabled=false;return toast(dbErr(error))}}
+  for(const i of bulk){const {error}=await sb.rpc('pb_bulk_move',{item:i.id,n:i.qty,at:to});if(error){await loadAll();return toast(dbErr(error))}}
+  const order=[...S].sort((a,b)=>chainOf(b).length-chainOf(a).length);
+  for(const x of order){const {error}=await sb.from(T_PL).delete().eq('id',x);if(error){await loadAll();return toast('Löschen fehlgeschlagen: '+dbErr(error))}}
+  const name=p.name,back=to||p.parent_id;if(S.has(placeF))placeF='';
+  await loadAll();toast('„'+name+'“ gelöscht'+(its.length?' · '+its.length+' Teil'+(its.length===1?'':'e')+' nach '+pathText(to):''));
+  if(back&&placeById(back))showPlace(back);else closePanel();
 }
 async function personAction(act,id){
   if(act==='mgperson'){const to=$('#mgperson').value;if(!to)return toast('Bitte ein Ziel wählen.');
@@ -1669,7 +1702,7 @@ document.addEventListener('click',e=>{
   else if(d.act==='listanyperson'){personF='__any';placeF='';filter='alle';route('inventar');renderInventory()}
   else if(d.act==='listnoplace'){placeF='__none';personF='';filter='alle';route('inventar');renderInventory()}
   else if(d.act==='handover')printHandover(d.id);
-  else if(['mvplace','mgplace','delplace'].includes(d.act))placeAction(d.act,d.id);
+  else if(['mvplace','mgplace','delplace','delplacego','renplace'].includes(d.act))placeAction(d.act,d.id);
   else if(['mgperson','delperson'].includes(d.act))personAction(d.act,d.id);
   else if(d.act==='invprint')printInv();
   else if(d.act==='invreset'){if(!t.dataset.sure){t.dataset.sure='1';t.textContent='Wirklich neu beginnen?';return}inv={placeId:inv.placeId,found:[],extra:[],unknown:[]};saveInv();renderMode()}
@@ -1736,7 +1769,7 @@ document.addEventListener('ppchange',e=>{const k=e.target.dataset.pp,v=e.target.
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target;
   if(f.id==='addtop'||f.id==='addchild'){const inp=f.querySelector('input'),n=inp.value.trim();if(!n)return;const p=await createPlace(n,f.dataset.parent||null);if(p){inp.value='';render();if(f.id==='addchild')showPlace(f.dataset.parent)}return}
   if(f.id==='addperson'){const inp=$('#addpersonname'),n=inp.value.trim();if(!n)return;if(people.some(p=>low(p.name)===low(n)))return toast('Diese Person gibt es schon.');const p=await ensurePerson(n);if(p){inp.value='';render()}return}
-  if(f.id==='renplace'){const id=f.dataset.id,n=$('#renplacename').value.trim();if(!n)return;const {error}=await sb.from(T_PL).update({name:n}).eq('id',id);if(error)return toast(/duplicate|23505/.test((error.code||'')+(error.message||''))?'Diesen Namen gibt es hier schon.':dbErr(error));placeById(id).name=n;toast('Umbenannt');render();showPlace(id);return}
+  if(f.id==='renplace'){renamePlace(f.dataset.id,$('#renplacename').value);return}
   if(f.id==='renperson'){const id=f.dataset.id,n=$('#renpersonname').value.trim();if(!n)return;const {error}=await sb.from(T_PE).update({name:n}).eq('id',id);if(error)return toast(/duplicate|23505/.test((error.code||'')+(error.message||''))?'Diesen Namen gibt es schon.':dbErr(error));personById(id).name=n;toast('Umbenannt');render();showPerson(id);return}
   if(f.id==='levelsf'){const v=[0,1,2,3].map(i=>$('#lv'+i).value.trim());const n=v.findIndex(x=>!x);const val=(n<0?v:v.slice(0,n));if(!val.length)return toast('Mindestens eine Ebene benennen.');
     const deep=Math.max(0,...places.map(p=>chainOf(p.id).length));if(val.length<deep)return toast('Es gibt schon Orte in Ebene '+deep+'. Erst diese verschieben.');

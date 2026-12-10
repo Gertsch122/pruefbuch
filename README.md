@@ -133,6 +133,13 @@ Auch das gilt in der Datenbank selbst.
 Räume, Regale und Fächer an (Verwaltung › Orte), räumen angekommene Teile ein und bestätigen Lieferungen –
 an anderen Standorten können sie nichts ändern.
 
+**Ordner umbenennen und löschen:** Ort bzw. Ordner antippen (Übersicht „Nach Ort“, Verwaltung › Orte oder im
+Inventar links im Ordnerbaum). Oben stehen „Umbenennen“ und „Löschen“. Ein Ordner mit Inhalt kann auch gelöscht
+werden: Unterordner werden mitgelöscht, die Teile kommen in einen Ordner, den man auswählt (vorgeschlagen ist der
+übergeordnete). Prüfungen, Fotos und Verlauf bleiben erhalten. Solange eine Lieferung an den Ordner unterwegs ist,
+geht Löschen nicht. Verantwortliche eines Standorts dürfen alles darunter umbenennen und löschen, den Standort
+selbst löschen kann nur der Hauptadmin.
+
 ## Aussehen
 
 Standard für alle: **Kompakt** (Grau/Orange) mit der Anordnung **Einfach**.
