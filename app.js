@@ -93,6 +93,49 @@ const grp=k=>k==='ok'?'ok':k==='soon'?'soon':(k==='over'||k==='new')?'over':(k==
 const pill=s=>`<span class="pill p-${s.k}">${esc(s.t)}</span>`;
 
 /* ---------- Übersicht ---------- */
+/* ---------- Anordnung „Einfach“ (Vorschau): Kacheln, Ordnerbaum, Menü unten ---------- */
+const isNeu=()=>document.documentElement.dataset.ui==='neu';
+const ICO={scan:'<path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3"/><path d="M7 12h10"/>',check:'<path d="M9 11l3 3 8-8"/><path d="M20 12v7a1 1 0 01-1 1H5a1 1 0 01-1-1V5a1 1 0 011-1h11"/>',out:'<path d="M3 7h13v10H3z"/><path d="M16 10h3l2 3v4h-5"/><circle cx="7" cy="18" r="1.6"/><circle cx="18" cy="18" r="1.6"/>',list:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/>',truck:'<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 19h16"/>',box:'<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',plus:'<path d="M12 5v14M5 12h14"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',lent:'<path d="M7 17L17 7M9 7h8v8"/>'};
+const ico=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[k]}</svg>`;
+function renderTiles(){
+  const box=$('#tiles');if(!box)return;if(!isNeu()){box.innerHTML='';return}
+  const act=items.filter(i=>!i.retired),due=act.filter(i=>status(i).k!=='ok'),bad=act.filter(i=>['over','lock','exp','new'].includes(status(i).k)).length;
+  const tr=transitItems().length,cf=toConfirm().length,un=unsortedItems().length,ln=lentItems().length;
+  const T=(o)=>`<button class="tile${o.cls?' '+o.cls:''}${o.need?' '+o.need:''}" ${o.attr}>${ico(o.i)}<b>${o.t}</b><span>${o.s}</span>${o.n!==undefined?`<em class="n">${o.n}</em>`:''}</button>`;
+  box.innerHTML=[
+    T({cls:'pri',attr:'data-act="camera"',i:'scan',t:'Scannen',s:'Kamera öffnen und Teil suchen'}),
+    T({cls:bad?'alert':'',attr:'data-tile="due"',i:'check',t:'Prüfen',s:due.length?`${bad?bad+' überfällig / offen · ':''}${due.length-bad?(due.length-bad)+' bald fällig':''}`.replace(/ · $/,''):'Nichts fällig',n:due.length}),
+    T({need:'need3',attr:'data-tile="ausgabe"',i:'out',t:'Ausgeben / Verleihen',s:'An Standort, Person oder Verleih'}),
+    T({attr:'data-tile="inventar"',i:'list',t:'Inventar',s:'Alle Teile, suchen und filtern',n:act.length}),
+    T({cls:cf?'alert':'',attr:'data-act="gotransit"',i:'truck',t:'Unterwegs',s:cf?cf+' zu bestätigen':tr?'Lieferungen ansehen':'Keine Lieferung offen',n:tr}),
+    ln?T({attr:'data-act="golent"',i:'lent',t:'Verliehen',s:activeLoans().some(overdue)?'Rückgabe überfällig':'Verleih ansehen',n:ln}):'',
+    un?T({cls:'alert',attr:'data-tile="unsorted"',i:'box',t:'Einräumen',s:'Angekommen, noch ohne Fach',n:un}):'',
+    T({need:'need3',attr:'data-act="new"',i:'plus',t:'Neues Teil',s:'Ausrüstung erfassen'}),
+  ].join('');
+}
+function renderTree(){
+  const box=$('#invtree');if(!box)return;if(!isNeu()){box.innerHTML='';return}
+  const act=items.filter(i=>!i.retired);
+  const cnt=id=>{const t=subtree(id);return act.filter(i=>i.placeId&&!i.personId&&t.has(i.placeId)).length};
+  const cur=personF&&personF.startsWith('__')?personF:placeF;
+  const B=(id,name,n,d)=>`<button class="tn${cur===id?' on':''}" data-tree="${esc(id)}" style="--d:${d}"><span>${esc(name)}</span><em>${n}</em></button>`;
+  const walk=(pid,d)=>kids(pid).filter(p=>placeShown(p.id)).map(p=>B(p.id,p.name,cnt(p.id),d)+(d<5?walk(p.id,d+1):'')).join('');
+  const ex=[['__any','Persönlich zugewiesen',act.filter(i=>i.personId).length],['__transit','Unterwegs',transitItems().length],['__lent','Verliehen',lentItems().length],['__unsorted','Noch einzuräumen',unsortedItems().length],['__none','Ohne Ort',act.filter(i=>!i.placeId&&!i.personId).length]].filter(x=>x[2]);
+  box.innerHTML=`<h3>Ordner</h3>${B('','Alle Orte',act.length,0)}${walk(null,0)}${ex.length?'<hr>'+ex.map(([k,t,n])=>B(k,t,n,0)).join(''):''}${lvl()>=3?'<button class="tn add" data-tile="orte">+ Ordner anlegen</button>':''}`;
+}
+function tileGo(k){
+  if(k==='due'){route('uebersicht');$('#duelist')?.scrollIntoView({behavior:'smooth',block:'start'})}
+  else if(k==='ausgabe'){location.hash='#ausgabe'}
+  else if(k==='inventar'){location.hash='#inventar'}
+  else if(k==='unsorted'){personF='__unsorted';placeF='';filter='alle';location.hash='#inventar';renderInventory()}
+  else if(k==='orte'){admTab='orte';location.hash='#verwaltung';renderAdmin()}
+}
+function compactActs(root){ // viele Knöpfe: die zwei wichtigsten zeigen, Rest unter „Weitere Aktionen“
+  root.querySelectorAll('.acts').forEach(a=>{if(a.querySelector('.more'))return;
+    const vis=[...a.children].filter(b=>getComputedStyle(b).display!=='none');if(vis.length<=3)return;
+    const det=document.createElement('details');det.className='more';det.innerHTML='<summary class="btn">Weitere Aktionen</summary><div class="menu"></div>';
+    vis.slice(2).forEach(b=>det.lastChild.appendChild(b));a.appendChild(det)});
+}
 function renderOverview(){
   const act=items.filter(i=>!i.retired), c={ok:0,soon:0,over:0,lock:0};
   act.forEach(i=>c[grp(status(i).k)]++);
@@ -116,6 +159,7 @@ function renderOverview(){
       +(none.length?`<button class="cat catb" data-act="listnoplace"><div><span>Ohne Ort</span><span>${none.length}</span></div>${mini(none)}</button>`:''))||'<p class="sub">Noch keine Orte. Admins legen sie unter „Verwaltung“ an.</p>'}
   const cats={};act.forEach(i=>{const k=i.category||'Sonstiges';(cats[k]=cats[k]||{n:0,ok:0,soon:0,over:0,lock:0}).n++;cats[k][grp(status(i).k)]++});
   $('#cats').innerHTML=Object.entries(cats).sort((a,b)=>b[1].n-a[1].n).map(([k,v])=>`<div class="cat"><div><span>${esc(k)}</span><span>${v.n}</span></div><div class="mini">${['ok','soon','over','lock'].filter(x=>v[x]).map(x=>`<div class="c-${x}" style="width:${v[x]/v.n*100}%"></div>`).join('')}</div></div>`).join('')||'<p class="sub">Keine Daten.</p>';
+  renderTiles();
 }
 
 /* ---------- Inventar ---------- */
@@ -147,6 +191,7 @@ function renderInventory(){
     v.map(i=>{const s=status(i);return `<tr class="${sel.has(i.id)?'sel':''}"><td data-l="Auswahl"><input type="checkbox" data-sel="${esc(i.id)}" ${sel.has(i.id)?'checked':''} aria-label="Auswählen"></td><td data-l="Ausrüstung"><span class="nmimg">${symHtml(i.image,'ithumb')}<span><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}</button><small>${esc(sn(i))}${i.maker?' · '+esc(i.maker):''}</small></span></span></td><td data-l="Kategorie">${esc(i.category)}</td><td data-l="Ort / Person"><span>${i.personId?`<small>Person</small>${esc(personName(i.personId))}`:esc(pathText(i.placeId)||'–')}${i.transferId?`<small class="warn">${esc(lentText(i))}</small>`:isUnsorted(i)?'<small class="warn">noch einzuräumen</small>':''}</span></td><td data-l="Nächste Prüfung" class="nowrap">${s.due?fmt(s.due):s.k==='new'?'vor Erstnutzung':'–'}</td><td data-l="Status">${pill(s)}${isTransit(i)?' <span class="pill p-new">Unterwegs</span>':i.transferId?' <span class="pill p-lent">Verliehen</span>':''}</td></tr>`}).join('')+'</tbody>'
     :`<tbody><tr><td><div class="empty">Keine Treffer. ${query?'Suche anpassen oder ':''}<button class="btn sm need3" data-act="new">Ausrüstung anlegen</button></div></td></tr></tbody>`;
   if(v.some(i=>i.image&&i.image.startsWith('sb:')))fillThumbs($('#tbl'));
+  renderTree();
 }
 
 /* ---------- Codes auswerten ---------- */
@@ -512,7 +557,7 @@ function symBlock(it){
 }
 
 /* ---------- Panel ---------- */
-function openPanel(html){$('#panel').innerHTML=html;$('#ov').classList.add('on');document.body.style.overflow='hidden';const f=$('#panel').querySelector('input,button');f&&f.focus()}
+function openPanel(html){$('#panel').innerHTML=html;$('#ov').classList.add('on');if(isNeu())compactActs($('#panel'));document.body.style.overflow='hidden';const f=$('#panel').querySelector('input,button');f&&f.focus()}
 function closePanel(){$('#ov').classList.remove('on');document.body.style.overflow='';openId=null;rcptCtx=null}
 function qrSvg(text){try{if(typeof qrcode!=='function')return '';const q=qrcode(0,'M');q.addData(text);q.make();return q.createSvgTag({cellSize:4,margin:0,scalable:true})}catch(e){return ''}}
 function showItem(id){
@@ -1514,6 +1559,8 @@ function authErr(e){
   if(/api ?key/i.test(m))return 'Verbindung zum Server abgelehnt (Schlüssel). Bitte dem Ersteller der App melden.';
   return m||'Das hat nicht geklappt.';
 }
+{const us=$('#uiSel');if(us){us.value=isNeu()?'neu':'';us.addEventListener('change',()=>{if(us.value)document.documentElement.dataset.ui='neu';else delete document.documentElement.dataset.ui;try{localStorage.setItem('pb.ui',us.value)}catch(e){}render();toast('Anordnung: '+us.selectedOptions[0].textContent)})}}
+document.addEventListener('click',e=>{const m=e.target.closest('details.more');document.querySelectorAll('details.more[open]').forEach(d=>{if(d!==m||e.target.closest('.menu'))d.open=false})});
 {const ls=$('#layoutSel');if(ls){ls.value=document.documentElement.dataset.layout||'';ls.addEventListener('change',()=>{const v=ls.value;if(v)document.documentElement.dataset.layout=v;else delete document.documentElement.dataset.layout;try{localStorage.setItem('pb.layout',v)}catch(e){}toast('Aussehen: '+ls.selectedOptions[0].textContent)})}}
 function showAuth(){$('#boot').hidden=true;$('#app').hidden=true;$('#wait').hidden=true;$('#nav').hidden=true;$('#hx').hidden=true;$('#auth').hidden=false;$('#mode').textContent=''}
 let channel=null;
@@ -1546,6 +1593,8 @@ document.addEventListener('click',e=>{
   if(d.tab){setAuthMode(d.tab)}
   else if(t.id==='forgotBtn'){setAuthMode(authMode==='forgot'?'login':'forgot')}
   else if(d.open)showItem(d.open);
+  else if(d.tile)tileGo(d.tile);
+  else if(d.tree!==undefined){const v=d.tree;if(['__any','__transit','__lent','__unsorted'].includes(v)){personF=v;placeF=''}else{placeF=v;personF=''}sel.clear();renderInventory()}
   else if(d.place&&!d.staffrm)showPlace(d.place);
   else if(d.person)showPerson(d.person);
   else if(d.admtab){admTab=d.admtab;renderAdmin()}

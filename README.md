@@ -139,6 +139,13 @@ Unten auf jeder Seite steht „Aussehen“: Signal (Gelb, wie bisher), Klar (Bla
 Nacht (dunkel, Grün) und Kompakt (Grau/Orange, dichter, Menü unten am Handy). Die Wahl gilt pro Gerät;
 alle Funktionen bleiben gleich. Zum Vergleichen geht auch ein Link wie `…/pruefbuch/?layout=klar`.
 
+Daneben steht „Anordnung“: **Einfach (Vorschau)** ordnet die App neu, ohne Funktionen zu ändern.
+Am Handy: Kacheln auf der Startseite (Scannen, Prüfen, Ausgeben, Inventar, Unterwegs, Einräumen, Neues Teil),
+Menü unten mit großem Scan-Knopf, Teile öffnen sich als Fenster von unten, seltene Knöpfe liegen unter
+„Weitere Aktionen“, Filter lassen sich seitlich wischen. Am Computer: Menü links, im Inventar der Ordnerbaum
+aller Standorte, Details rechts daneben statt darüber. Direkt aufrufen mit `…/pruefbuch/?ui=neu`,
+zurück mit `?ui=alt`.
+
 ## Orte, Personen, Umlagern, Inventur
 
 - Orte in 3 Ebenen (z. B. Standort › Fahrzeug › Fach), unter „Verwaltung → Ebenen“ auf 4 erweiterbar.

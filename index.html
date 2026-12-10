@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Inter:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="style.css">
-<script>try{var pl=(location.search.match(/[?&]layout=(\w+)/)||[])[1];if(pl)localStorage.setItem('pb.layout',pl=='signal'?'':pl);pl=localStorage.getItem('pb.layout');if(pl)document.documentElement.dataset.layout=pl}catch(e){}</script>
+<script>try{var pl=(location.search.match(/[?&]layout=(\w+)/)||[])[1];if(pl)localStorage.setItem('pb.layout',pl=='signal'?'':pl);pl=localStorage.getItem('pb.layout');if(pl)document.documentElement.dataset.layout=pl;var pu=(location.search.match(/[?&]ui=(\w+)/)||[])[1];if(pu)localStorage.setItem('pb.ui',pu=='neu'?'neu':'');if(localStorage.getItem('pb.ui')=='neu')document.documentElement.dataset.ui='neu'}catch(e){}</script>
 </head>
 <body>
 <header>
@@ -83,6 +83,7 @@
     </div>
   </div>
   <div class="wrap">
+    <div id="tiles" class="tiles"></div>
     <div id="incoming" style="margin-top:20px"></div>
     <section class="cols">
       <div>
@@ -104,6 +105,7 @@
 
 <div id="v-inventar" class="view" hidden>
   <div class="wrap">
+    <aside id="invtree" class="invtree" aria-label="Ordner"></aside>
     <section>
       <h2 style="font-size:clamp(32px,4vw,44px)">Inventar</h2>
       <div class="tools">
@@ -173,8 +175,17 @@
 </div>
 </main>
 
+<nav id="tabbar" class="tabbar" aria-label="Hauptmenü">
+  <a href="#uebersicht" data-v="uebersicht"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg><span>Start</span></a>
+  <a href="#inventar" data-v="inventar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/></svg><span>Inventar</span></a>
+  <a href="#scannen" data-v="scannen" class="tscan"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3"/><path d="M7 12h10"/></svg></i><span>Scannen</span></a>
+  <a href="#ausgabe" data-v="ausgabe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h13v10H3z"/><path d="M16 10h3l2 3v4h-5"/><circle cx="7" cy="18" r="1.6"/><circle cx="18" cy="18" r="1.6"/></svg><span>Ausgabe</span></a>
+  <a href="#verwaltung" data-v="verwaltung" class="need3"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 00-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 00-2-1.2L14.2 3h-4l-.4 2.6a7 7 0 00-2 1.2l-2.3-.9-2 3.4 2 1.5a7 7 0 000 2.4l-2 1.5 2 3.4 2.3-.9a7 7 0 002 1.2l.4 2.6h4l.4-2.6a7 7 0 002-1.2l2.3.9 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/></svg><span>Verwaltung</span></a>
+</nav>
 <footer><div class="wrap foot"><span id="mode"></span><label class="lsel">Aussehen <select id="layoutSel" aria-label="Aussehen der App">
   <option value="">Signal (Gelb, wie bisher)</option><option value="klar">Klar (Blau, Seitenleiste)</option><option value="nacht">Nacht (Dunkel, Grün)</option><option value="kompakt">Kompakt (Grau/Orange, dicht)</option>
+</select></label><label class="lsel">Anordnung <select id="uiSel" aria-label="Anordnung der App">
+  <option value="">Standard (wie bisher)</option><option value="neu">Einfach (Vorschau)</option>
 </select></label></div></footer>
 
 <div class="ov" id="ov"><div class="panel" id="panel" role="dialog" aria-modal="true"></div></div>
