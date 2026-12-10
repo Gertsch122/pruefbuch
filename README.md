@@ -151,6 +151,11 @@ wählen, „Automatisch“ stellt zurück. Dafür braucht es die Spalte `color` 
 Unterordner (und ob die direkt dort liegenden Teile) hineinrutschen. Alles darunter wandert mit eine Ebene tiefer,
 z. B. Wien › Turm wird zu Wien › Gebäude A › Turm.
 
+**Was gerade fehlt:** Ist ein Teil verliehen oder an einen anderen Standort unterwegs, zeigt jeder Ordner darüber
+eine farbige Marke („1 verliehen“, „2 unterwegs“) – in Verwaltung › Orte, im Ordnerbaum im Inventar und in der
+Übersicht unter „Nach Ort“, auch wenn der Ordner eingeklappt ist. Im Ort-Fenster steht oben „Gerade nicht da“ mit
+den Teilen, an wen sie verliehen sind und bis wann.
+
 **Ordner umbenennen und löschen:** Ort bzw. Ordner antippen (Übersicht „Nach Ort“, Verwaltung › Orte oder im
 Inventar links im Ordnerbaum). Oben stehen „Umbenennen“ und „Löschen“. Ein Ordner mit Inhalt kann auch gelöscht
 werden: Unterordner werden mitgelöscht, die Teile kommen in einen Ordner, den man auswählt (vorgeschlagen ist der

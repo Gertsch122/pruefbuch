@@ -601,3 +601,19 @@ small.warn{display:block;color:var(--lent);font-weight:600}
 .sw[aria-pressed=true]{box-shadow:0 0 0 3px var(--ink)}
 .colpick .btn.on{border-color:var(--ink);background:var(--card)}
 @media(prefers-reduced-motion:reduce){.tg::before{transition:none}}
+/* Markierung: verliehen / unterwegs */
+.away{display:inline-flex;gap:4px;margin-left:8px;vertical-align:middle;flex:none}
+.away b{font-size:12px;font-weight:700;line-height:1;padding:4px 8px;border-radius:99px;white-space:nowrap;color:#fff}
+.aw-l{background:#b45309}
+.aw-t{background:#2563eb}
+.tn .away{margin-left:auto;margin-right:6px}
+.tn .away b{padding:3px 6px;font-size:11px}
+.awline{display:block;font-size:13px;font-weight:600;margin-top:2px}
+.awline.aw-l{background:none;color:#b45309}
+.awline.aw-t{background:none;color:#2563eb}
+:root[data-layout=nacht] .awline.aw-l{color:#fbbf24}:root[data-layout=nacht] .awline.aw-t{color:#93c5fd}
+.awnote{border:2px solid #b45309;background:color-mix(in srgb,#b45309 9%,var(--bg));border-radius:12px;padding:10px 14px;margin:18px 0 0}
+.awnote>b{display:block;margin-bottom:4px}
+.awnote .nm{display:block;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:8px 0;cursor:pointer;font-weight:600;color:var(--ink)}
+.awnote .nm .meta{display:block;font-weight:400;color:var(--mut);font-size:14px}
+.catb .away{margin-left:8px}
