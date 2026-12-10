@@ -82,7 +82,7 @@ function renderOverview(){
   act.forEach(i=>c[grp(status(i).k)]++);
   const n=act.length, bad=c.over+c.lock;
   $('#headline').textContent=!n?'Noch keine Ausrüstung erfasst':bad?`${bad} von ${n} Teilen nicht einsatzbereit`:c.soon?`${c.soon} Prüfung${c.soon>1?'en':''} in den nächsten 30 Tagen`:'Alles einsatzbereit';
-  $('#subline').textContent=n?`${n} aktive Teile · ${items.length-n} ausgemustert${lentItems().length?' · '+lentItems().length+' verliehen':''}`:'Lege das erste Teil an oder scanne ein Etikett.';
+  $('#subline').textContent=n?`${n} aktive Teile · ${items.length-n} ausgemustert${lentItems().length?' · '+lentItems().length+' verliehen':''}${transitItems().length?' · '+transitItems().length+' unterwegs':''}`:'Lege das erste Teil an oder scanne ein Etikett.';
   const F=[['ok','Einsatzbereit'],['soon','Bald fällig'],['over','Überfällig / offen'],['lock','Gesperrt / abgelaufen']];
   $('#figs').innerHTML=F.map(([k,t])=>`<div class="fig"><b>${c[k]}</b><span><i class="c-${k}"></i>${t}</span></div>`).join('');
   $('#strip').innerHTML=n?F.filter(([k])=>c[k]).map(([k,t])=>`<div class="c-${k}" style="width:${c[k]/n*100}%" title="${t}: ${c[k]}"></div>`).join(''):'';
@@ -92,8 +92,10 @@ function renderOverview(){
     :`<div class="empty">${n?'Nichts fällig in den nächsten 30 Tagen.':'Noch keine Ausrüstung.'}</div>`;
   {const mini=arr=>{const v={ok:0,soon:0,over:0,lock:0};arr.forEach(i=>v[grp(status(i).k)]++);return `<div class="mini">${['ok','soon','over','lock'].filter(x=>v[x]).map(x=>`<div class="c-${x}" style="width:${v[x]/arr.length*100}%"></div>`).join('')}</div>`};
     const tops=kids(null).map(p=>({p,its:itemsAt(p.id).filter(i=>!i.retired)})),pers=act.filter(i=>i.personId),none=act.filter(i=>!i.personId&&!i.placeId);
+    $('#incoming').innerHTML=toConfirm().length?`<div class="note"><b>${toConfirm().length===1?'Eine Lieferung wartet':toConfirm().length+' Lieferungen warten'} auf deine Empfangsbestätigung.</b><button class="btn sm pri" data-act="gotransit">Ansehen</button></div>`:'';
     $('#byplace').innerHTML=(tops.map(({p,its})=>`<button class="cat catb" data-place="${esc(p.id)}"><div><span>${esc(p.name)}</span><span>${its.length}</span></div>${its.length?mini(its):'<div class="mini"></div>'}</button>`).join('')
       +(pers.length?`<button class="cat catb" data-act="listanyperson"><div><span>Persönlich zugewiesen</span><span>${pers.length}</span></div>${mini(pers)}</button>`:'')
+      +(transitItems().length?`<button class="cat catb" data-act="gotransit"><div><span>Unterwegs${toConfirm().length?' · <b class="warn">'+toConfirm().length+' zu bestätigen</b>':''}</span><span>${transitItems().length}</span></div><div class="mini"><div class="c-new" style="width:100%"></div></div></button>`:'')
       +(lentItems().length?`<button class="cat catb" data-act="golent"><div><span>Verliehen${activeLoans().some(overdue)?' · <b class="warn">Rückgabe überfällig</b>':''}</span><span>${lentItems().length}</span></div><div class="mini"><div class="c-lent" style="width:100%"></div></div></button>`:'')
       +(none.length?`<button class="cat catb" data-act="listnoplace"><div><span>Ohne Ort</span><span>${none.length}</span></div>${mini(none)}</button>`:''))||'<p class="sub">Noch keine Orte. Admins legen sie unter „Verwaltung“ an.</p>'}
   const cats={};act.forEach(i=>{const k=i.category||'Sonstiges';(cats[k]=cats[k]||{n:0,ok:0,soon:0,over:0,lock:0}).n++;cats[k][grp(status(i).k)]++});
@@ -107,17 +109,17 @@ function visible(){
   return items.filter(i=>{const g=grp(status(i).k);
     if(filter==='alle'?g==='ret':g!==filter)return false;
     if(placeF==='__none'){if(i.placeId||i.personId)return false}else if(placeF&&(i.personId||!i.placeId||!subtree(placeF).has(i.placeId)))return false;
-    if(personF==='__lent'){if(!i.transferId)return false}else if(personF==='__any'){if(!i.personId)return false}else if(personF&&i.personId!==personF)return false;
+    if(personF==='__lent'){if(!isLent(i))return false}else if(personF==='__transit'){if(!isTransit(i))return false}else if(personF==='__any'){if(!i.personId)return false}else if(personF&&i.personId!==personF)return false;
     return !q||[i.name,i.serial,i.tag,i.batch,whereText(i),lentText(i),i.category,i.maker,i.model].join(' ').toLowerCase().includes(q)})
    .sort((a,b)=>a.name.localeCompare(b.name,'de'));
 }
 function renderInventory(){
   $('#chips').innerHTML=FILTERS.map(([k,t])=>{const n=items.filter(i=>{const g=grp(status(i).k);return k==='alle'?g!=='ret':g===k}).length;return `<button class="chip" data-filter="${k}" aria-pressed="${filter===k}">${t} · ${n}</button>`}).join('');
   {const fp=$('#fplace'),fq=$('#fperson');
-    if(placeF&&placeF!=='__none'&&!placeById(placeF))placeF='';if(personF&&personF!=='__any'&&personF!=='__lent'&&!personById(personF))personF='';
+    if(placeF&&placeF!=='__none'&&!placeById(placeF))placeF='';if(personF&&personF!=='__any'&&personF!=='__lent'&&personF!=='__transit'&&!personById(personF))personF='';
     fp.innerHTML=`<option value="">Alle Orte</option>${placeOptions(placeF)}<option value="__none"${placeF==='__none'?' selected':''}>– ohne Ort –</option>`;
-    fq.innerHTML=`<option value="">Alle Personen</option><option value="__any"${personF==='__any'?' selected':''}>Nur persönlich zugewiesen</option><option value="__lent"${personF==='__lent'?' selected':''}>– verliehen –</option>${[...people].sort((a,b)=>a.name.localeCompare(b.name,'de')).map(p=>`<option value="${esc(p.id)}"${p.id===personF?' selected':''}>${esc(p.name)}</option>`).join('')}`;
-    fq.hidden=!people.length&&!lentItems().length&&personF!=='__lent';}
+    fq.innerHTML=`<option value="">Alle Personen</option><option value="__any"${personF==='__any'?' selected':''}>Nur persönlich zugewiesen</option><option value="__lent"${personF==='__lent'?' selected':''}>– verliehen –</option><option value="__transit"${personF==='__transit'?' selected':''}>– unterwegs –</option>${[...people].sort((a,b)=>a.name.localeCompare(b.name,'de')).map(p=>`<option value="${esc(p.id)}"${p.id===personF?' selected':''}>${esc(p.name)}</option>`).join('')}`;
+    fq.hidden=!people.length&&!items.some(i=>i.transferId)&&!personF.startsWith('__');}
   {const bf=$('#bf'),want=(lvl()>=3?'place,person,':'')+'batch,expiry,interval';
     if([...bf.options].map(o=>o.value).join(',')!==want){const T={place:'Ort',person:'Person',batch:'Charge',expiry:'Lebensdauer bis',interval:'Prüfintervall (Monate)'};bf.innerHTML=want.split(',').map(k=>`<option value="${k}">${T[k]}</option>`).join('');bulkField()}}
   if(!$('#bvwrap').innerHTML)bulkField();
@@ -126,7 +128,7 @@ function renderInventory(){
   $('#bulk').hidden=!sel.size;$('#bulkn').textContent=sel.size+' ausgewählt';
   const all=v.length&&v.every(i=>sel.has(i.id));
   $('#tbl').innerHTML=v.length?`<thead><tr><th><input type="checkbox" id="selall" aria-label="Alle auswählen" ${all?'checked':''}></th><th>Ausrüstung</th><th>Kategorie</th><th>Ort / Person</th><th>Nächste Prüfung</th><th>Status</th></tr></thead><tbody>`+
-    v.map(i=>{const s=status(i);return `<tr class="${sel.has(i.id)?'sel':''}"><td data-l="Auswahl"><input type="checkbox" data-sel="${esc(i.id)}" ${sel.has(i.id)?'checked':''} aria-label="Auswählen"></td><td data-l="Ausrüstung"><span><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}</button><small>${esc(i.serial)}${i.maker?' · '+esc(i.maker):''}</small></span></td><td data-l="Kategorie">${esc(i.category)}</td><td data-l="Ort / Person"><span>${i.personId?`<small>Person</small>${esc(personName(i.personId))}`:esc(pathText(i.placeId)||'–')}${i.transferId?`<small class="warn">${esc(lentText(i))}</small>`:''}</span></td><td data-l="Nächste Prüfung" class="nowrap">${s.due?fmt(s.due):s.k==='new'?'vor Erstnutzung':'–'}</td><td data-l="Status">${pill(s)}${i.transferId?' <span class="pill p-lent">Verliehen</span>':''}</td></tr>`}).join('')+'</tbody>'
+    v.map(i=>{const s=status(i);return `<tr class="${sel.has(i.id)?'sel':''}"><td data-l="Auswahl"><input type="checkbox" data-sel="${esc(i.id)}" ${sel.has(i.id)?'checked':''} aria-label="Auswählen"></td><td data-l="Ausrüstung"><span><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}</button><small>${esc(i.serial)}${i.maker?' · '+esc(i.maker):''}</small></span></td><td data-l="Kategorie">${esc(i.category)}</td><td data-l="Ort / Person"><span>${i.personId?`<small>Person</small>${esc(personName(i.personId))}`:esc(pathText(i.placeId)||'–')}${i.transferId?`<small class="warn">${esc(lentText(i))}</small>`:''}</span></td><td data-l="Nächste Prüfung" class="nowrap">${s.due?fmt(s.due):s.k==='new'?'vor Erstnutzung':'–'}</td><td data-l="Status">${pill(s)}${isTransit(i)?' <span class="pill p-new">Unterwegs</span>':i.transferId?' <span class="pill p-lent">Verliehen</span>':''}</td></tr>`}).join('')+'</tbody>'
     :`<tbody><tr><td><div class="empty">Keine Treffer. ${query?'Suche anpassen oder ':''}<button class="btn sm need3" data-act="new">Ausrüstung anlegen</button></div></td></tr></tbody>`;
 }
 
@@ -196,7 +198,7 @@ function codeFacts(p){
 }
 function doScan(code){
   code=String(code||'').trim();if(!code)return;
-  if(location.hash==='#ausgabe'&&!$('#ov').classList.contains('on')&&xferOk){if(curOut()==='korb')return basketScan(code);if(curOut()==='verliehen'&&lvl()>=2)return retScan(code)}
+  if(location.hash==='#ausgabe'&&!$('#ov').classList.contains('on')&&xferOk){if(curOut()==='korb')return basketScan(code);if(curOut()==='verliehen'&&lvl()>=2)return retScan(code);if(curOut()==='unterwegs'&&toConfirm().length)return rcvScan(code)}
   if(scanMode==='move'){route('scannen');return moveScan(code)}
   if(scanMode==='inv'){route('scannen');return invScan(code)}
   {const pl=placeFromCode(code);if(pl){if(!placeById(pl))return toast('Diesen Ort gibt es nicht (mehr).');return showPlace(pl)}}
@@ -406,7 +408,7 @@ function showItem(id){
   const s=status(it), h=(it.inspections||[]).slice().sort((a,b)=>a.date<b.date?1:-1);
   openPanel(`<div class="ph"><h3>${esc(it.name)}</h3><button class="btn sm" data-act="close" aria-label="Schließen">Schließen</button></div><div class="pb">
   <div class="tag"><div class="qr">${qrSvg(appLink(it))}</div><div><b>${esc(it.category)}</b><code>${esc(it.tag||it.serial)}</code><p style="margin:8px 0 0">${s.due?'Nächste Prüfung '+fmt(s.due):esc(s.t)}</p></div></div>
-  <p style="margin:16px 0 0">${pill(s)}${it.transferId?' <span class="pill p-lent">Verliehen</span>':''}</p>
+  <p style="margin:16px 0 0">${pill(s)}${isTransit(it)?' <span class="pill p-new">Unterwegs</span>':it.transferId?' <span class="pill p-lent">Verliehen</span>':''}</p>
   ${itemXferBox(it)}
   <div class="facts">${[['Hersteller',it.maker],['Modell',it.model],['Seriennummer',it.serial],['Charge',it.batch],[it.personId?'Bei Person':'Ort',whereText(it).replace(/^Person: /,'')],['Erstnutzung',fmt(it.firstUse)],['Herstelldatum',it.made?fmt(it.made):''],['Lebensdauer',lifeText(it.life)],['Lebensdauer bis',it.expiry?fmt(it.expiry):it.life===0?'unbegrenzt':''],['Prüfintervall',(it.interval||12)+' Monate'],['Letzte Prüfung',last(it)?fmt(last(it).date):'–']].map(([k,v])=>`<div><span>${k}</span><b>${esc(v||'–')}</b></div>`).join('')}</div>
   ${it.notes?`<p style="margin:-6px 0 20px">${esc(it.notes)}</p>`:''}
@@ -616,6 +618,7 @@ function showPlace(id){
   ${ks.length||(adm&&d<maxDepth())?`<h3 class="h3s">${esc(levelName(d))}</h3>${ks.map(k=>{const n=itemsAt(k.id).length;return `<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><button class="nm" data-place="${esc(k.id)}">${esc(k.name)}</button><span class="cnt">${n}</span></div>`}).join('')}${adm&&d<maxDepth()?`<form class="inrow addrow" id="addchild" data-parent="${esc(id)}"><input id="addchildname" placeholder="Neu: ${esc(levelName(d))}" aria-label="Name"><button class="btn sm pri">Anlegen</button></form>`:''}`:''}
   <h3 class="h3s">Teile hier${ks.length?' (mit Unterorten)':''}</h3>
   ${its.length?its.sort((a,b)=>a.name.localeCompare(b.name,'de')).map(i=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}<span class="meta">${esc(i.serial)}${i.placeId!==id?' · '+esc(pathText(i.placeId).split(' › ').slice(d).join(' › ')):''}</span></button>${pill(status(i))}</div>`).join(''):'<div class="empty">Hier ist noch nichts.</div>'}
+  ${staffBox(id)}
   ${adm?`<details class="mgmt"><summary>Ort bearbeiten</summary>
     <form class="inrow" id="renplace" data-id="${esc(id)}"><input id="renplacename" value="${esc(p.name)}" aria-label="Neuer Name"><button class="btn sm pri">Umbenennen</button></form>
     <label class="l">Verschieben unter<span class="inrow"><select id="mvplace"><option value="">– oberste Ebene (${esc(levelName(0))}) –</option>${placeOptions(p.parent_id,st)}</select><button class="btn sm" data-act="mvplace" data-id="${esc(id)}">Verschieben</button></span></label>
@@ -718,7 +721,7 @@ function renderMode(){
     ${miss.length?`<h4>Fehlt noch (${miss.length})</h4>${miss.map(i=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}<span class="meta">${esc(i.serial)} · ${esc(pathText(i.placeId))}</span></button><button class="btn sm" data-invok="${esc(i.id)}">Von Hand abhaken</button></div>`).join('')}`:exp.length?'<p class="tgt"><b>Alles gefunden.</b></p>':''}
     ${inv.extra.length?`<h4>Gehört woanders hin (${inv.extra.length})</h4>${inv.extra.map(id=>{const i=items.find(x=>x.id===id);return i?`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}<span class="meta">laut Prüfbuch: ${esc(whereText(i)||'ohne Ort')}</span></button>${lvl()>=3?`<button class="btn sm" data-invmove="${esc(i.id)}">Hierher umlagern</button>`:''}</div>`:''}).join('')}`:''}
     ${inv.unknown.length?`<h4>Unbekannte Codes (${inv.unknown.length})</h4>${inv.unknown.map(c=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><span style="overflow-wrap:anywhere">${esc(c)}</span>${lvl()>=3?`<button class="btn sm" data-newcode="${esc(c)}">Anlegen</button>`:''}</div>`).join('')}`:''}
-    ${lent.length?`<h4>Verliehen, nicht hier (${lent.length})</h4>${lent.map(i=>`<div class="row" style="grid-template-columns:minmax(0,1fr)"><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}<span class="meta">${esc(lentText(i))}</span></button></div>`).join('')}`:''}
+    ${lent.length?`<h4>Verliehen / unterwegs, nicht hier (${lent.length})</h4>${lent.map(i=>`<div class="row" style="grid-template-columns:minmax(0,1fr)"><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}<span class="meta">${esc(lentText(i))}</span></button></div>`).join('')}`:''}
     ${ok.length?`<details><summary>Gefunden (${ok.length})</summary>${ok.map(i=>`<div class="row" style="grid-template-columns:minmax(0,1fr)"><span>${esc(i.name)} <span class="meta">${esc(i.serial)}</span></span></div>`).join('')}</details>`:''}
     <div class="acts" style="margin-top:14px"><button class="btn sm" data-act="invprint">Ergebnis drucken</button><button class="btn sm" data-act="invreset">Neu beginnen</button></div>`:''}`;
   }
@@ -763,31 +766,43 @@ function printInv(){
 }
 
 /* ---------- Ausgabe an Standorte, Verleih, Wareneingang ---------- */
-const T_TR='pb_transfers', T_TI='pb_transfer_items', T_DOC='pb_docs';
+const T_TR='pb_transfers', T_TI='pb_transfer_items', T_DOC='pb_docs', T_ST='pb_place_staff';
 let xfers=[], xitems=[], docs=[], xferOk=true, outTab='korb', lastOut=null, rcptCtx=null, rcptQ='', histKind='alle';
-let basket=Object.assign({ids:[],mode:'issue',target:'',who:'',at:'',due:'',note:''},ls.get('pb.basket')||{});
+let basket=Object.assign({ids:[],mode:'issue',target:'',who:'',at:'',due:'',note:'',confirm:true},ls.get('pb.basket')||{});
 const saveBasket=()=>ls.set('pb.basket',basket);
 const curOut=()=>outTab==='korb'&&lvl()<3?'verliehen':outTab;
 const xferById=id=>xfers.find(t=>t.id===id)||null;
 const xItemsOf=tid=>xitems.filter(x=>x.transfer_id===tid);
 const loanTo=t=>[t.borrower,t.to_place?pathText(t.to_place):''].filter(Boolean).join(' · ')||'?';
 const loanOf=it=>it&&it.transferId?xferById(it.transferId):null;
-const lentText=it=>{const t=loanOf(it);return it&&it.transferId?'Verliehen an '+(t?loanTo(t):'?'):''};
+const lentText=it=>{if(!it||!it.transferId)return '';const t=loanOf(it);return t&&t.kind==='issue'?'Unterwegs nach '+(t.to_place?pathText(t.to_place):'?'):'Verliehen an '+(t?loanTo(t):'?')};
+const isTransit=i=>!!i.transferId&&loanOf(i)?.kind==='issue';
+const isLent=i=>!!i.transferId&&!isTransit(i);
+let staff=[], staffOk=false;
+const activeIssues=()=>xfers.filter(t=>t.kind==='issue'&&t.status==='active');
+const transitItems=()=>items.filter(isTransit);
+const staffChain=pid=>{const ids=chainOf(pid).map(p=>p.id);return staff.filter(s=>ids.includes(s.place_id))};
+const canReceive=t=>!!t&&!!t.to_place&&(lvl()>=4||(lvl()>=2&&(()=>{const st=staffChain(t.to_place);return !st.length||st.some(s=>s.user_id===user?.id)})()));
+const toConfirm=()=>activeIssues().filter(canReceive);
+const receiverText=t=>{const st=staffChain(t.to_place);return st.length?[...new Set(st.map(s=>s.name||'?'))].join(', '):'alle mit Schreibrecht'};
+const fromLabel=t=>t.from_place&&placeById(t.from_place)?pathText(t.from_place):(xItemsOf(t.id)[0]?.from_text||'–');
 const tDay=t=>fmt(ds(new Date(t.created_at)));
 const overdue=t=>t.kind==='loan'&&t.status==='active'&&t.due&&pd(t.due)<today();
 const activeLoans=()=>xfers.filter(t=>t.kind==='loan'&&t.status==='active').sort((a,b)=>(a.due||'9999')<(b.due||'9999')?-1:(a.due||'9999')>(b.due||'9999')?1:a.no-b.no);
-const lentItems=()=>items.filter(i=>i.transferId);
+const lentItems=()=>items.filter(isLent);
 const receiptsOf=itemId=>xitems.filter(x=>x.item_id===itemId).map(x=>xferById(x.transfer_id)).filter(t=>t&&t.kind==='receipt');
 const rowG='style="grid-template-columns:minmax(0,1fr) auto"';
 async function loadXfers(){
-  const [a,b,c]=await Promise.all([sb.from(T_TR).select('*').order('created_at',{ascending:false}),sb.from(T_TI).select('*'),sb.from(T_DOC).select('*').order('created_at')]);
+  const [a,b,c,d]=await Promise.all([sb.from(T_TR).select('*').order('created_at',{ascending:false}),sb.from(T_TI).select('*'),sb.from(T_DOC).select('*').order('created_at'),sb.from(T_ST).select('*')]);
+  staffOk=!d.error;staff=d.error?[]:(d.data||[]);
   if(a.error||b.error){xferOk=false;xfers=[];xitems=[];docs=[];return}
   xferOk=true;xfers=a.data||[];xitems=b.data||[];docs=c.error?[]:(c.data||[]);
 }
 function xErr(e){
   const m=(e&&e.message)||'';
   if(/pb_issue|pb_loan|function|schema cache/i.test(m)&&/not find|does not exist|schema cache/i.test(m))return 'Noch nicht eingerichtet: bitte ausgabe-verleih.sql in Supabase ausführen.';
-  if(/Verliehen|verliehen|ausgemustert|Bitte |Keine Teile|nicht gefunden|Nur Admins|App-Funktionen|Dafür fehlen/.test(m))return m;
+  if(/pb_issue_receive|pb_issue_cancel/.test(m))return 'Noch nicht eingerichtet: bitte lieferung-bestaetigen.sql in Supabase ausführen.';
+  if(/Verliehen|verliehen|unterwegs|ausgemustert|Bitte |Keine Teile|nicht gefunden|Nur Admins|Nur Zuständige|abgeschlossen|Ziel-Standort|App-Funktionen|Dafür fehlen/.test(m))return m;
   return dbErr(e);
 }
 
@@ -819,6 +834,7 @@ function outBasket(){
   ${m==='issue'?`<h3>An Standort ausgeben</h3>
     <p class="sub" style="margin:0 0 6px">Ziel-Standort</p>${ppHtml('o',basket.target||'')}
     <label class="l">Notiz (optional)<input id="outnote" value="${esc(basket.note)}" placeholder="z. B. Nachschub Atemschutz"></label>
+    ${staffOk?`<label class="chk1"><input type="checkbox" id="outconf" ${basket.confirm!==false?'checked':''}> Empfang muss am Ziel bestätigt werden</label><p class="hint" style="margin:4px 0 0">${basket.confirm!==false?'Die Teile sind zuerst „unterwegs“ und werden erst gebucht, wenn eine zuständige Person am Ziel den Empfang bestätigt'+(basket.target&&placeById(basket.target)?' (dort: '+esc(receiverText({to_place:basket.target}))+')':'')+'.':'Die Teile werden sofort am Ziel gebucht.'}</p>`:''}
     <div class="acts" style="margin-top:14px"><button class="btn pri" data-act="doissue" ${dis}>${nT} ausgeben${basket.target&&placeById(basket.target)?' an '+esc(placeById(basket.target).name):''}</button></div>`
   :`<h3>Verleihen</h3>
     <label class="l">An Person / Firma<span class="sugw"><input id="outwho" value="${esc(basket.who)}" data-sug="borrower" autocomplete="off" placeholder="Name"></span></label>
@@ -826,16 +842,18 @@ function outBasket(){
     <label class="l">Rückgabe bis (optional)<input type="date" id="outdue" value="${esc(basket.due)}"></label>
     <label class="l">Notiz (optional)<input id="outnote" value="${esc(basket.note)}" placeholder="z. B. für Übung am Samstag"></label>
     <div class="acts" style="margin-top:14px"><button class="btn pri" data-act="doloan" ${dis}>${nT} verleihen</button></div>`}
-  ${bad?`<p class="hint" style="color:var(--bad)">${bad===1?'Ein Teil ist':bad+' Teile sind'} verliehen oder ausgemustert. Bitte erst entfernen.</p>`:''}
+  ${bad?`<p class="hint" style="color:var(--bad)">${bad===1?'Ein Teil ist':bad+' Teile sind'} verliehen, unterwegs oder ausgemustert. Bitte erst entfernen.</p>`:''}
   </div></div>`;
 }
 async function doIssue(btn){
   const ids=basket.ids.filter(id=>items.some(i=>i.id===id));if(!ids.length)return toast('Noch keine Teile im Korb.');
   const target=ppValue('o');if(!target)return toast('Bitte den Ziel-Standort wählen.');
   btn.disabled=true;
-  const {data,error}=await sb.rpc('pb_issue',{ids,target,note:basket.note||''});
+  const conf=staffOk&&basket.confirm!==false;
+  const {data,error}=await sb.rpc('pb_issue',staffOk?{ids,target,note:basket.note||'',confirm:conf}:{ids,target,note:basket.note||''});
   if(error){btn.disabled=false;return toast(xErr(error))}
-  const tx=(ids.length===1?'1 Teil':ids.length+' Teile')+' an '+pathText(target)+' ausgegeben (Ausgabe '+data+').';
+  const nn=ids.length===1?'1 Teil':ids.length+' Teile';
+  const tx=conf?nn+' unterwegs nach '+pathText(target)+' (Ausgabe '+data+'). Gebucht wird, sobald dort der Empfang bestätigt ist.':nn+' an '+pathText(target)+' ausgegeben (Ausgabe '+data+').';
   lastOut={kind:'issue',no:data,text:tx};basket={...basket,ids:[],note:''};saveBasket();toast(tx);await loadAll();
 }
 async function doLoan(btn){
@@ -994,16 +1012,16 @@ function outHistory(){
   const K={alle:'Alle',issue:'Ausgaben',loan:'Verleih'};
   const xs=xfers.filter(t=>t.kind!=='receipt'&&(histKind==='alle'||t.kind===histKind)).slice(0,150);
   return `<div class="chips" role="group" aria-label="Art">${Object.entries(K).map(([k,v])=>`<button class="chip" data-histkind="${k}" aria-pressed="${histKind===k}">${v}</button>`).join('')}</div>
-  ${xs.length?xs.map(t=>{const n=xItemsOf(t.id).length;return `<div class="row" ${rowG}><button class="nm" data-xfer="${esc(t.id)}">${t.kind==='issue'?`${esc(t.from_place?pathText(t.from_place):'?')} → <b>${esc(t.to_place?pathText(t.to_place):'?')}</b>`:`Verliehen an <b>${esc(loanTo(t))}</b>`}<span class="meta">${t.kind==='issue'?'Ausgabe':'Verleih'} ${t.no} · ${tDay(t)} · ${n} Teil${n===1?'':'e'}${t.created_name?' · '+esc(t.created_name):''}${t.notes?' · '+esc(t.notes):''}</span></button>${t.kind==='loan'?(t.status==='active'?`<span class="pill ${overdue(t)?'p-over':'p-lent'}">${overdue(t)?'überfällig':'verliehen'}</span>`:'<span class="pill p-ok">zurück</span>'):'<span class="cnt">ausgegeben</span>'}</div>`}).join(''):'<div class="empty">Noch keine Einträge.</div>'}`;
+  ${xs.length?xs.map(t=>{const n=xItemsOf(t.id).length;return `<div class="row" ${rowG}><button class="nm" data-xfer="${esc(t.id)}">${t.kind==='issue'?`${esc(fromLabel(t))} → <b>${esc(t.to_place?pathText(t.to_place):'?')}</b>`:`Verliehen an <b>${esc(loanTo(t))}</b>`}<span class="meta">${t.kind==='issue'?'Ausgabe':'Verleih'} ${t.no} · ${tDay(t)} · ${n} Teil${n===1?'':'e'}${t.created_name?' · '+esc(t.created_name):''}${t.notes?' · '+esc(t.notes):''}</span></button>${t.kind==='loan'?(t.status==='active'?`<span class="pill ${overdue(t)?'p-over':'p-lent'}">${overdue(t)?'überfällig':'verliehen'}</span>`:'<span class="pill p-ok">zurück</span>'):t.status==='active'?'<span class="pill p-new">unterwegs</span>':xItemsOf(t.id).every(x=>x.outcome==='cancelled')?'<span class="cnt">zurückgenommen</span>':'<span class="cnt">angekommen</span>'}</div>`}).join(''):'<div class="empty">Noch keine Einträge.</div>'}`;
 }
 function showXfer(id){
   const t=xferById(id);if(!t)return;if(t.kind==='receipt')return showRcpt(id);openId=null;
   const loan=t.kind==='loan',xs=xItemsOf(id);
   openPanel(`<div class="ph"><h3>${loan?'Verleih':'Ausgabe'} ${t.no}</h3><button class="btn sm" data-act="close">Schließen</button></div><div class="pb">
-  <div class="facts">${(loan?[['Verliehen an',loanTo(t)],['Seit',tDay(t)],['Rückgabe bis',t.due?fmt(t.due):''],['Status',t.status==='active'?(overdue(t)?'Rückgabe überfällig':'verliehen'):'zurück am '+fmt(ds(new Date(t.done_at||t.created_at)))]]:[['Von',t.from_place?pathText(t.from_place):''],['An',t.to_place?pathText(t.to_place):''],['Datum',tDay(t)]]).concat([['Von wem',t.created_name],['Notiz',t.notes]]).map(([k,v])=>`<div><span>${k}</span><b>${esc(v||'–')}</b></div>`).join('')}</div>
-  <div class="acts"><button class="btn" data-act="printx" data-id="${esc(id)}">${loan?'Leihschein':'Ausgabeschein'} drucken</button>${loan&&t.status==='active'&&xs.filter(x=>!x.back_at).length>1?`<button class="btn pri need2" data-retall="${esc(id)}">Alle zurückbuchen</button>`:''}</div>
+  <div class="facts">${(loan?[['Verliehen an',loanTo(t)],['Seit',tDay(t)],['Rückgabe bis',t.due?fmt(t.due):''],['Status',t.status==='active'?(overdue(t)?'Rückgabe überfällig':'verliehen'):'zurück am '+fmt(ds(new Date(t.done_at||t.created_at)))]]:[['Von',t.from_place?pathText(t.from_place):''],['An',t.to_place?pathText(t.to_place):''],['Datum',tDay(t)],['Status',t.status==='active'?'unterwegs, bestätigen: '+receiverText(t):'abgeschlossen'+(t.done_at?' am '+fmt(ds(new Date(t.done_at))):'')]]).concat([['Von wem',t.created_name],['Notiz',t.notes]]).map(([k,v])=>`<div><span>${k}</span><b>${esc(v||'–')}</b></div>`).join('')}</div>
+  <div class="acts"><button class="btn" data-act="printx" data-id="${esc(id)}">${loan?'Leihschein':'Ausgabeschein'} drucken</button>${loan&&t.status==='active'&&xs.filter(x=>!x.back_at).length>1?`<button class="btn pri need2" data-retall="${esc(id)}">Alle zurückbuchen</button>`:''}${!loan&&t.status==='active'&&canReceive(t)&&xs.filter(x=>!x.back_at).length>1?`<button class="btn pri" data-rcvall="${esc(id)}">Alle angekommen</button>`:''}${!loan&&t.status==='active'&&lvl()>=3?`<button class="btn" data-icancel="${esc(id)}">Offene zurücknehmen</button>`:''}</div>
   <h3 class="h3s">Teile (${xs.length})</h3>
-  ${xs.map(x=>{const i=items.find(y=>y.id===x.item_id);return `<div class="row" ${rowG}>${i?`<button class="nm" data-open="${esc(i.id)}">${esc(i.name)}<span class="meta">${esc(i.serial)} · vorher: ${esc(x.from_text||'ohne Ort')}</span></button>`:'<span class="meta">gelöschtes Teil</span>'}${loan?(x.back_at?`<span class="meta">zurück ${fmt(ds(new Date(x.back_at)))}</span>`:i?`<button class="btn sm need2" data-ret="${esc(id)}" data-item="${esc(i.id)}">Zurück</button>`:'<span></span>'):'<span></span>'}</div>`}).join('')}
+  ${xs.map(x=>{const i=items.find(y=>y.id===x.item_id);return `<div class="row" ${rowG}>${i?`<button class="nm" data-open="${esc(i.id)}">${esc(i.name)}<span class="meta">${esc(i.serial)} · vorher: ${esc(x.from_text||'ohne Ort')}</span></button>`:'<span class="meta">gelöschtes Teil</span>'}${loan?(x.back_at?`<span class="meta">zurück ${fmt(ds(new Date(x.back_at)))}</span>`:i?`<button class="btn sm need2" data-ret="${esc(id)}" data-item="${esc(i.id)}">Zurück</button>`:'<span></span>'):x.back_at?`<span class="meta">${x.outcome==='cancelled'?'zurückgenommen':'angekommen'} ${fmt(ds(new Date(x.back_at)))}${x.back_name?' · '+esc(x.back_name):''}</span>`:i&&canReceive(t)?`<button class="btn sm" data-rcv="${esc(id)}" data-item="${esc(i.id)}">Angekommen</button>`:'<span class="meta">unterwegs</span>'}</div>`}).join('')}
   </div>`);
 }
 function printXfer(t){
@@ -1011,23 +1029,67 @@ function printXfer(t){
   const loan=t.kind==='loan',its=xItemsOf(t.id).map(x=>({x,i:items.find(y=>y.id===x.item_id)})).filter(o=>o.i);
   printSheet(`<div class="doc"><h1>${loan?'Leihschein':'Ausgabeschein'} Nr. ${t.no}</h1>
   <table class="kv">${loan?`<tr><th>Verliehen an</th><td>${esc(loanTo(t))}</td></tr><tr><th>Rückgabe bis</th><td>${t.due?fmt(t.due):'–'}</td></tr>`:`<tr><th>Von</th><td>${esc(t.from_place?pathText(t.from_place):'–')}</td></tr><tr><th>An</th><td>${esc(t.to_place?pathText(t.to_place):'–')}</td></tr>`}<tr><th>Datum</th><td>${tDay(t)}</td></tr><tr><th>${loan?'Verliehen':'Ausgegeben'} von</th><td>${esc(t.created_name||'')}</td></tr>${t.notes?`<tr><th>Notiz</th><td>${esc(t.notes)}</td></tr>`:''}</table>
-  <table class="grid"><thead><tr><th>#</th><th>Bezeichnung</th><th>Hersteller / Modell</th><th>Seriennummer</th><th>Nächste Prüfung</th>${loan?'<th>Zurück am</th>':''}</tr></thead><tbody>${its.map(({x,i},n)=>{const s=status(i);return `<tr><td>${n+1}</td><td>${esc(i.name)}</td><td>${esc([i.maker,i.model].filter(Boolean).join(' '))}</td><td>${esc(i.serial)}</td><td>${s.due?fmt(s.due):esc(s.t)}</td>${loan?`<td>${x.back_at?fmt(ds(new Date(x.back_at))):''}</td>`:''}</tr>`}).join('')}</tbody></table>
-  <p>${loan?'Die Ausrüstung wurde vollständig und in ordnungsgemäßem Zustand übergeben. Sie ist pfleglich zu behandeln und bis zum genannten Datum zurückzugeben. Mängel, Beschädigungen und Verlust sind sofort zu melden.':'Die oben aufgeführten Teile sind ab diesem Datum am genannten Standort gebucht.'}</p>
+  <table class="grid"><thead><tr><th>#</th><th>Bezeichnung</th><th>Hersteller / Modell</th><th>Seriennummer</th><th>Nächste Prüfung</th><th>${loan?'Zurück am':'Angekommen'}</th></tr></thead><tbody>${its.map(({x,i},n)=>{const s=status(i);return `<tr><td>${n+1}</td><td>${esc(i.name)}</td><td>${esc([i.maker,i.model].filter(Boolean).join(' '))}</td><td>${esc(i.serial)}</td><td>${s.due?fmt(s.due):esc(s.t)}</td><td>${x.back_at?(x.outcome==='cancelled'?'zurückgenommen':fmt(ds(new Date(x.back_at)))):''}</td></tr>`}).join('')}</tbody></table>
+  <p>${loan?'Die Ausrüstung wurde vollständig und in ordnungsgemäßem Zustand übergeben. Sie ist pfleglich zu behandeln und bis zum genannten Datum zurückzugeben. Mängel, Beschädigungen und Verlust sind sofort zu melden.':(t.status==='active'?'Die Teile werden am Ziel gebucht, sobald der Empfang bestätigt ist.':'Die oben aufgeführten Teile sind am genannten Standort gebucht.')}</p>
   <div class="sig"><div><span></span>Ort, Datum</div><div><span></span>Unterschrift Ausgabe</div><div><span></span>Unterschrift ${loan?'Entleiher/in':'Empfang'}</div></div></div>`);
+}
+/* Unterwegs: Empfang bestätigen */
+function outTransit(){
+  const ai=activeIssues().sort((a,b)=>(canReceive(b)-canReceive(a))||a.no-b.no),mine=toConfirm().length;
+  return `<p class="sub">Ausgegebene Teile, deren Empfang am Ziel noch nicht bestätigt ist. Erst mit der Bestätigung sind sie dort gebucht.</p>
+  ${mine?`<form class="inrow" id="rcvscan" style="max-width:560px;margin-bottom:18px"><input id="rcvsc" placeholder="Angekommenes Teil scannen oder Code tippen" autocomplete="off" aria-label="Code"><button class="btn sm y">Bestätigen</button><button type="button" class="btn sm" data-act="rcvcam">Kamera</button></form>`:''}
+  ${ai.length?ai.map(transitCard).join(''):'<div class="empty">Zurzeit ist nichts unterwegs.</div>'}`;
+}
+function transitCard(t){
+  const xs=xItemsOf(t.id),open=xs.filter(x=>!x.back_at),done=xs.filter(x=>x.back_at),can=canReceive(t),adm=lvl()>=3;
+  return `<div class="xcard${can?' mine':''}"><div class="xh"><div><b>${esc(fromLabel(t))} → ${esc(t.to_place?pathText(t.to_place):'?')}</b> ${can?'<span class="pill p-new">Deine Bestätigung</span>':''}<span class="meta">Ausgabe ${t.no} · seit ${tDay(t)}${t.created_name?' · von '+esc(t.created_name):''}${t.notes?' · '+esc(t.notes):''}</span><span class="meta">Bestätigen: ${esc(receiverText(t))}</span></div>
+  <div class="acts"><button class="btn sm" data-act="printx" data-id="${esc(t.id)}">Ausgabeschein</button>${can&&open.length>1?`<button class="btn sm pri" data-rcvall="${esc(t.id)}">Alle ${open.length} angekommen</button>`:''}${adm&&open.length?`<button class="btn sm" data-icancel="${esc(t.id)}">${open.length>1?'Rest zurücknehmen':'Zurücknehmen'}</button>`:''}</div></div>
+  ${open.map(x=>{const i=items.find(y=>y.id===x.item_id);return i?`<div class="row" ${rowG}><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}<span class="meta">${esc(i.serial)}</span></button>${can?`<button class="btn sm" data-rcv="${esc(t.id)}" data-item="${esc(i.id)}">Angekommen</button>`:'<span class="meta">unterwegs</span>'}</div>`:''}).join('')}
+  ${done.length?`<p class="meta" style="margin:8px 0 0">Schon erledigt: ${done.map(x=>esc((items.find(y=>y.id===x.item_id)?.name||'gelöschtes Teil')+(x.outcome==='cancelled'?' (zurückgenommen)':''))).join(', ')}</p>`:''}</div>`;
+}
+async function doReceive(tid,ids){
+  const {data,error}=await sb.rpc('pb_issue_receive',{t:tid,ids:ids||null});
+  if(error){toast(xErr(error));return false}
+  const t=xferById(tid);toast((data===1?'1 Teil':data+' Teile')+' angekommen und in '+(t?.to_place?pathText(t.to_place):'Ziel')+' gebucht');await loadAll();return true;
+}
+async function doCancelIssue(tid,ids){
+  const {data,error}=await sb.rpc('pb_issue_cancel',{t:tid,ids:ids||null});
+  if(error){toast(xErr(error));return false}
+  toast((data===1?'1 Teil':data+' Teile')+' zurückgenommen, wieder am alten Ort');await loadAll();return true;
+}
+function rcvScan(code){
+  const it=findCode(code);if(navigator.vibrate)navigator.vibrate(60);
+  if(!it)return toast('Unbekannter Code: '+parseCode(code).serial);
+  const t=isTransit(it)?loanOf(it):null;
+  if(!t)return toast('„'+it.name+'“ ist nicht unterwegs.');
+  if(!canReceive(t))return toast('„'+it.name+'“ geht nach '+pathText(t.to_place)+'. Bestätigen dürfen dort: '+receiverText(t));
+  doReceive(t.id,[it.id]);
+}
+/* Zuständige je Standort (im Ort-Panel) */
+function staffBox(id){
+  const own=staff.filter(s=>s.place_id===id),inh=staffChain(id).filter(s=>s.place_id!==id),adm=lvl()>=3;
+  if(!staffOk)return '';
+  const cand=team.filter(m=>['owner','admin','editor'].includes(m.role)&&!own.some(s=>s.user_id===m.user_id)).sort((a,b)=>(a.name||a.email).localeCompare(b.name||b.email,'de'));
+  return `<h3 class="h3s">Zuständig für den Empfang</h3>
+  ${own.length?own.map(s=>`<div class="row" ${rowG}><span>${esc(s.name||'?')}</span>${adm?`<button class="btn sm" data-staffrm="${esc(s.user_id)}" data-place="${esc(id)}">Entfernen</button>`:'<span></span>'}</div>`).join(''):''}
+  ${inh.length?`<p class="meta">Über übergeordneten Ort: ${esc([...new Set(inh.map(s=>s.name))].join(', '))}</p>`:''}
+  ${!own.length&&!inh.length?'<p class="meta">Niemand eingetragen: Lieferungen hierher darf jede Person mit Schreibrecht bestätigen.</p>':''}
+  ${adm&&cand.length?`<span class="inrow" style="margin-top:8px"><select id="staffsel" aria-label="Person"><option value="">– Person wählen –</option>${cand.map(m=>`<option value="${esc(m.user_id)}">${esc(m.name||m.email)} (${esc(ROLE_T[m.role])})</option>`).join('')}</select><button class="btn sm" data-act="staffadd" data-id="${esc(id)}">Hinzufügen</button></span>`:''}`;
 }
 function itemXferBox(it){
   const t=loanOf(it),rs=receiptsOf(it.id);let h='';
-  if(it.transferId)h+=`<div class="note lentnote"><b>${esc(lentText(it))}</b><span class="meta">${t?'Verleih '+t.no+' · seit '+tDay(t)+(t.due?' · Rückgabe bis '+fmt(t.due):'')+(overdue(t)?' · überfällig':''):''}</span>${t?`<span class="acts"><button class="btn sm pri need2" data-ret="${esc(t.id)}" data-item="${esc(it.id)}">Zurückbuchen</button><button class="btn sm" data-xfer="${esc(t.id)}">Verleih ansehen</button></span>`:''}</div>`;
+  if(isTransit(it)&&t)h+=`<div class="note lentnote"><b>${esc(lentText(it))}</b><span class="meta">Ausgabe ${t.no} · seit ${tDay(t)} · wird dort gebucht, sobald der Empfang bestätigt ist · bestätigen: ${esc(receiverText(t))}</span><span class="acts">${canReceive(t)?`<button class="btn sm pri" data-rcv="${esc(t.id)}" data-item="${esc(it.id)}">Angekommen</button>`:''}${lvl()>=3?`<button class="btn sm" data-icancel="${esc(t.id)}" data-item="${esc(it.id)}">Zurücknehmen</button>`:''}<button class="btn sm" data-xfer="${esc(t.id)}">Ausgabe ansehen</button></span></div>`;
+  else if(it.transferId)h+=`<div class="note lentnote"><b>${esc(lentText(it))}</b><span class="meta">${t?'Verleih '+t.no+' · seit '+tDay(t)+(t.due?' · Rückgabe bis '+fmt(t.due):'')+(overdue(t)?' · überfällig':''):''}</span>${t?`<span class="acts"><button class="btn sm pri need2" data-ret="${esc(t.id)}" data-item="${esc(it.id)}">Zurückbuchen</button><button class="btn sm" data-xfer="${esc(t.id)}">Verleih ansehen</button></span>`:''}</div>`;
   if(rs.length)h+=`<p class="meta" style="margin:10px 0 0">Wareneingang: ${rs.map(r=>`<button class="linkbtn" data-rcpt="${esc(r.id)}">${esc([r.supplier,r.ref_no].filter(Boolean).join(' · ')||'WE '+r.no)} (${fmt(r.day)})</button>`).join(', ')}</p>`;
   return h;
 }
 function renderOut(){
   const box=$('#out');if(!box||!user)return;
   const tab=curOut();
-  const al=activeLoans(),od=al.filter(overdue).length,nl=lentItems().length;
-  $('#outtabs').innerHTML=[['korb','Ausgeben / Verleihen',3],['verliehen','Verliehen'+(nl?' · '+nl:''),1],['eingang','Wareneingang',1],['verlauf','Verlauf',1]].filter(x=>lvl()>=x[2]).map(([k,t])=>`<button class="chip" data-outtab="${k}" aria-pressed="${tab===k}">${esc(t)}${k==='verliehen'&&od?` <span class="badge">${od} überfällig</span>`:''}</button>`).join('');
+  const al=activeLoans(),od=al.filter(overdue).length,nl=lentItems().length,nt=transitItems().length,mc=toConfirm().length;
+  $('#outtabs').innerHTML=[['korb','Ausgeben / Verleihen',3],['unterwegs','Unterwegs'+(nt?' · '+nt:''),1],['verliehen','Verliehen'+(nl?' · '+nl:''),1],['eingang','Wareneingang',1],['verlauf','Verlauf',1]].filter(x=>lvl()>=x[2]).map(([k,t])=>`<button class="chip" data-outtab="${k}" aria-pressed="${tab===k}">${esc(t)}${k==='verliehen'&&od?` <span class="badge">${od} überfällig</span>`:''}${k==='unterwegs'&&mc?` <span class="badge">${mc} zu bestätigen</span>`:''}</button>`).join('');
   if(!xferOk){box.innerHTML=`<div class="note">Ausgabe, Verleih und Wareneingang sind noch nicht eingerichtet. Bitte einmal <code>supabase/ausgabe-verleih.sql</code> im Supabase SQL Editor ausführen.</div>`;return}
-  box.innerHTML=tab==='korb'?outBasket():tab==='verliehen'?outLoans():tab==='eingang'?outReceipts():outHistory();
+  box.innerHTML=tab==='korb'?outBasket():tab==='unterwegs'?outTransit():tab==='verliehen'?outLoans():tab==='eingang'?outReceipts():outHistory();
 }
 
 /* ---------- Toast ---------- */
@@ -1108,7 +1170,7 @@ function bulkField(){const f=$('#bf').value,w=$('#bvwrap');
 /* ---------- Routing & Render ---------- */
 const VIEWS=['uebersicht','inventar','scannen','ausgabe','verwaltung'];
 function route(v){v=VIEWS.includes(v)?v:'uebersicht';if(v==='verwaltung'&&lvl()<3){if(!loaded){VIEWS.forEach(x=>$('#v-'+x).hidden=x!=='uebersicht');return}v='uebersicht'}if(location.hash!=='#'+v)history.replaceState(null,'','#'+v);
-  VIEWS.forEach(x=>$('#v-'+x).hidden=x!==v);document.querySelectorAll('nav a').forEach(a=>a.setAttribute('aria-current',a.dataset.v===v?'page':'false'));}
+  VIEWS.forEach(x=>$('#v-'+x).hidden=x!==v);document.querySelectorAll('nav a').forEach(a=>a.setAttribute('aria-current',a.dataset.v===v?'page':'false'));if(v==='ausgabe'&&loaded)renderOut();}
 function render(){
   if(!user)return;
   renderOverview();renderInventory();renderRecent();renderAdmin();renderMode();
@@ -1164,6 +1226,7 @@ function showApp(){
       .on('postgres_changes',{event:'*',schema:'public',table:T_TR},scheduleReload)
       .on('postgres_changes',{event:'*',schema:'public',table:T_TI},scheduleReload)
       .on('postgres_changes',{event:'*',schema:'public',table:T_DOC},scheduleReload)
+      .on('postgres_changes',{event:'*',schema:'public',table:T_ST},scheduleReload)
       .subscribe();
   }
 }
@@ -1174,7 +1237,7 @@ document.addEventListener('click',e=>{
   if(d.tab){setAuthMode(d.tab)}
   else if(t.id==='forgotBtn'){setAuthMode(authMode==='forgot'?'login':'forgot')}
   else if(d.open)showItem(d.open);
-  else if(d.place)showPlace(d.place);
+  else if(d.place&&!d.staffrm)showPlace(d.place);
   else if(d.person)showPerson(d.person);
   else if(d.admtab){admTab=d.admtab;renderAdmin()}
   else if(d.smode)setScanMode(d.smode);
@@ -1186,6 +1249,13 @@ document.addEventListener('click',e=>{
   else if(d.invok){if(!inv.found.includes(d.invok))inv.found.push(d.invok);saveInv();renderMode()}
   else if(d.invmove){const it=items.find(i=>i.id===d.invmove);if(it)moveItem(it,{type:'place',id:inv.placeId}).then(r=>{if(r){inv.extra=inv.extra.filter(x=>x!==it.id);if(!inv.found.includes(it.id))inv.found.push(it.id);saveInv();renderMode();toast('„'+it.name+'“ hierher umgelagert')}})}
   else if(d.outtab){outTab=d.outtab;lastOut=null;renderOut()}
+  else if(d.rcvall){t.disabled=true;const inP=$('#ov').classList.contains('on');doReceive(d.rcvall,null).then(ok=>{if(!ok){t.disabled=false;return}if(inP)showXfer(d.rcvall)})}
+  else if(d.rcv){t.disabled=true;const inP=$('#ov').classList.contains('on'),cur=openId;doReceive(d.rcv,[d.item]).then(ok=>{if(!ok){t.disabled=false;return}if(inP){if(cur)showItem(cur);else showXfer(d.rcv)}})}
+  else if(d.icancel){if(!t.dataset.sure){t.dataset.sure='1';t.textContent='Wirklich zurücknehmen?';return}t.disabled=true;const inP=$('#ov').classList.contains('on'),cur=openId;doCancelIssue(d.icancel,d.item?[d.item]:null).then(ok=>{if(!ok){t.disabled=false;return}if(inP){if(cur)showItem(cur);else showXfer(d.icancel)}})}
+  else if(d.act==='rcvcam')startCamera(rcvScan,true);
+  else if(d.act==='gotransit'){outTab='unterwegs';closePanel();if(location.hash==='#ausgabe'){route('ausgabe');renderOut()}else location.hash='#ausgabe'}
+  else if(d.act==='staffadd'){const uid=$('#staffsel').value;if(!uid)return toast('Bitte eine Person wählen.');sb.from(T_ST).insert({place_id:d.id,user_id:uid}).then(async({error})=>{if(error)return toast(dbErr(error));await loadXfers();toast('Zuständig eingetragen');showPlace(d.id)})}
+  else if(d.staffrm){sb.from(T_ST).delete().eq('place_id',d.place).eq('user_id',d.staffrm).then(async({error})=>{if(error)return toast(dbErr(error));await loadXfers();toast('Entfernt');showPlace(d.place)})}
   else if(d.outmode){basket.mode=d.outmode;saveBasket();renderOut()}
   else if(d.bskrm){basket.ids=basket.ids.filter(x=>x!==d.bskrm);saveBasket();renderOut()}
   else if(d.act==='basketclear'){basket.ids=[];saveBasket();renderOut()}
@@ -1270,6 +1340,7 @@ document.addEventListener('change',e=>{const t=e.target;
   if(t.dataset.ppl!==undefined){ppChange(t);return}
   if(t.id==='mvperson'){mv.target={type:'person',id:t.value};renderMode();return}
   if(t.id==='outat'){basket.at=t.value;saveBasket();return}
+  if(t.id==='outconf'){basket.confirm=t.checked;saveBasket();renderOut();return}
   if(t.dataset.updoc&&t.files.length){const id=t.dataset.updoc,files=[...t.files];t.value='';uploadDocs(files,id).then(()=>{if($('#ov').classList.contains('on'))showRcpt(id)});return}
   if(t.dataset.setrole){const uid=t.dataset.setrole,r=t.value;sb.rpc('pb_set_role',{target:uid,new_role:r}).then(({error})=>{if(error){toast(error.message||dbErr(error));loadAll()}else{const x=team.find(m=>m.user_id===uid);if(x)x.role=r;toast('Rechte geändert: '+ROLE_T[r]);if(uid===user.id)loadAll();else renderAdmin()}});return}
   if(t.dataset.sel){t.checked?sel.add(t.dataset.sel):sel.delete(t.dataset.sel);renderInventory()}
@@ -1311,6 +1382,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
     return;
   }
   if(f.id==='outscan'){const v=$('#outsc').value;if(v.trim())basketScan(v);const i=$('#outsc');if(i){i.value='';i.focus()}return}
+  if(f.id==='rcvscan'){const v=$('#rcvsc').value;$('#rcvsc').value='';if(v.trim())rcvScan(v);return}
   if(f.id==='retscan'){const v=$('#retsc').value;$('#retsc').value='';if(v.trim())retScan(v);return}
   if(f.id==='rcptf'){saveRcpt(f);return}
   if(f.id==='rcptscan'){const v=$('#rcsc').value;$('#rcsc').value='';if(v.trim())await rcptLink(f.dataset.id,v);return}
@@ -1394,7 +1466,7 @@ if(!cfg.supabaseUrl||!cfg.supabaseAnonKey||!window.supabase){
     if(ev==='PASSWORD_RECOVERY'){user=null;showAuth();setAuthMode('reset');return}
     const nu=session?.user||null;
     if(nu&&!(authMode==='reset'&&!user)){const changed=!user||user.id!==nu.id;user=nu;if(changed){loaded=false;items=[]}showApp()}
-    else if(!nu){user=null;items=[];loaded=false;role='none';places=[];people=[];team=[];xfers=[];xitems=[];docs=[];lastOut=null;applyLevel();if(channel){sb.removeChannel(channel);channel=null}closePanel();showAuth();if(authMode==='reset')setAuthMode('login')}
+    else if(!nu){user=null;items=[];loaded=false;role='none';places=[];people=[];team=[];xfers=[];xitems=[];docs=[];staff=[];lastOut=null;applyLevel();if(channel){sb.removeChannel(channel);channel=null}closePanel();showAuth();if(authMode==='reset')setAuthMode('login')}
   },0));
   sb.auth.getSession().then(({data})=>{if(!data.session&&!user){showAuth()}});
 }

@@ -277,3 +277,7 @@ small.warn{display:block;color:var(--lent);font-weight:600}
 .dtile .pdf small{font-size:11px;overflow:hidden;text-overflow:ellipsis;max-width:100%;white-space:nowrap}
 #outtabs{margin-bottom:16px}
 .xcard .meta,.lentnote .meta,p.meta,.xh .meta{color:var(--mut);font-size:14px;font-weight:400}
+.chk1{display:flex;gap:10px;align-items:center;margin-top:14px;font-weight:600;cursor:pointer}
+.chk1 input{width:20px;height:20px;accent-color:var(--ink)}
+.xcard.mine{border-color:var(--new)}
+#incoming:empty{display:none}

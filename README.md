@@ -23,6 +23,7 @@ Prüfungen mit Checkliste dokumentieren und fällige oder gesperrte Teile im Bli
 | `supabase/lebensdauer.sql` | Herstelldatum, Lebensdauer und Link zur Gebrauchsanleitung, einmal ausführen |
 | `supabase/rechte-orte.sql` | Rechte, Orte in bis zu 4 Ebenen, Personen, Verlauf, einmal ausführen |
 | `supabase/ausgabe-verleih.sql` | Ausgabe an Standorte, Verleih, Wareneingang mit Lieferschein, danach ausführen |
+| `supabase/lieferung-bestaetigen.sql` | Ausgabe mit Empfangsbestätigung und Zuständigen je Standort, danach ausführen |
 | `supabase/seed.sql` | optional: 13 Beispielteile |
 
 ## Einrichtung
@@ -32,7 +33,7 @@ Prüfungen mit Checkliste dokumentieren und fällige oder gesperrte Teile im Bli
 2. **SQL Editor → New query**, den Inhalt von `supabase/schema.sql` einfügen, **Run**.
 3. Genauso mit `supabase/fotos.sql` (Fotos zu Teilen und Prüfungen) und `supabase/lebensdauer.sql`
    (Herstelldatum, Lebensdauer in Jahren, Link zur Gebrauchsanleitung) und zuletzt `supabase/rechte-orte.sql`
-   (Rechte, Orte, Personen, Verlauf) und danach `supabase/ausgabe-verleih.sql` (Ausgabe, Verleih, Wareneingang).
+   (Rechte, Orte, Personen, Verlauf) und danach `supabase/ausgabe-verleih.sql` (Ausgabe, Verleih, Wareneingang) und `supabase/lieferung-bestaetigen.sql` (Empfangsbestätigung).
 4. Optional: `supabase/seed.sql` für Beispieldaten.
 
 Die Tabellen heißen `pb_items` und `pb_inspections` und berühren die Schießbuch-Tabellen nicht.
@@ -131,6 +132,12 @@ Rolle einmal unter „Team & Rechte“ übernehmen.
 - **An Standort ausgeben:** Teile scannen (auch mehrere hintereinander mit der Kamera) oder im
   Inventar ankreuzen, Ziel-Standort wählen, „ausgeben“. Die Teile sind sofort am Ziel gebucht.
   Jede Ausgabe bleibt mit Nummer, Datum, Name und Teileliste unter „Verlauf“; Ausgabeschein druckbar.
+- **Mit Empfangsbestätigung** (Häkchen beim Ausgeben, voreingestellt): Die Teile sind zuerst „unterwegs“
+  (Reiter „Unterwegs“, Übersicht, Inventar-Filter „– unterwegs –“) und bleiben bis dahin am alten Ort gebucht.
+  Erst wenn eine zuständige Person am Ziel „Angekommen“ tippt oder das Teil scannt, sind sie dort gebucht.
+  Zuständige trägt ein Admin im Ort-Panel unter „Zuständig für den Empfang“ ein; sie gelten auch für alle
+  Unterorte. Ist niemand eingetragen, darf jede Person mit Schreibrecht bestätigen, der Hauptadmin immer.
+  Kommt etwas nicht an, kann ein Admin offene Teile „zurücknehmen“; sie sind dann wieder am alten Ort.
 - **Verleihen:** an eine Person oder Firma und/oder einen Standort, optional mit Rückgabedatum.
   Die Teile bleiben im eigenen Bestand, sind aber als „Verliehen an …“ markiert (Inventar-Filter
   „– verliehen –“, Übersicht, Teil-Detail). Überfällige Rückgaben werden rot angezeigt.
