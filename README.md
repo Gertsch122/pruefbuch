@@ -219,6 +219,12 @@ Das Bild erscheint in der Teil-Ansicht, im Inventar und beim Scannen. „Weitere
 Bilder aus dem Internet werden nur verlinkt; verschwindet das Bild beim Anbieter, fehlt es auch hier. Hochgeladene Bilder liegen im eigenen Speicher.
 
 
+## Erstprüfung / Sammelprüfung für mehrere Teile
+
+Im Ordner neben „Teile hier“: **„Erstprüfung für alle (N)“** bzw. **„Alle prüfen“**. Teile ankreuzen (Teile mit offener Erstprüfung sind
+schon angehakt), Datum, Prüfer, Checkliste und Ergebnis einmal eintragen, speichern. Jedes Teil bekommt seine eigene Prüfung im Prüfbuch.
+Ein Teil mit Mangel abhaken und einzeln prüfen.
+
 ## Teile löschen (Admins)
 
 Im Teil ganz unten **„Teil endgültig löschen“**, oder im Inventar mehrere ankreuzen und **„Löschen“**. Das Teil verschwindet mit Prüfungen,

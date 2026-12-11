@@ -835,6 +835,42 @@ function inspForm(id){
   <div class="acts" style="margin-top:18px"><button class="btn pri">Prüfung speichern</button></div></form>`);
   drawInsp();
 }
+/* Sammelprüfung: gleiche Checkliste und gleiches Ergebnis für mehrere Teile auf einmal */
+const groupable=i=>!i.retired&&!i.transferId&&canEditItem(i);
+function groupInspForm(placeId){
+  const its=itemsAt(placeId).filter(groupable).sort((a,b)=>a.name.localeCompare(b.name,'de')||String(a.tag).localeCompare(String(b.tag),'de',{numeric:true}));
+  if(!its.length)return toast('Hier gibt es nichts zu prüfen.');
+  const onlyNew=its.some(i=>status(i).k==='new');
+  insp={group:placeId,checks:Object.fromEntries(CHECKS.map((c,i)=>['c'+i,'ok'])),result:'pass'};
+  const me=user?.user_metadata?.name||ls.get('pb.by')||user?.email||'';
+  openPanel(`<div class="ph"><h3>${onlyNew?'Erstprüfung':'Sammelprüfung'}: ${esc(placeById(placeId)?.name||'')}</h3><button class="btn sm" data-place="${esc(placeId)}">Zurück</button></div><form class="pb" id="ginspf">
+  <p class="sub" style="margin:0 0 10px">Die Prüfung wird für jedes angekreuzte Teil einzeln eingetragen, mit derselben Checkliste und demselben Ergebnis.</p>
+  <div class="h3row"><h3 style="font-size:18px;margin:8px 0 6px">Teile (<span id="gin">0</span>)</h3><span><button type="button" class="btn sm" data-gall="1">Alle</button> <button type="button" class="btn sm" data-gall="0">Keine</button></span></div>
+  <div class="glist">${its.map(i=>{const s0=status(i);return `<label class="row gl"><input type="checkbox" class="gichk" value="${esc(i.id)}" ${!onlyNew||s0.k==='new'?'checked':''}><span>${esc(i.name)}<span class="meta">${esc([sn(i),i.tag&&i.tag!==i.serial?i.tag:''].filter(Boolean).join(' · '))}</span></span><span class="pill p-${esc(s0.k)}">${esc(s0.t)}</span></label>`}).join('')}</div>
+  <div class="f" style="margin-top:14px"><label class="l">Prüfdatum<input type="date" id="i-date" value="${ds(today())}" max="${ds(today())}"></label><label class="l">Sachkundige Person<input id="i-by" value="${esc(me)}" placeholder="Name"></label></div>
+  <h3 style="font-size:18px;margin:22px 0 6px">Checkliste</h3>
+  <div id="checks"></div>
+  <h3 style="font-size:18px;margin:22px 0 0">Ergebnis</h3>
+  <div class="res" id="resb"></div>
+  <label class="l w">Bemerkungen<textarea id="i-notes" rows="3" placeholder="Befund, Maßnahmen …"></textarea></label>
+  <p class="hint">Hat ein einzelnes Teil einen Mangel, dieses abhaken und einzeln prüfen.</p>
+  <div class="acts" style="margin-top:18px"><button class="btn pri" id="gigo">Prüfung speichern</button></div></form>`);
+  drawInsp();ginspCount();
+}
+function ginspCount(){const n=document.querySelectorAll('.gichk:checked').length;$('#gin').textContent=n;$('#gigo').textContent=n===1?'Prüfung für 1 Teil speichern':'Prüfung für '+n+' Teile speichern';$('#gigo').disabled=!n}
+async function groupInspSave(f){
+  const ids=[...document.querySelectorAll('.gichk:checked')].map(x=>x.value).filter(id=>items.some(i=>i.id===id));
+  if(!ids.length)return toast('Bitte mindestens ein Teil ankreuzen.');
+  const by=$('#i-by').value.trim();if(!by){$('#i-by').focus();return toast('Bitte sachkundige Person angeben')}
+  ls.set('pb.by',by);
+  const base={date:$('#i-date').value||ds(today()),by,result:insp.result,notes:$('#i-notes').value.trim(),checks:{...insp.checks}};
+  const recs=ids.map(id=>[id,{...base,id:uuid()}]);
+  const btn=$('#gigo');btn.disabled=true;
+  const {error}=await sb.from(T_INSP).insert(recs.map(([id,r])=>inspRow(r,id)));
+  if(error){btn.disabled=false;toast(dbErr(error));return loadAll()}
+  recs.forEach(([id,r])=>{const i=items.findIndex(x=>x.id===id);if(i>=0)items[i]={...items[i],inspections:[...(items[i].inspections||[]),r]}});
+  render();toast((ids.length===1?'1 Teil':ids.length+' Teile')+' geprüft: '+RES[base.result]);showPlace(insp.group);
+}
 function drawInsp(){
   $('#checks').innerHTML=CHECKS.map((c,i)=>{const v=insp.checks['c'+i];return `<div class="chk"><span>${c}</span><span class="seg">${[['ok','OK'],['bad','Mangel'],['na','n. a.']].map(([k,t])=>`<button type="button" class="${k}" data-chk="c${i}" data-v="${k}" aria-pressed="${v===k}">${t}</button>`).join('')}</span></div>`}).join('');
   $('#resb').innerHTML=Object.entries(RES).map(([k,t])=>`<button type="button" class="p-${k}" data-res="${k}" aria-pressed="${insp.result===k}">${t}</button>`).join('');
@@ -989,7 +1025,7 @@ function showPlace(id){
   ${putPlaceBox(id)}
   ${ks.length||(adm&&d<maxDepth())?`<h3 class="h3s">${esc(levelName(d))}</h3>${ks.map(k=>{const n=itemsAt(k.id).length;return `<div class="row crow" style="grid-template-columns:minmax(0,1fr) auto;--c:${placeColor(k.id)}"><button class="nm" data-place="${esc(k.id)}">${esc(k.name)}${awayBadge(k.id)}</button><span class="cnt">${n}</span></div>`}).join('')}${adm&&d<maxDepth()&&placeAllowed(id)?`<form class="inrow addrow" id="addchild" data-parent="${esc(id)}"><input id="addchildname" placeholder="Neu: ${esc(levelName(d))}, z. B. Regal 1, Regal 2" aria-label="Name"><button class="btn sm pri">Anlegen</button></form><p class="hint addhint">Mehrere auf einmal: mit Komma trennen (Regal A, Regal B, Kühlraum) oder als Bereich (Fach 1-10 legt Fach 1 bis Fach 10 an).</p>`:''}`:''}
   ${(()=>{const aw=its.filter(i=>i.transferId&&!i.retired);return aw.length?`<div class="awnote"><b>Gerade nicht da: ${aw.length} Teil${aw.length===1?'':'e'}</b>${aw.map(i=>`<button class="nm" data-open="${esc(i.id)}">${esc(i.name)}<span class="meta">${esc(lentText(i))}${i.placeId!==id?' · aus '+esc(pathText(i.placeId).split(' › ').slice(d).join(' › ')):''}</span></button>`).join('')}</div>`:''})()}
-  <h3 class="h3s">Teile hier${ks.length?' (mit Unterorten)':''}</h3>
+  <div class="h3row"><h3 class="h3s">Teile hier${ks.length?' (mit Unterorten)':''}</h3>${(()=>{const g=its.filter(groupable),nn=g.filter(i=>status(i).k==='new').length;return g.length>1?`<button class="btn sm pri need2" data-ginsp="${esc(id)}">${nn>1?'Erstprüfung für alle ('+nn+')':'Alle prüfen ('+g.length+')'}</button>`:''})()}</div>
   ${its.length?its.sort((a,b)=>a.name.localeCompare(b.name,'de')).map(i=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}<span class="meta">${esc(sn(i))}${i.placeId!==id?' · '+esc(pathText(i.placeId).split(' › ').slice(d).join(' › ')):''}</span>${i.transferId?`<span class="awline ${isTransit(i)?'aw-t':'aw-l'}">${esc(lentText(i))}${loanOf(i)?.due&&isLent(i)?' · zurück bis '+fmt(loanOf(i).due):''}</span>`:''}</button>${pill(status(i))}</div>`).join(''):'<div class="empty">Hier ist noch nichts.</div>'}
   ${staffBox(id)}
   ${adm&&placeAllowed(id)?`<details class="mgmt"><summary>Ort bearbeiten</summary>
@@ -2043,6 +2079,8 @@ document.addEventListener('click',e=>{
   else if(d.del){if(t.dataset.sure){removeItem(d.del)}else{t.dataset.sure='1';t.textContent='Wirklich löschen?'}}
   else if(d.chk){insp.checks[d.chk]=d.v;if(d.v==='bad'&&insp.result==='pass')insp.result='fail';drawInsp()}
   else if(d.res){insp.result=d.res;drawInsp()}
+  else if(d.ginsp)groupInspForm(d.ginsp);
+  else if(d.gall!==undefined){document.querySelectorAll('.gichk').forEach(x=>x.checked=d.gall==='1');ginspCount()}
   else if(d.act==='close')closePanel();
   else if(d.act==='new'){rcptCtx=null;editForm(null)}
   else if(d.act==='camera')startCamera(null,scanMode!=='find');
@@ -2070,6 +2108,7 @@ document.addEventListener('change',e=>{const t=e.target;
   if(t.id==='outat'){basket.at=t.value;saveBasket();return}
   if(t.dataset.upvis){const uid=t.dataset.upvis,nv={hide:hideSet.hide,u:{...hideSet.u}};if(t.value)nv.u[uid]=t.value;else delete nv.u[uid];t.disabled=true;sb.from(T_SET).upsert({key:'hide_other_places',value:nv}).then(({error})=>{t.disabled=false;if(error){render();return toast(dbErr(error))}hideSet=nv;hideOthers=hideFor(user.id);toast('Gespeichert');render()});return}
   if(t.dataset.act==='hideothers'){const v=!hideSet.hide,nv={hide:v,u:{...hideSet.u}};sb.from(T_SET).upsert({key:'hide_other_places',value:nv}).then(({error})=>{if(error)return toast(dbErr(error));hideSet=nv;hideOthers=hideFor(user.id);toast(v?'Andere Standorte werden für Beschränkte ausgeblendet':'Beschränkte sehen alle Standorte (nur ansehen)');render()});return}
+  if(t.classList&&t.classList.contains('gichk')){ginspCount();return}
   if(t.id==='tk-psel'){const w=$('#tk-pneww');w.hidden=t.value!=='__new';if(!w.hidden)$('#tk-pnew').focus();return}
   if(t.id==='f-isqty'){const w=$('#f-qtyw');if(w)w.hidden=!t.checked;const mw=$('#f-multiw');if(mw)mw.hidden=t.checked;if(t.checked){const q=$('#f-qty');if(q&&!q.value)q.value='0'}return}
   if(t.dataset.bq){const it=items.find(i=>i.id===t.dataset.bq);if(it){basket.q[it.id]=Math.max(1,Math.min(it.qty,parseInt(t.value,10)||1));t.value=basket.q[it.id];saveBasket()}return}
@@ -2172,6 +2211,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
     btn.disabled=false;}
   else if(f.id==='phform'){const id=f.dataset.id,cap=$('#ph-cap').value.trim();const p=photos.find(x=>x.id===id);if(!p)return;p.caption=cap;
     const {error}=await sb.from(T_PH).update({caption:cap}).eq('id',id);toast(error?dbErr(error):'Bemerkung gespeichert');if(openId)showItem(openId);return}
+  else if(f.id==='ginspf'){await groupInspSave(f)}
   else if(f.id==='inspf'){const it=items.find(i=>i.id===insp.id);if(!it)return;
     const by=$('#i-by').value.trim();if(!by){$('#i-by').focus();return toast('Bitte sachkundige Person angeben')}
     ls.set('pb.by',by);

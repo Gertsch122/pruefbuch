@@ -623,3 +623,11 @@ small.warn{display:block;color:var(--lent);font-weight:600}
 
 /* Teil löschen: eigener, gut sichtbarer Bereich unter den Aktionen */
 .delzone{margin:18px 0 4px;padding-top:14px;border-top:1px dashed var(--line,#ddd)}
+
+/* Sammelprüfung */
+.h3row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.h3row .h3s{margin-right:auto}
+.glist{max-height:46vh;overflow:auto;border-top:1px solid var(--line)}
+.row.gl{grid-template-columns:auto minmax(0,1fr) auto;cursor:pointer}
+.row.gl .meta{display:block}
+.row.gl input{width:20px;height:20px}
