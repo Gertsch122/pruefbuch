@@ -222,8 +222,9 @@ Bilder aus dem Internet werden nur verlinkt; verschwindet das Bild beim Anbieter
 ## Mehrere gleiche Teile auf einmal anlegen
 
 Im Formular „Neue Ausrüstung“ (auch im Wareneingang) bei **Anzahl gleiche Teile** z. B. 15 eintragen. Es entstehen 15 einzelne Teile,
-jedes einzeln verschiebbar und im Bestand sichtbar. Ohne Liste bekommen alle die Seriennummer von oben und Etiketten mit -01 … -15.
-Mit der Liste „Seriennummern, eine pro Zeile“ (z. B. nacheinander scannen) bekommt jedes Teil seine eigene Nummer.
+jedes einzeln verschiebbar und im Bestand sichtbar. Die Seriennummer oben gilt für alle (eine Serie), die Etiketten werden -01 … -15.
+Nur wenn die Nummern verschieden sind, die Liste darunter ausfüllen (eine pro Zeile, z. B. nacheinander scannen).
+Auch ein einzelnes neues Teil darf dieselbe Seriennummer wie ein vorhandenes haben, es bekommt dann ein eigenes Etikett.
 Im Wareneingang werden alle 15 mit der Lieferung verknüpft.
 
 ## Mengenartikel (Stückzahl statt Seriennummer)

@@ -770,12 +770,12 @@ function editForm(it,code,tpl){
   $('#f-name').focus();
 }
 function multiBlock(){
-  return `<div class="l multibox" id="f-multiw"><label class="l" style="margin:0">Anzahl gleiche Teile<input id="f-cnt" type="number" min="1" max="500" step="1" inputmode="numeric" value="1"></label><small class="hint">Bei mehr als 1 wird jedes Stück ein eigenes Teil: einzeln verschiebbar, ausgebbar und prüfbar.</small>
-  <label class="l" id="f-snw" hidden style="margin-top:6px">Seriennummern, eine pro Zeile (optional)<textarea id="f-sns" rows="4" placeholder="Leer lassen: alle bekommen die Seriennummer oben und Etiketten mit -01, -02 …"></textarea><small class="hint" id="f-snhint"></small></label></div>`;
+  return `<div class="l multibox" id="f-multiw"><label class="l" style="margin:0">Anzahl gleiche Teile<input id="f-cnt" type="number" min="1" max="500" step="1" inputmode="numeric" value="1"></label><small class="hint">Bei mehr als 1 wird jedes Stück ein eigenes Teil: einzeln verschiebbar, ausgebbar und prüfbar. Die Seriennummer oben gilt für alle.</small>
+  <label class="l" id="f-snw" hidden style="margin-top:6px">Nur wenn die Seriennummern verschieden sind: eine pro Zeile<textarea id="f-sns" rows="4" placeholder="Leer lassen: alle bekommen die Seriennummer von oben"></textarea><small class="hint" id="f-snhint"></small></label></div>`;
 }
 function multiUpd(){const c=parseInt($('#f-cnt')?.value,10)||1,w=$('#f-snw');if(!w)return;w.hidden=c<2;
   const L=($('#f-sns').value||'').split(/\n/).map(x=>x.trim()).filter(Boolean).length,h=$('#f-snhint');
-  h.textContent=!L?'':L===c?L+' Seriennummern, passt.':L+' von '+c+' Seriennummern eingetragen.'}
+  h.textContent=!L?'':L===c?L+' Seriennummern, passt.':L===1?'Diese Seriennummer gilt für alle '+c+'.':L>c?L+' Seriennummern, aber Anzahl '+c+'.':L+' von '+c+' eingetragen, die restlichen bekommen die Seriennummer von oben.'}
 function qtyBlock(it,n){
   const b=isBulk(it);
   if(lvl()<3)return b?`<div class="l"><span>Bestand</span><b style="font-weight:400">${it.qty} Stück</b><small class="hint">Über Zubuchen / Entnehmen ändern.</small></div>`:'';
@@ -2099,9 +2099,12 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
     const cnt=!isQ&&f.dataset.new==='true'&&$('#f-cnt')?parseInt($('#f-cnt').value||'1',10):1;
     if(!(cnt>=1&&cnt<=500))return err('Anzahl: 1 bis 500.');
     const sns=cnt>1?($('#f-sns').value||'').split(/\n/).map(x=>x.trim()).filter(Boolean):[];
-    if(sns.length&&sns.length!==cnt)return err(sns.length+' Seriennummern eingetragen, aber Anzahl '+cnt+'. Bitte angleichen oder die Liste leeren.');
+    if(sns.length>cnt)return err(sns.length+' Seriennummern eingetragen, aber nur Anzahl '+cnt+'. Bitte die Anzahl erhöhen.');
+    // gleiche Seriennummer für alle ist erlaubt (eine Serie). Liste füllt von oben, der Rest bekommt die Nummer von oben.
+    const snOf=k=>k<sns.length?sns[k]:(g('serial')||(sns.length===1?sns[0]:''));
+    if(cnt>1&&sns.length>1&&sns.length<cnt&&!g('serial'))return err('Nur '+sns.length+' von '+cnt+' Seriennummern eingetragen. Die restlichen bekommen die Seriennummer von oben, bitte dort eine eintragen.');
     if(!g('name')||(!isQ&&!g('serial')&&!sns.length))return err(isQ?'Bezeichnung ist ein Pflichtfeld.':'Bezeichnung und Seriennummer sind Pflichtfelder.');
-    const tag=g('tag')||g('serial')||(isQ||cnt>1?g('model')||(cnt>1?g('name'):''):'');
+    const tag=g('tag')||g('serial')||sns[0]||(isQ||cnt>1?g('model')||(cnt>1?g('name'):''):'');
     if(!tag)return err('Bitte einen Etikett-Code scannen oder eingeben (bei Mengenartikeln z. B. den Code auf dem Karton).');
     let qn=null;if(isQ){qn=$('#f-qty')?parseInt($('#f-qty').value||'0',10):old0?.qty??0;if(!(qn>=0))return err('Bestand: ganze Zahl ab 0.')}
     const iv=parseInt(g('interval'),10)||12;if(iv<1||iv>60)return err('Prüfintervall: 1 bis 60 Monate.');
@@ -2110,18 +2113,22 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
     if(lvl()>=3){const w=await readLoc();if(w===false)return err('Person konnte nicht angelegt werden.');it.placeId=w.placeId;it.personId=w.personId}
     if(isQ&&it.personId)return err('Mengenartikel bitte einem Lagerort zuordnen, nicht einer Person.');
     let tags=[tag];
-    if(cnt>1){tags=sns.length&&!g('tag')?sns:freeTags(tag,cnt);if(tags.length<cnt)return err('Keine freien Etikett-Codes gefunden.');
-      const seen=new Set();for(const x of tags){if(seen.has(low(x)))return err('„'+x+'“ steht doppelt in der Liste.');seen.add(low(x));const d=items.find(i=>low(i.tag)===low(x));if(d)return err('Der Etikett-Code „'+x+'“ ist bereits „'+d.name+'“ zugeordnet.')}}
+    if(cnt>1){const ser=Array.from({length:cnt},(_,k)=>snOf(k)),own=new Set(ser.map(low));
+      // eigene Seriennummern als Etikett nur, wenn alle verschieden und noch frei sind, sonst BASIS-01, -02 …
+      tags=!g('tag')&&own.size===cnt&&!items.some(i=>own.has(low(i.tag)))?ser:freeTags(tag,cnt);
+      if(tags.length<cnt)return err('Keine freien Etikett-Codes gefunden.')}
     else{const dup=items.find(i=>i.id!==f.dataset.id&&low(i.tag)===low(tag)&&(!isQ||!isBulk(i)||(!i.transferId&&(i.placeId||'')===(it.placeId||''))));
-     if(dup)return err(isQ&&isBulk(dup)?`„${dup.name}“ gibt es an diesem Ort schon (${dup.qty} Stück). Bitte dort zubuchen.`:`Der Etikett-Code ist bereits „${dup.name}“ zugeordnet.`)}
+     // gleiche Seriennummer wie ein vorhandenes Teil (gleiche Serie): eigenes Etikett SERIE-01 … statt Fehler
+     if(dup&&!isQ&&!g('tag')&&!isBulk(dup)&&f.dataset.new==='true')tags=freeTags(tag,1);
+     else if(dup)return err(isQ&&isBulk(dup)?`„${dup.name}“ gibt es an diesem Ort schon (${dup.qty} Stück). Bitte dort zubuchen.`:`Der Etikett-Code ist bereits „${dup.name}“ zugeordnet.`)}
     if(placeOk0(it.placeId)===false)return err('Du darfst nur Teile an deinen Standorten anlegen: '+myPlacesText());
     if(qtyOk){it.qty=isQ?qn:null;it._qtyEdit=!old0||(old0.qty??null)!==it.qty}
-    it.tag=tag;it.interval=iv;if(!it.category)it.category='Sonstiges';
+    it.tag=tags[0];it.interval=iv;if(!it.category)it.category='Sonstiges';
     it.made=g('made');it.life=parseLife(g('life'));if(Number.isNaN(it.life))return err('Lebensdauer: Anzahl Jahre (1–50) oder „unbegrenzt“ eingeben.');
     let mu=g('manual');if(mu&&!/^https?:\/\//i.test(mu))mu='https://'+mu;if(mu&&!safeUrl(mu))return err('Link zur Gebrauchsanleitung ist ungültig.');it.manual=mu;it.image=($('#f-image')?.value||'').trim();
     SUG.forEach(k=>{const v=(it[k]||'').toLowerCase();if(!v)return;const m=sugVals(k).find(x=>x.toLowerCase()===v);if(m)it[k]=m});
     const btn=f.querySelector('.btn.pri');btn.disabled=true;
-    if(cnt>1){const list=tags.map((x,k)=>({...it,id:k?uuid():it.id,tag:x,serial:sns[k]||it.serial,inspections:[]}));
+    if(cnt>1){const list=tags.map((x,k)=>({...it,id:k?uuid():it.id,tag:x,serial:snOf(k),inspections:[]}));
       const ok=await insertItems(list);btn.disabled=false;if(!ok)return;
       toast(cnt+' einzelne Teile angelegt');const files=pendFiles.edit.map(x=>x.file);if(files.length)for(const x of list)await uploadPhotos(files,x.id);clearPend('edit');
       if(rcptCtx){const tid=rcptCtx;rcptCtx=null;const rows=list.map(x=>({transfer_id:tid,item_id:x.id}));const {error}=await sb.from(T_TI).insert(rows);
