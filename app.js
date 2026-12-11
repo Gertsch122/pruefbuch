@@ -115,12 +115,14 @@ function awayMap(){const away=items.filter(i=>!i.retired&&i.transferId&&i.placeI
 function awayBadge(id,short){const m=awayMap().get(id);if(!m)return '';
   return `<span class="away">${m.l?`<b class="aw-l" title="${m.l} verliehen">${short?'↗ '+m.l:m.l+' verliehen'}</b>`:''}${m.t?`<b class="aw-t" title="${m.t} unterwegs">${short?'→ '+m.t:m.t+' unterwegs'}</b>`:''}</span>`}
 /* ---------- Ordner-Farben und einklappbarer Baum ---------- */
-const PAL=['#2f6fed','#16a34a','#f97316','#9333ea','#dc2626','#0d9488','#ca8a04','#db2777','#8b5e34','#475569'];
-const PAL_N={'#2f6fed':'Blau','#16a34a':'Grün','#f97316':'Orange','#9333ea':'Lila','#dc2626':'Rot','#0d9488':'Türkis','#ca8a04':'Gelb','#db2777':'Pink','#8b5e34':'Braun','#475569':'Grau'};
+const PAL0=['#2f6fed','#16a34a','#f97316','#9333ea','#dc2626','#0d9488','#ca8a04','#db2777','#8b5e34','#475569']; // automatische Farben (unverändert)
+const PAL=[...PAL0,'#ffd600','#facc15','#84cc16','#22c55e','#06b6d4','#0ea5e9','#1e3a8a','#6366f1','#c026d3','#f43f5e','#ff7a00','#7f1d1d','#065f46','#000000'];
+const PAL_N={'#2f6fed':'Blau','#16a34a':'Grün','#f97316':'Orange','#9333ea':'Lila','#dc2626':'Rot','#0d9488':'Türkis','#ca8a04':'Senfgelb','#db2777':'Pink','#8b5e34':'Braun','#475569':'Grau',
+  '#ffd600':'Knallgelb','#facc15':'Gelb','#84cc16':'Hellgrün','#22c55e':'Signalgrün','#06b6d4':'Cyan','#0ea5e9':'Himmelblau','#1e3a8a':'Dunkelblau','#6366f1':'Indigo','#c026d3':'Magenta','#f43f5e':'Rosa','#ff7a00':'Leuchtorange','#7f1d1d':'Weinrot','#065f46':'Dunkelgrün','#000000':'Schwarz'};
 const colorOk=()=>!places.length||'color' in places[0];
 function placeColor(id,n=0){const p=placeById(id);if(!p||n>40)return PAL[0];if(p.color)return p.color;
-  const i=kids(p.parent_id).findIndex(x=>x.id===id);if(!p.parent_id)return PAL[Math.max(0,i)%PAL.length];
-  const pi=Math.max(0,PAL.indexOf(placeColor(p.parent_id,n+1)));return PAL[(pi+1+Math.max(0,i))%PAL.length]}
+  const i=kids(p.parent_id).findIndex(x=>x.id===id);if(!p.parent_id)return PAL0[Math.max(0,i)%PAL0.length];
+  const pi=Math.max(0,PAL0.indexOf(placeColor(p.parent_id,n+1)));return PAL0[(pi+1+Math.max(0,i))%PAL0.length]}
 let treeOpen=new Set();try{treeOpen=new Set(JSON.parse(localStorage.getItem('pb.open')||'[]'))}catch(e){}
 const saveOpen=()=>{try{localStorage.setItem('pb.open',JSON.stringify([...treeOpen]))}catch(e){}};
 let treeQ='';
@@ -131,10 +133,10 @@ function adminTree(pid=null,d=0){
     return `<li><div class="pnode${d?'':' top'}${hit?' hit':''}" style="--c:${placeColor(p.id)}">${sub.length?`<button class="tg" data-tog="${esc(p.id)}" aria-expanded="${open}" aria-label="${open?'Zuklappen':'Aufklappen'}"></button>`:'<span class="tg none"></span>'}<button class="nm" data-place="${esc(p.id)}">${esc(p.name)}</button>${awayBadge(p.id)}<span class="cnt">${n} Teil${n===1?'':'e'}${sub.length&&!open?' · '+sub.length+' Ordner':''}</span>${lvl()>=3&&placeAllowed(p.id)?`<button class="padd2" data-act="addsub" data-id="${esc(p.id)}" title="Unterordner in „${esc(p.name)}“ anlegen" aria-label="Unterordner in ${esc(p.name)} anlegen">+</button>`:''}</div>${sub.length&&open?adminTree(p.id,d+1):''}</li>`}).join('')}</ul>`}
 function colorBox(id){const p=placeById(id);if(!p||lvl()<3||!placeAllowed(id))return '';
   if(!colorOk())return '<p class="hint">Farben wählen geht, sobald die aktuelle mengen-standorte.sql in Supabase ausgeführt wurde.</p>';
-  return `<div class="colpick"><span>Farbe</span>${PAL.map(c=>`<button class="sw" style="--c:${c}" data-setcol="${c}" data-id="${esc(id)}" aria-pressed="${p.color===c}" title="${PAL_N[c]}" aria-label="${PAL_N[c]}"></button>`).join('')}<button class="btn sm${p.color?'':' on'}" data-setcol="auto" data-id="${esc(id)}" aria-pressed="${!p.color}">Automatisch</button></div>`}
+  return `<div class="colpick"><span>Farbe</span>${PAL.map(c=>`<button class="sw" style="--c:${c}" data-setcol="${c}" data-id="${esc(id)}" aria-pressed="${p.color===c}" title="${PAL_N[c]}" aria-label="${PAL_N[c]}"></button>`).join('')}<label class="btn sm colfree${p.color&&!PAL.includes(p.color)?' on':''}" title="Beliebige Farbe wählen"${p.color&&!PAL.includes(p.color)?` style="--c:${p.color}"`:''}><i></i>Eigene …<input type="color" data-colfree="${esc(id)}" value="${p.color||'#ffd600'}"></label><button class="btn sm${p.color?'':' on'}" data-setcol="auto" data-id="${esc(id)}" aria-pressed="${!p.color}">Automatisch</button></div>`}
 async function setPlaceColor(id,c){const p=placeById(id);if(!p)return;const v=c==='auto'?null:c;
   const {error}=await sb.from(T_PL).update({color:v}).eq('id',id);if(error)return toast(dbErr(error));
-  p.color=v;toast(v?'Farbe: '+PAL_N[v]:'Farbe automatisch');render();showPlace(id)}
+  p.color=v;toast(v?'Farbe: '+(PAL_N[v]||v):'Farbe automatisch');render();showPlace(id)}
 /* ---------- Anordnung „Einfach“ (Vorschau): Kacheln, Ordnerbaum, Menü unten ---------- */
 const isNeu=()=>document.documentElement.dataset.ui==='neu';
 const ICO={scan:'<path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3"/><path d="M7 12h10"/>',check:'<path d="M9 11l3 3 8-8"/><path d="M20 12v7a1 1 0 01-1 1H5a1 1 0 01-1-1V5a1 1 0 011-1h11"/>',out:'<path d="M3 7h13v10H3z"/><path d="M16 10h3l2 3v4h-5"/><circle cx="7" cy="18" r="1.6"/><circle cx="18" cy="18" r="1.6"/>',list:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/>',truck:'<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 19h16"/>',box:'<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',plus:'<path d="M12 5v14M5 12h14"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',lent:'<path d="M7 17L17 7M9 7h8v8"/>'};
@@ -2144,6 +2146,7 @@ document.addEventListener('change',e=>{const t=e.target;
   if(t.dataset.upvis){const uid=t.dataset.upvis,nv={hide:hideSet.hide,u:{...hideSet.u}};if(t.value)nv.u[uid]=t.value;else delete nv.u[uid];t.disabled=true;sb.from(T_SET).upsert({key:'hide_other_places',value:nv}).then(({error})=>{t.disabled=false;if(error){render();return toast(dbErr(error))}hideSet=nv;hideOthers=hideFor(user.id);toast('Gespeichert');render()});return}
   if(t.dataset.act==='hideothers'){const v=!hideSet.hide,nv={hide:v,u:{...hideSet.u}};sb.from(T_SET).upsert({key:'hide_other_places',value:nv}).then(({error})=>{if(error)return toast(dbErr(error));hideSet=nv;hideOthers=hideFor(user.id);toast(v?'Andere Standorte werden für Beschränkte ausgeblendet':'Beschränkte sehen alle Standorte (nur ansehen)');render()});return}
   if(t.classList&&t.classList.contains('gichk')){ginspCount();return}
+  if(t.dataset.colfree){setPlaceColor(t.dataset.colfree,t.value.toLowerCase());return}
   if(t.id==='pplace'&&t.dataset.pid){t.disabled=true;setPersonPlace(t.dataset.pid,t.value).then(ok=>{t.disabled=false;if(ok){toast(t.value?'Standort: '+pathText(t.value):'Standort entfernt');render();showPerson(t.dataset.pid)}});return}
   if(t.id==='tk-psel'){const w=$('#tk-pneww');w.hidden=t.value!=='__new';if(!w.hidden)$('#tk-pnew').focus();return}
   if(t.id==='f-isqty'){const w=$('#f-qtyw');if(w)w.hidden=!t.checked;const mw=$('#f-multiw');if(mw)mw.hidden=t.checked;if(t.checked){const q=$('#f-qty');if(q&&!q.value)q.value='0'}return}

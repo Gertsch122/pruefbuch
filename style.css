@@ -637,3 +637,8 @@ small.warn{display:block;color:var(--lent);font-weight:600}
 .pplist>summary::-webkit-details-marker{display:none}
 .pplist>summary::after{content:" ▾";color:var(--mut)}
 .pplist:not([open])>summary::after{content:" ▸"}
+/* eigene Ordnerfarbe */
+.colfree{position:relative;display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.colfree i{width:16px;height:16px;border-radius:50%;background:conic-gradient(#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)}
+.colfree[style] i{background:var(--c)}
+.colfree input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
