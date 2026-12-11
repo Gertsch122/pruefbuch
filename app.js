@@ -52,7 +52,9 @@ const pathText=id=>chainOf(id).map(p=>p.name).join(' › ');
 function subtree(id){const out=new Set([id]);let grow=true;while(grow){grow=false;for(const p of places)if(p.parent_id&&out.has(p.parent_id)&&!out.has(p.id)){out.add(p.id);grow=true}}return out}
 const personById=id=>people.find(p=>p.id===id)||null;
 const personName=id=>personById(id)?.name||'';
-const whereText=it=>it.personId?'Person: '+personName(it.personId):it.placeId?pathText(it.placeId):'';
+const whereText=it=>it.personId?'Person: '+personName(it.personId)+(personById(it.personId)?.place_id&&placeById(personById(it.personId).place_id)?' · '+pathText(personById(it.personId).place_id):''):it.placeId?pathText(it.placeId):'';
+// „Zuhause“ eines Teils: sein Ort, bei persönlich zugewiesenen Teilen der Standort der Person
+const homeOf=i=>i.personId?(personById(i.personId)?.place_id||null):i.placeId;
 const itemsAt=id=>{const st=subtree(id);return items.filter(i=>!i.personId&&i.placeId&&st.has(i.placeId))};
 const itemsOf=id=>items.filter(i=>i.personId===id);
 const placeLink=id=>APP_URL+'?ort='+encodeURIComponent(id);
@@ -144,7 +146,7 @@ function renderTiles(){
 function renderTree(){
   const box=$('#invtree');if(!box)return;if(!isNeu()){box.innerHTML='';return}
   const act=items.filter(i=>!i.retired);
-  const cnt=id=>{const t=subtree(id);return act.filter(i=>i.placeId&&!i.personId&&t.has(i.placeId)).length};
+  const cnt=id=>{const t=subtree(id);return act.filter(i=>{const h=homeOf(i);return h&&t.has(h)}).length};
   const cur=personF&&personF.startsWith('__')?personF:placeF;
   const B=(id,name,n,d,col)=>`<button class="tn${cur===id?' on':''}" data-tree="${esc(id)}" style="--d:${d}${col?';--c:'+col:''}"><span>${col?'<i class="dot"></i>':''}${esc(name)}</span>${col?awayBadge(id,true):''}<em>${n}</em></button>`;
   const selChain=new Set(placeById(placeF)?chainOf(placeF).map(x=>x.id):[]);
@@ -195,10 +197,10 @@ function renderOverview(){
 /* ---------- Inventar ---------- */
 const FILTERS=[['alle','Alle aktiven'],['over','Überfällig / offen'],['soon','Bald fällig'],['lock','Gesperrt / abgelaufen'],['ok','Einsatzbereit'],['ret','Ausgemustert']];
 function visible(){
-  const q=query.trim().toLowerCase();
+  const q=query.trim().toLowerCase(),PS=placeF&&placeF!=='__none'?subtree(placeF):null;
   return items.filter(i=>{const g=grp(status(i).k);
     if(filter==='alle'?g==='ret':g!==filter)return false;
-    if(placeF==='__none'){if(i.placeId||i.personId)return false}else if(placeF&&(i.personId||!i.placeId||!subtree(placeF).has(i.placeId)))return false;
+    if(placeF==='__none'){if(i.placeId||i.personId)return false}else if(PS){const h=homeOf(i);if(!h||!PS.has(h))return false}
     if(personF==='__unsorted'){if(!isUnsorted(i))return false}else if(personF==='__lent'){if(!isLent(i))return false}else if(personF==='__transit'){if(!isTransit(i))return false}else if(personF==='__any'){if(!i.personId)return false}else if(personF&&i.personId!==personF)return false;
     return !q||[i.name,i.serial,i.tag,i.batch,whereText(i),lentText(i),i.category,i.maker,i.model].join(' ').toLowerCase().includes(q)})
    .sort((a,b)=>a.name.localeCompare(b.name,'de'));
@@ -218,7 +220,7 @@ function renderInventory(){
   $('#bulk').hidden=!sel.size;$('#bulkn').textContent=sel.size+' ausgewählt';
   const all=v.length&&v.every(i=>sel.has(i.id));
   $('#tbl').innerHTML=v.length?`<thead><tr><th><input type="checkbox" id="selall" aria-label="Alle auswählen" ${all?'checked':''}></th><th>Ausrüstung</th><th>Kategorie</th><th>Ort / Person</th><th>Nächste Prüfung</th><th>Status</th></tr></thead><tbody>`+
-    v.map(i=>{const s=status(i);return `<tr class="${sel.has(i.id)?'sel':''}"><td data-l="Auswahl"><input type="checkbox" data-sel="${esc(i.id)}" ${sel.has(i.id)?'checked':''} aria-label="Auswählen"></td><td data-l="Ausrüstung"><span class="nmimg">${symHtml(i.image,'ithumb')}<span><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}</button><small>${esc(sn(i))}${i.maker?' · '+esc(i.maker):''}</small></span></span></td><td data-l="Kategorie">${esc(i.category)}</td><td data-l="Ort / Person"><span>${i.personId?`<small>Person</small>${esc(personName(i.personId))}`:esc(pathText(i.placeId)||'–')}${i.transferId?`<small class="warn">${esc(lentText(i))}</small>`:isUnsorted(i)?'<small class="warn">noch einzuräumen</small>':''}</span></td><td data-l="Nächste Prüfung" class="nowrap">${s.due?fmt(s.due):s.k==='new'?'vor Erstnutzung':'–'}</td><td data-l="Status">${pill(s)}${isTransit(i)?' <span class="pill p-new">Unterwegs</span>':i.transferId?' <span class="pill p-lent">Verliehen</span>':''}</td></tr>`}).join('')+'</tbody>'
+    v.map(i=>{const s=status(i);return `<tr class="${sel.has(i.id)?'sel':''}"><td data-l="Auswahl"><input type="checkbox" data-sel="${esc(i.id)}" ${sel.has(i.id)?'checked':''} aria-label="Auswählen"></td><td data-l="Ausrüstung"><span class="nmimg">${symHtml(i.image,'ithumb')}<span><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}</button><small>${esc(sn(i))}${i.maker?' · '+esc(i.maker):''}</small></span></span></td><td data-l="Kategorie">${esc(i.category)}</td><td data-l="Ort / Person"><span>${i.personId?`<small>Person</small>${esc(personName(i.personId))}${homeOf(i)&&placeById(homeOf(i))?`<small>${esc(pathText(homeOf(i)))}</small>`:''}`:esc(pathText(i.placeId)||'–')}${i.transferId?`<small class="warn">${esc(lentText(i))}</small>`:isUnsorted(i)?'<small class="warn">noch einzuräumen</small>':''}</span></td><td data-l="Nächste Prüfung" class="nowrap">${s.due?fmt(s.due):s.k==='new'?'vor Erstnutzung':'–'}</td><td data-l="Status">${pill(s)}${isTransit(i)?' <span class="pill p-new">Unterwegs</span>':i.transferId?' <span class="pill p-lent">Verliehen</span>':''}</td></tr>`}).join('')+'</tbody>'
     :`<tbody><tr><td><div class="empty">Keine Treffer. ${query?'Suche anpassen oder ':''}<button class="btn sm need3" data-act="new">Ausrüstung anlegen</button></div></td></tr></tbody>`;
   if(v.some(i=>i.image&&i.image.startsWith('sb:')))fillThumbs($('#tbl'));
   renderTree();
