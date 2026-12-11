@@ -46,7 +46,19 @@ const safeUrl=u=>/^https?:\/\/[^\s"'<>]+$/i.test(u||'')?u:'';
 const maxDepth=()=>30; // beliebig viele Ebenen (Sicherheitsgrenze wie in der Datenbank)
 const levelName=i=>String(levels[i]||'').trim()||('Ebene '+(i+1));
 const placeById=id=>places.find(p=>p.id===id)||null;
-const kids=pid=>places.filter(p=>(p.parent_id||null)===(pid||null)).sort((a,b)=>a.name.localeCompare(b.name,'de',{numeric:true}));
+// Reihenfolge der Standorte (Einstellung „place_order“: Liste von Ort-IDs). Ohne Einstellung: HQ, Wien, Graz, Linz, Innsbruck, dann alphabetisch
+let placeOrder=null,ordOpen=false;document.addEventListener('toggle',e=>{if(e.target.classList?.contains('ordbox'))ordOpen=e.target.open},true);const ORDER0=['hq','wien','graz','linz','innsbruck'];
+const pRank=p=>{if(placeOrder){const k=placeOrder.indexOf(p.id);return k<0?1e6:k}if(p.parent_id)return 1e6;const k=ORDER0.indexOf(low(p.name.trim()));return k<0?1e6:k};
+const kids=pid=>places.filter(p=>(p.parent_id||null)===(pid||null)).sort((a,b)=>pRank(a)-pRank(b)||a.name.localeCompare(b.name,'de',{numeric:true}));
+async function moveOrder(id,dir){
+  const p=placeById(id);if(!p)return;const sib=kids(p.parent_id||null),i=sib.findIndex(x=>x.id===id),j=i+dir;if(j<0||j>=sib.length)return;
+  [sib[i],sib[j]]=[sib[j],sib[i]];
+  // alle Ebenen behalten ihre bisherige Reihenfolge, diese Geschwister werden neu eingetragen
+  const keep=(placeOrder||[]).filter(x=>!sib.some(s0=>s0.id===x)),tops=placeOrder?null:kids(null).map(x=>x.id);
+  const nv=[...(tops&&p.parent_id?tops:[]),...keep,...sib.map(x=>x.id)].filter((x,k,a)=>a.indexOf(x)===k);
+  const {error}=await sb.from(T_SET).upsert({key:'place_order',value:nv});if(error)return toast(dbErr(error));
+  placeOrder=nv;ordOpen=true;render();if($('#ov').classList.contains('on')&&$('#panel [data-ord]'))showPlace(id);
+}
 function chainOf(id){const c=[];let p=placeById(id),n=0;while(p&&n++<40){c.unshift(p);p=placeById(p.parent_id)}return c}
 const pathText=id=>chainOf(id).map(p=>p.name).join(' › ');
 function subtree(id){const out=new Set([id]);let grow=true;while(grow){grow=false;for(const p of places)if(p.parent_id&&out.has(p.parent_id)&&!out.has(p.id)){out.add(p.id);grow=true}}return out}
@@ -991,6 +1003,7 @@ function renderAdmin(){
 
     h=`<p class="sub">Ebenen: ${levels.map((x,i)=>esc(levelName(i))).join(' › ')} › … – beliebig tief. Auf einen Ort tippen zum Anlegen von Unterordnern, Umbenennen, Verschieben, Löschen oder für das QR-Etikett.</p>
     ${limited()?`<p class="sub">Du verwaltest: <b>${esc(myPlacesText())}</b></p>`:`<form class="inrow addrow" id="addtop"><input id="addtopname" placeholder="Neuer ${esc(levelName(0))} (mehrere mit Komma)" aria-label="Name"><button class="btn pri sm">+ ${esc(levelName(0))}</button></form>`}
+    ${!limited()&&kids(null).length>1?`<details class="mgmt ordbox"${ordOpen?' open':''}><summary>Reihenfolge der ${esc(levelName(0))}e</summary>${kids(null).map((x,k,a)=>`<div class="row ordrow" style="grid-template-columns:minmax(0,1fr) auto auto"><span><b>${k+1}.</b> ${esc(x.name)}</span><button class="btn sm" data-ord="${esc(x.id)}" data-dir="-1" ${k?'':'disabled'} aria-label="nach oben">▲</button><button class="btn sm" data-ord="${esc(x.id)}" data-dir="1" ${k<a.length-1?'':'disabled'} aria-label="nach unten">▼</button></div>`).join('')}<p class="hint">Gilt für alle: Inventar, Verwaltung und alle Auswahllisten.</p></details>`:''}
     ${places.length?`<div class="treebar"><input type="search" id="treeq" placeholder="Ordner suchen …" value="${esc(treeQ)}" aria-label="Ordner suchen"><button class="btn sm" data-tog="__all1">Alle aufklappen</button><button class="btn sm" data-tog="__all0">Alle einklappen</button></div>`:''}
     <div id="ptree">${adminTree()||(places.length?'<p class="sub">Kein Ordner gefunden.</p>':'<div class="empty">Noch keine Orte angelegt.</div>')}</div>
     ${places.length?`<div class="acts" style="margin-top:18px"><button class="btn sm" data-act="printallplaces">QR-Etiketten aller Orte drucken</button></div>`:''}`;
@@ -1834,6 +1847,7 @@ async function loadAll(){
   items=data.map(fromRow);places=pl.data||[];people=pe.data||[];team=tm?.data||[];
   const lv=(st.data||[]).find(x=>x.key==='levels');if(lv&&Array.isArray(lv.value))levels=lv.value;
   lastBackup=(st.data||[]).find(x=>x.key==='last_backup')?.value||null;
+  {const po=(st.data||[]).find(x=>x.key==='place_order')?.value;placeOrder=Array.isArray(po)?po:null}
   {const hv=(st.data||[]).find(x=>x.key==='hide_other_places')?.value;hideSet=hv&&typeof hv==='object'&&!Array.isArray(hv)?{hide:hv.hide===true,u:hv.u&&typeof hv.u==='object'?{...hv.u}:{}}:{hide:hv===true,u:{}};hideOthers=hideFor(user.id)}
   const first=!loaded;loaded=true;if(first)route(location.hash.slice(1));render();
   if(pendingCode){const c=pendingCode;pendingCode=null;try{sessionStorage.removeItem('pb.teil')}catch(e){}doScan(c);const it=findCode(c);if(it)showItem(it.id)}
@@ -2100,6 +2114,7 @@ document.addEventListener('click',e=>{
   else if(d.chk){insp.checks[d.chk]=d.v;if(d.v==='bad'&&insp.result==='pass')insp.result='fail';drawInsp()}
   else if(d.res){insp.result=d.res;drawInsp()}
   else if(d.ginsp)groupInspForm(d.ginsp);
+  else if(d.ord){t.disabled=true;moveOrder(d.ord,+d.dir)}
   else if(d.gall!==undefined){document.querySelectorAll('.gichk').forEach(x=>x.checked=d.gall==='1');ginspCount()}
   else if(d.act==='close')closePanel();
   else if(d.act==='new'){rcptCtx=null;editForm(null)}

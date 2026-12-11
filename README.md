@@ -219,6 +219,11 @@ Das Bild erscheint in der Teil-Ansicht, im Inventar und beim Scannen. „Weitere
 Bilder aus dem Internet werden nur verlinkt; verschwindet das Bild beim Anbieter, fehlt es auch hier. Hochgeladene Bilder liegen im eigenen Speicher.
 
 
+## Reihenfolge der Standorte
+
+Standard: HQ, Wien, Graz, Linz, Innsbruck, danach alle anderen alphabetisch. Ändern: Verwaltung → Orte → „Reihenfolge der Standorte“
+mit ▲ ▼. Gilt für alle Benutzer, im Inventar, in der Verwaltung und in allen Auswahllisten.
+
 ## Personen einem Standort zuordnen
 
 Einmal `supabase/personen-standort.sql` im Supabase SQL Editor ausführen.
