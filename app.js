@@ -803,6 +803,7 @@ function showSug(inp){hideSug();const k=inp.dataset.sug;if(!k)return;const q=inp
 function pickSug(btn){const inp=btn.closest('.sugw')?.querySelector('input');if(!inp)return;inp.value=btn.dataset.sugv;hideSug();
   if(inp.id==='f-name'||inp.id==='f-model')applyTemplate(inp.id.slice(2),inp.value);
   if(inp.id==='f-life')recalcExpiry();
+  if(inp.id==='f-person')syncPPlace();
   inp.focus()}
 /* Lebensdauer bis = Herstelldatum + Jahre (nur solange nicht von Hand eingetragen) */
 function recalcExpiry(init){const f=$('#editf');if(!f)return;const h=$('#f-exphint'),made=$('#f-made').value,L=parseLife($('#f-life').value);
@@ -924,13 +925,27 @@ async function createPlaces(text,parent){
   if(error){toast(/Ebenen/.test(error.message||'')?error.message:/duplicate|23505/.test((error.code||'')+(error.message||''))?'Einen dieser Namen gibt es hier schon.':dbErr(error));return false}
   places.push(...rows);toast(rows.length+' Ordner angelegt'+(rows.length<names.length?' ('+(names.length-rows.length)+' gab es schon)':''));return true;
 }
-async function ensurePerson(name){
+/* Personen gehören zu einem Standort / Ordner (pb_people.place_id) */
+const PP_SQL='Für Personen-Standorte bitte supabase/personen-standort.sql in Supabase ausführen.';
+const ppErr=e=>/place_id/.test((e&&e.message)||'');
+// im Formular: bekannte Person gewählt -> deren Standort vorbelegen
+function syncPPlace(){const n=$('#f-person')?.value.trim(),s0=$('#f-pplace');if(!s0||!n)return;const p=people.find(x=>low(x.name)===low(n));if(p&&p.place_id&&placeById(p.place_id))s0.value=p.place_id}
+const peopleAt=id=>{const S=subtree(id);return people.filter(p=>p.place_id&&S.has(p.place_id))};
+const personPlaceSel=(sid,sel)=>`<select id="${sid}"><option value="">– kein Standort –</option>${placeOptions(sel||'',null,true)}</select>`;
+async function setPersonPlace(pid,place){
+  const p=personById(pid);if(!p)return false;place=place||null;if((p.place_id||null)===place)return true;
+  const {error}=await sb.from(T_PE).update({place_id:place}).eq('id',pid);
+  if(error){toast(ppErr(error)?PP_SQL:dbErr(error));return false}
+  p.place_id=place;return true;
+}
+async function ensurePerson(name,place){
   name=name.trim();if(!name)return null;
-  const ex=people.find(p=>low(p.name)===low(name));if(ex)return ex;
-  const row={id:uuid(),name};
-  const {error}=await sb.from(T_PE).insert(row);
+  const ex=people.find(p=>low(p.name)===low(name));if(ex){if(place!==undefined&&place&&!ex.place_id)await setPersonPlace(ex.id,place);return ex}
+  const row={id:uuid(),name};if(place)row.place_id=place;
+  let {error}=await sb.from(T_PE).insert(row);
+  if(error&&ppErr(error)){delete row.place_id;({error}=await sb.from(T_PE).insert(row));if(!error)toast(PP_SQL)}
   if(error){toast(dbErr(error));return false}
-  people.push(row);toast('Person „'+name+'“ angelegt');return row;
+  people.push(row);toast('Person „'+name+'“ angelegt'+(row.place_id?' ('+pathText(row.place_id)+')':''));return row;
 }
 /* Block „Wo ist das Teil?“ im Formular */
 function locBlock(it){
@@ -939,11 +954,12 @@ function locBlock(it){
   return `<fieldset class="loc w" id="locbox" data-mode="${mode}"><legend>Wo ist das Teil?</legend>
   <div class="seg" role="group" aria-label="Ort oder Person"><button type="button" data-locmode="place" aria-pressed="${mode==='place'}">Lagerort</button><button type="button" data-locmode="person" aria-pressed="${mode==='person'}">Persönlich zugewiesen</button></div>
   <div class="locp" ${mode==='place'?'':'hidden'}>${ppHtml('f',it.placeId)}</div>
-  <div class="locq" ${mode==='person'?'':'hidden'}><label class="l">Name der Person<span class="sugw"><input id="f-person" type="text" value="${esc(personName(it.personId))}" data-sug="person" autocomplete="off" placeholder="Name eingeben oder auswählen"></span></label><small class="hint">Neue Namen werden beim Speichern angelegt.</small></div></fieldset>`;
+  <div class="locq" ${mode==='person'?'':'hidden'}><label class="l">Name der Person<span class="sugw"><input id="f-person" type="text" value="${esc(personName(it.personId))}" data-sug="person" autocomplete="off" placeholder="Name eingeben oder auswählen"></span></label><small class="hint">Neue Namen werden beim Speichern angelegt.</small>
+  <label class="l" style="margin-top:8px">Die Person gehört zu (Standort / Ordner)${personPlaceSel('f-pplace',personById(it.personId)?.place_id)}</label><small class="hint">Dort erscheint sie unter „Personen hier“.</small></div></fieldset>`;
 }
 async function readLoc(){
   const box=$('#locbox');if(!box)return {placeId:null,personId:null};
-  if(box.dataset.mode==='person'){const n=$('#f-person').value.trim();if(!n)return {placeId:null,personId:null};const p=await ensurePerson(n);if(p===false)return false;return {placeId:null,personId:p.id}}
+  if(box.dataset.mode==='person'){const n=$('#f-person').value.trim();if(!n)return {placeId:null,personId:null};const pl=$('#f-pplace')?.value||null;const p=await ensurePerson(n,pl);if(p===false)return false;if(p&&pl&&p.place_id!==pl)await setPersonPlace(p.id,pl);return {placeId:null,personId:p.id}}
   return {placeId:ppValue('f'),personId:null};
 }
 
@@ -979,8 +995,8 @@ function renderAdmin(){
   }else if(admTab==='personen'){
     const ps=[...people].sort((a,b)=>a.name.localeCompare(b.name,'de'));
     h=`<p class="sub">Personen, denen Ausrüstung persönlich zugewiesen ist.</p>
-    <form class="inrow addrow" id="addperson"><input id="addpersonname" placeholder="Name der Person" aria-label="Name"><button class="btn pri sm">+ Person</button></form>
-    ${ps.length?ps.map(p=>{const n=itemsOf(p.id).length;return `<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><button class="nm" data-person="${esc(p.id)}">${esc(p.name)}</button><span class="cnt">${n} Teil${n===1?'':'e'}</span></div>`}).join(''):'<div class="empty">Noch keine Personen.</div>'}`;
+    <form class="addrow" id="addperson"><div class="inrow"><input id="addpersonname" placeholder="Name der Person" aria-label="Name"><button class="btn pri sm">+ Person</button></div><label class="l" style="margin-top:6px">Standort (optional)${personPlaceSel('addpersonplace','')}</label></form>
+    ${ps.length?ps.map(p=>{const n=itemsOf(p.id).length;return `<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><button class="nm" data-person="${esc(p.id)}">${esc(p.name)}<span class="meta">${p.place_id&&placeById(p.place_id)?esc(pathText(p.place_id)):'kein Standort'}</span></button><span class="cnt">${n} Teil${n===1?'':'e'}</span></div>`}).join(''):'<div class="empty">Noch keine Personen.</div>'}`;
   }else if(admTab==='team'){
     const own=lvl()>=4,order={pending:0,owner:1,admin:2,editor:3,reader:4,blocked:5};
     const rows=[...team].sort((a,b)=>order[a.role]-order[b.role]||(a.name||a.email).localeCompare(b.name||b.email,'de'));
@@ -1025,6 +1041,7 @@ function showPlace(id){
   ${putPlaceBox(id)}
   ${ks.length||(adm&&d<maxDepth())?`<h3 class="h3s">${esc(levelName(d))}</h3>${ks.map(k=>{const n=itemsAt(k.id).length;return `<div class="row crow" style="grid-template-columns:minmax(0,1fr) auto;--c:${placeColor(k.id)}"><button class="nm" data-place="${esc(k.id)}">${esc(k.name)}${awayBadge(k.id)}</button><span class="cnt">${n}</span></div>`}).join('')}${adm&&d<maxDepth()&&placeAllowed(id)?`<form class="inrow addrow" id="addchild" data-parent="${esc(id)}"><input id="addchildname" placeholder="Neu: ${esc(levelName(d))}, z. B. Regal 1, Regal 2" aria-label="Name"><button class="btn sm pri">Anlegen</button></form><p class="hint addhint">Mehrere auf einmal: mit Komma trennen (Regal A, Regal B, Kühlraum) oder als Bereich (Fach 1-10 legt Fach 1 bis Fach 10 an).</p>`:''}`:''}
   ${(()=>{const aw=its.filter(i=>i.transferId&&!i.retired);return aw.length?`<div class="awnote"><b>Gerade nicht da: ${aw.length} Teil${aw.length===1?'':'e'}</b>${aw.map(i=>`<button class="nm" data-open="${esc(i.id)}">${esc(i.name)}<span class="meta">${esc(lentText(i))}${i.placeId!==id?' · aus '+esc(pathText(i.placeId).split(' › ').slice(d).join(' › ')):''}</span></button>`).join('')}</div>`:''})()}
+  ${(()=>{const pp=peopleAt(id).sort((a,b)=>a.name.localeCompare(b.name,'de'));return pp.length?`<details class="pplist"${pp.length<=6?' open':''}><summary><h3 class="h3s" style="display:inline">Personen hier (${pp.length})</h3></summary>${pp.map(x=>{const xi=itemsOf(x.id),bad=xi.filter(i=>['over','lock','exp','new'].includes(status(i).k)).length;return `<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><button class="nm" data-person="${esc(x.id)}">${esc(x.name)}<span class="meta">${xi.length} Teil${xi.length===1?'':'e'}${x.place_id!==id?' · '+esc(pathText(x.place_id).split(' › ').slice(d).join(' › ')):''}</span></button>${bad?`<span class="pill p-over">${bad} offen</span>`:xi.length?'<span class="pill p-ok">alles ok</span>':''}</div>`}).join('')}</details>`:''})()}
   <div class="h3row"><h3 class="h3s">Teile hier${ks.length?' (mit Unterorten)':''}</h3>${(()=>{const g=its.filter(groupable),nn=g.filter(i=>status(i).k==='new').length;return g.length>1?`<button class="btn sm pri need2" data-ginsp="${esc(id)}">${nn>1?'Erstprüfung für alle ('+nn+')':'Alle prüfen ('+g.length+')'}</button>`:''})()}</div>
   ${its.length?its.sort((a,b)=>a.name.localeCompare(b.name,'de')).map(i=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}<span class="meta">${esc(sn(i))}${i.placeId!==id?' · '+esc(pathText(i.placeId).split(' › ').slice(d).join(' › ')):''}</span>${i.transferId?`<span class="awline ${isTransit(i)?'aw-t':'aw-l'}">${esc(lentText(i))}${loanOf(i)?.due&&isLent(i)?' · zurück bis '+fmt(loanOf(i).due):''}</span>`:''}</button>${pill(status(i))}</div>`).join(''):'<div class="empty">Hier ist noch nichts.</div>'}
   ${staffBox(id)}
@@ -1039,9 +1056,10 @@ function showPlace(id){
 function showPerson(id){
   const p=personById(id);if(!p)return;openId=null;const its=itemsOf(id),adm=lvl()>=3;
   openPanel(`<div class="ph"><h3>${esc(p.name)}</h3><button class="btn sm" data-act="close">Schließen</button></div><div class="pb">
-  <p class="sub" style="margin:0 0 14px">Persönlich zugewiesen · ${its.length} Teil${its.length===1?'':'e'}</p>
+  <p class="sub" style="margin:0 0 10px">${p.place_id&&placeById(p.place_id)?`<button class="linkbtn" data-place="${esc(p.place_id)}">${esc(pathText(p.place_id))}</button> · `:''}Persönlich zugewiesen · ${its.length} Teil${its.length===1?'':'e'}</p>
+  ${adm?`<label class="l" style="margin:0 0 14px">Standort der Person${personPlaceSel('pplace',p.place_id).replace('<select ','<select data-pid="'+esc(id)+'" ')}</label>`:''}
   <div class="acts"><button class="btn pri" data-act="handover" data-id="${esc(id)}" ${its.length?'':'disabled'}>Ausgabeprotokoll drucken</button><button class="btn" data-act="listperson" data-id="${esc(id)}">Im Inventar zeigen</button>${adm?`<button class="btn" data-act="movetoperson" data-id="${esc(id)}">Teile per Scan zuweisen</button>`:''}</div>
-  ${its.length?its.sort((a,b)=>a.name.localeCompare(b.name,'de')).map(i=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}<span class="meta">${esc(i.serial)}</span></button>${pill(status(i))}</div>`).join(''):'<div class="empty">Keine Ausrüstung zugewiesen.</div>'}
+  ${its.length?its.sort((a,b)=>a.name.localeCompare(b.name,'de')).map(i=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}<span class="meta">${esc(sn(i))}</span></button>${pill(status(i))}</div>`).join(''):'<div class="empty">Keine Ausrüstung zugewiesen.</div>'}
   ${adm?`<details class="mgmt"><summary>Person bearbeiten</summary>
     <form class="inrow" id="renperson" data-id="${esc(id)}"><input id="renpersonname" value="${esc(p.name)}" aria-label="Neuer Name"><button class="btn sm pri">Umbenennen</button></form>
     <label class="l">Zusammenführen mit (bei doppelt angelegten Namen)<span class="inrow"><select id="mgperson"><option value="">– Ziel wählen –</option>${people.filter(x=>x.id!==id).sort((a,b)=>a.name.localeCompare(b.name,'de')).map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select><button class="btn sm" data-act="mgperson" data-id="${esc(id)}">Zusammenführen</button></span></label>
@@ -2109,6 +2127,7 @@ document.addEventListener('change',e=>{const t=e.target;
   if(t.dataset.upvis){const uid=t.dataset.upvis,nv={hide:hideSet.hide,u:{...hideSet.u}};if(t.value)nv.u[uid]=t.value;else delete nv.u[uid];t.disabled=true;sb.from(T_SET).upsert({key:'hide_other_places',value:nv}).then(({error})=>{t.disabled=false;if(error){render();return toast(dbErr(error))}hideSet=nv;hideOthers=hideFor(user.id);toast('Gespeichert');render()});return}
   if(t.dataset.act==='hideothers'){const v=!hideSet.hide,nv={hide:v,u:{...hideSet.u}};sb.from(T_SET).upsert({key:'hide_other_places',value:nv}).then(({error})=>{if(error)return toast(dbErr(error));hideSet=nv;hideOthers=hideFor(user.id);toast(v?'Andere Standorte werden für Beschränkte ausgeblendet':'Beschränkte sehen alle Standorte (nur ansehen)');render()});return}
   if(t.classList&&t.classList.contains('gichk')){ginspCount();return}
+  if(t.id==='pplace'&&t.dataset.pid){t.disabled=true;setPersonPlace(t.dataset.pid,t.value).then(ok=>{t.disabled=false;if(ok){toast(t.value?'Standort: '+pathText(t.value):'Standort entfernt');render();showPerson(t.dataset.pid)}});return}
   if(t.id==='tk-psel'){const w=$('#tk-pneww');w.hidden=t.value!=='__new';if(!w.hidden)$('#tk-pnew').focus();return}
   if(t.id==='f-isqty'){const w=$('#f-qtyw');if(w)w.hidden=!t.checked;const mw=$('#f-multiw');if(mw)mw.hidden=t.checked;if(t.checked){const q=$('#f-qty');if(q&&!q.value)q.value='0'}return}
   if(t.dataset.bq){const it=items.find(i=>i.id===t.dataset.bq);if(it){basket.q[it.id]=Math.max(1,Math.min(it.qty,parseInt(t.value,10)||1));t.value=basket.q[it.id];saveBasket()}return}
@@ -2129,7 +2148,7 @@ document.addEventListener('ppchange',e=>{const k=e.target.dataset.pp,v=e.target.
   else if(k==='i'){if(v!==inv.placeId){inv={placeId:v,found:[],extra:[],unknown:[]};saveInv()}renderMode()}});
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target;
   if(f.id==='addtop'||f.id==='addchild'){const inp=f.querySelector('input'),n=inp.value.trim();if(!n)return;const ok=await createPlaces(n,f.dataset.parent||null);if(ok){inp.value='';render();if(f.id==='addchild'){showPlace(f.dataset.parent);$('#addchildname')?.focus()}else $('#addtopname')?.focus()}return}
-  if(f.id==='addperson'){const inp=$('#addpersonname'),n=inp.value.trim();if(!n)return;if(people.some(p=>low(p.name)===low(n)))return toast('Diese Person gibt es schon.');const p=await ensurePerson(n);if(p){inp.value='';render()}return}
+  if(f.id==='addperson'){const inp=$('#addpersonname'),n=inp.value.trim();if(!n)return;const pl=$('#addpersonplace')?.value||null,ex=people.find(p=>low(p.name)===low(n));if(ex){if(pl&&await setPersonPlace(ex.id,pl)){inp.value='';toast('„'+ex.name+'“ gehört jetzt zu '+pathText(pl));render();return}return toast('Diese Person gibt es schon.')}const p=await ensurePerson(n,pl);if(p){inp.value='';render()}return}
   if(f.id==='renplace'){renamePlace(f.dataset.id,$('#renplacename').value);return}
   if(f.id==='renperson'){const id=f.dataset.id,n=$('#renpersonname').value.trim();if(!n)return;const {error}=await sb.from(T_PE).update({name:n}).eq('id',id);if(error)return toast(/duplicate|23505/.test((error.code||'')+(error.message||''))?'Diesen Namen gibt es schon.':dbErr(error));personById(id).name=n;toast('Umbenannt');render();showPerson(id);return}
   if(f.id==='levelsf'){const v=[...f.querySelectorAll('[data-lv]')].map(x=>x.value.trim());while(v.length&&!v[v.length-1])v.pop();const val=v.map((x,i)=>x||'Ebene '+(i+1));if(!val.length)return toast('Mindestens eine Ebene benennen.');
@@ -2224,6 +2243,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
 $('#q').addEventListener('input',e=>{query=e.target.value;renderInventory()});
 document.addEventListener('input',e=>{const t=e.target;
   if(t.id==='tk-n')takeHint();
+  else if(t.id==='f-person')syncPPlace();
   else if(t.id==='f-cnt'||t.id==='f-sns')multiUpd();
   else if(['outwho','outdue','outnote'].includes(t.id)){basket[t.id.slice(3)]=t.value;saveBasket()}
   else if(t.dataset.bq){const n=parseInt(t.value,10);if(n>0){basket.q[t.dataset.bq]=n;saveBasket()}}

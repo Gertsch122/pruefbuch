@@ -783,3 +783,8 @@ end $$;
 alter table public.pb_places add column if not exists color text;
 alter table public.pb_places drop constraint if exists pb_places_color_chk;
 alter table public.pb_places add constraint pb_places_color_chk check (color is null or color ~ '^#[0-9a-fA-F]{6}$');
+
+-- ===================================================================== Personen einem Standort zuordnen
+alter table public.pb_people add column if not exists place_id uuid references public.pb_places(id) on delete set null;
+create index if not exists pb_people_place_idx on public.pb_people (place_id);
+notify pgrst, 'reload schema';

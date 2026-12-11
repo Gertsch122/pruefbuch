@@ -219,6 +219,12 @@ Das Bild erscheint in der Teil-Ansicht, im Inventar und beim Scannen. „Weitere
 Bilder aus dem Internet werden nur verlinkt; verschwindet das Bild beim Anbieter, fehlt es auch hier. Hochgeladene Bilder liegen im eigenen Speicher.
 
 
+## Personen einem Standort zuordnen
+
+Einmal `supabase/personen-standort.sql` im Supabase SQL Editor ausführen.
+- **Wo:** Verwaltung → Personen (beim Anlegen oder in der Person unter „Standort der Person“). Oder beim Zuweisen eines Teils an eine Person: „Die Person gehört zu (Standort / Ordner)“.
+- **Im Ort** (auch in jedem übergeordneten Ort) gibt es dann **„Personen hier“**. Antippen öffnet die Person mit ihrer ganzen Ausrüstung und deren Prüfstatus.
+
 ## Erstprüfung / Sammelprüfung für mehrere Teile
 
 Im Ordner neben „Teile hier“: **„Erstprüfung für alle (N)“** bzw. **„Alle prüfen“**. Teile ankreuzen (Teile mit offener Erstprüfung sind

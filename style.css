@@ -631,3 +631,9 @@ small.warn{display:block;color:var(--lent);font-weight:600}
 .row.gl{grid-template-columns:auto minmax(0,1fr) auto;cursor:pointer}
 .row.gl .meta{display:block}
 .row.gl input{width:20px;height:20px}
+/* Personen hier (im Ort) */
+.pplist{margin:18px 0 0}
+.pplist>summary{cursor:pointer;list-style:none}
+.pplist>summary::-webkit-details-marker{display:none}
+.pplist>summary::after{content:" ▾";color:var(--mut)}
+.pplist:not([open])>summary::after{content:" ▸"}
