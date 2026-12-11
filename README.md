@@ -26,6 +26,9 @@ Prüfungen mit Checkliste dokumentieren und fällige oder gesperrte Teile im Bli
 | `supabase/lieferung-bestaetigen.sql` | Ausgabe mit Empfangsbestätigung und Zuständigen je Standort, danach ausführen |
 | `supabase/symbolbild.sql` | Symbolbild pro Teil, einmal ausführen |
 | `supabase/mengen-standorte.sql` | Mengenartikel mit Stückzahl und Rechte je Standort, als letzte ausführen |
+| `supabase/personen-standort.sql` | Personen einem Standort zuordnen, danach ausführen |
+| `supabase/lebensdauer-erstnutzung.sql` | Lebensdauer wahlweise ab Erstnutzung, danach ausführen |
+| `supabase/rollen-einladen.sql` | Rollen (Ausgabeberechtigter) und zentrale Einladungen, danach ausführen |
 | `supabase/seed.sql` | optional: 13 Beispielteile |
 
 ## Einrichtung
@@ -230,11 +233,41 @@ Einmal `supabase/personen-standort.sql` im Supabase SQL Editor ausführen.
 - **Wo:** Verwaltung → Personen (beim Anlegen oder in der Person unter „Standort der Person“). Oder beim Zuweisen eines Teils an eine Person: „Die Person gehört zu (Standort / Ordner)“.
 - **Im Ort** (auch in jedem übergeordneten Ort) gibt es dann **„Personen hier“**. Antippen öffnet die Person mit ihrer ganzen Ausrüstung und deren Prüfstatus.
 
-## Erstprüfung / Sammelprüfung für mehrere Teile
+## Prüfen (auch mehrere Teile auf einmal)
 
-Im Ordner neben „Teile hier“: **„Erstprüfung für alle (N)“** bzw. **„Alle prüfen“**. Teile ankreuzen (Teile mit offener Erstprüfung sind
-schon angehakt), Datum, Prüfer, Checkliste und Ergebnis einmal eintragen, speichern. Jedes Teil bekommt seine eigene Prüfung im Prüfbuch.
-Ein Teil mit Mangel abhaken und einzeln prüfen.
+Neu beschaffte Teile brauchen keine Erstprüfung: die erste Prüfung ist nach dem Prüfintervall ab Erstnutzung fällig.
+Mehrere Teile auf einmal prüfen: im Ordner „Alle prüfen“, bei einer Person „Alle prüfen“ oder im Inventar Teile ankreuzen → „Prüfen“.
+Ergebnis einmal eintragen. Bei „nicht bestanden“ lassen sich die Teile gleich ausscheiden. Typischer Fall „9 gut, 1 kaputt“:
+erst alle 10 mit „bestanden“ prüfen, dann das kaputte Teil einzeln mit „nicht bestanden“ und „Teil gleich ausscheiden“.
+Die Checkliste ist nur eine aufklappbare Anleitung, sie muss nicht abgehakt werden.
+
+## Bearbeiten-Schalter und Startseite
+
+Oben „✎ Bearbeiten“: Nur wenn er an ist, sieht man Ordner anlegen, umbenennen, verschieben, Farben und die Verwaltung.
+Sonst ist die App reine Benutzung. Die Startseite zeigt eine Begrüßung und die Standorte als Kacheln.
+Neue Standorte bekommen automatisch die Standard-Ordner (Verwaltung → Orte → „Standard-Ordner“; vorbelegt:
+Module, Einsatzfahrzeuge, Seiltechnikturm, Lager). Bei bestehenden Standorten: Standort öffnen → „Standard-Ordner ergänzen“.
+
+## Herstellung und Lebensdauer
+
+Herstellung wird nur als Monat/Jahr erfasst. „Lebensdauer zählt ab“: Herstellung, oder Erstnutzung. Bei Erstnutzung gilt
+höchstens die maximale Lagerdauer (Standard 5 Jahre, Verwaltung → Orte): Lebensdauer ab Erstnutzung, aber spätestens ab
+Herstellung + 5 Jahre.
+
+## Ausgeben, zuweisen, verleihen
+
+Seite „Ausgabe“, drei Arten: **An Standort ausgeben** (Empfangsbestätigung nur, wenn die Teile den Standort wechseln;
+innerhalb eines Standorts wird sofort gebucht), **Persönlich zuweisen** (ohne Bestätigung) und **Verleihen**.
+Teile ohne Scannen hinzufügen: Name oder Seriennummer ins Feld tippen und aus den Treffern wählen, oder im Inventar ankreuzen
+→ „Ausgeben / Zuweisen“. Bei einer Person: „Teile zuweisen“.
+
+## Rollen und Einladen
+
+Gesamtadmin (alles), Standortverantwortlicher (eigene Standorte verwalten, einladen), Ausgabeberechtigter (ausgeben,
+zuweisen, verleihen, umlagern, prüfen; keine Ordner, Einstellungen oder Löschen), Einsatzbeamter (bearbeiten, prüfen),
+Nur lesen. Verwaltung → Team & Rechte → „Person einladen“: E-Mail, Rolle, Standort. Die Person registriert sich mit genau
+dieser E-Mail und hat sofort Zugang. Die App öffnet dafür eine fertige E-Mail im eigenen Mailprogramm. Unten auf jeder Seite:
+„Passwort ändern“.
 
 ## Teile löschen (Admins)
 

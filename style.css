@@ -660,3 +660,10 @@ body:not(.edit) .ed{display:none!important}
 .guide{margin:16px 0 4px;border:1.5px solid var(--line);border-radius:12px;padding:10px 14px}
 .guide>summary{cursor:pointer;font-weight:600;font-size:15px}
 .guide[open]>summary{margin-bottom:8px}
+.found{border:1px solid var(--line);border-radius:12px;padding:8px;margin:8px 0 14px;max-height:340px;overflow:auto}
+.found .row.fr{display:grid;grid-template-columns:minmax(0,1fr) auto;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:8px 4px;cursor:pointer;color:inherit;font:inherit}
+.found .row.fr:hover{background:rgba(127,127,127,.08)}
+.found .row.fr b{font-size:1.3em;padding:0 8px;color:var(--ink)}
+body.iss .noiss{display:none!important}
+.invsites{display:flex;flex-wrap:wrap;gap:4px 16px;border:0;padding:0;margin:0}
+.invsites legend{padding:0;margin-bottom:4px}

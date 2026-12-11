@@ -25,19 +25,29 @@ try{const sp=new URLSearchParams(location.search),q=sp.get('teil'),o=sp.get('ort
 let sb=null, user=null, items=[], loaded=false, filter='alle', query='', sel=new Set(), openId=null, recent=[];
 /* Rechte, Orte, Personen */
 let role='none', owners=0, setupMissing=false, places=[], people=[], team=[], levels=['Standort','Bereich / Fahrzeug','Lagerort / Fach'], placeF='', personF='';
-const LV={owner:4,admin:3,editor:2,reader:1};
-const ROLE_T={owner:'Hauptadmin',admin:'Admin',editor:'Schreiben',reader:'Lesen',pending:'Wartet auf Freigabe',blocked:'Gesperrt',none:'Kein Zugang'};
+const LV={owner:4,admin:3,issuer:3,editor:2,reader:1};
+const ROLE_T={owner:'Gesamtadmin',admin:'Standortverantwortlicher',issuer:'Ausgabeberechtigter',editor:'Einsatzbeamter',reader:'Nur lesen',pending:'Wartet auf Freigabe',blocked:'Gesperrt',none:'Kein Zugang'};
 const lvl=()=>LV[role]||0;
+const isAdm=()=>lvl()>=3&&role!=='issuer'; // Gesamtadmin oder Standortverantwortlicher (nicht Ausgabeberechtigte)
+let invites=[],invOk=false,lastInvite=null;
 // Bearbeiten-Ansicht (nur Admins): Ordner anlegen, Farben, Umbenennen, Löschen … nur sichtbar, wenn eingeschaltet
 let editMode=false;try{editMode=localStorage.getItem('pb.edit')==='1'}catch(e){}
-function applyEdit(){document.body.classList.toggle('edit',editMode&&lvl()>=3);const b=$('#edbtn');if(b){b.setAttribute('aria-pressed',editMode);b.textContent=editMode?'✓ Bearbeiten an':'✎ Bearbeiten'}}
+function applyEdit(){document.body.classList.toggle('edit',editMode&&isAdm());document.body.classList.toggle('iss',role==='issuer');const b=$('#edbtn');if(b){b.setAttribute('aria-pressed',editMode);b.textContent=editMode?'✓ Bearbeiten an':'✎ Bearbeiten'}}
 const T_PL='pb_places', T_PE='pb_people', T_ROLES='pb_roles', T_SET='pb_settings', T_MV='pb_moves', T_UP='pb_user_places';
 
 /* ---------- Datenzuordnung ---------- */
-const fromRow=r=>({id:r.id,name:r.name,maker:r.maker||'',model:r.model||'',serial:r.serial,tag:r.tag,batch:r.batch||'',category:r.category||'Sonstiges',location:r.location||'',assignee:r.assignee||'',firstUse:r.first_use||'',expiry:r.expiry||'',interval:r.interval_months||12,notes:r.notes||'',retired:!!r.retired,made:r.made||'',life:r.life_years??null,manual:r.manual_url||'',placeId:r.place_id||null,personId:r.person_id||null,transferId:r.transfer_id||null,image:r.image_url||'',qty:r.qty??null,
+const fromRow=r=>({id:r.id,name:r.name,maker:r.maker||'',model:r.model||'',serial:r.serial,tag:r.tag,batch:r.batch||'',category:r.category||'Sonstiges',location:r.location||'',assignee:r.assignee||'',firstUse:r.first_use||'',expiry:r.expiry||'',interval:r.interval_months||12,notes:r.notes||'',retired:!!r.retired,made:r.made||'',life:r.life_years??null,lifeFrom:r.life_from==='use'?'use':'made',manual:r.manual_url||'',placeId:r.place_id||null,personId:r.person_id||null,transferId:r.transfer_id||null,image:r.image_url||'',qty:r.qty??null,
   inspections:(r[T_INSP]||[]).map(x=>({id:x.id,date:x.date,result:x.result,by:x.inspector,notes:x.notes||'',checks:x.checks||{}}))});
-const toRow=it=>({id:it.id,name:it.name,maker:it.maker||'',model:it.model||'',serial:it.serial,tag:it.tag||it.serial,batch:it.batch||'',category:it.category||'Sonstiges',place_id:it.placeId||null,person_id:it.personId||null,first_use:it.firstUse||null,expiry:it.expiry||null,interval_months:+it.interval||12,notes:it.notes||'',retired:!!it.retired,made:it.made||null,life_years:it.life??null,manual_url:it.manual||'',image_url:it.image||'',qty:it.qty??null});
-const LIFE_COLS=['made','life_years','manual_url'];let lifeOk=true,qtyOk=true;
+const toRow=it=>({id:it.id,name:it.name,maker:it.maker||'',model:it.model||'',serial:it.serial,tag:it.tag||it.serial,batch:it.batch||'',category:it.category||'Sonstiges',place_id:it.placeId||null,person_id:it.personId||null,first_use:it.firstUse||null,expiry:it.expiry||null,interval_months:+it.interval||12,notes:it.notes||'',retired:!!it.retired,made:it.made||null,life_years:it.life??null,life_from:it.lifeFrom==='use'?'use':'made',manual_url:it.manual||'',image_url:it.image||'',qty:it.qty??null});
+const LIFE_COLS=['made','life_years','manual_url'];let lifeOk=true,qtyOk=true,lfOk=true;
+let storeY=5; // max. Lagerdauer vor Erstnutzung in Jahren (Einstellung „max_storage_years“)
+// Ende der Lebensdauer: ab Herstellung, oder ab Erstnutzung (aber spätestens Herstellung + max. Lagerdauer)
+function lifeEnd(made,first,L,from){
+  if(!(L>0))return '';
+  if(from!=='use')return made?addYears(made,L):'';
+  const cap=made?addYears(made,storeY):'';let st=first&&cap?(first<cap?first:cap):(first||cap);
+  return st?addYears(st,L):'';
+}
 const isBulk=i=>!!i&&i.qty!=null;
 const sn=i=>[isBulk(i)?i.qty+' Stück':'',i.serial||(isBulk(i)?'':i.tag)].filter(Boolean).join(' · '); // ohne Seriennr.: Etikett-Code zeigen
 const lifeStr=v=>v===0?'unbegrenzt':v>0?String(v):'';
@@ -162,7 +172,7 @@ function renderTiles(){
   box.innerHTML=[
     T({cls:'pri',attr:'data-act="camera"',i:'scan',t:'Scannen',s:'Kamera öffnen und Teil suchen'}),
     T({attr:'data-tile="due"',i:'check',t:'Prüfen',s:'Fällige Prüfungen ansehen'}),
-    T({need:'need3',attr:'data-tile="ausgabe"',i:'out',t:'Ausgeben / Verleihen',s:'An Standort, Person oder Verleih'}),
+    T({need:'need3',attr:'data-tile="ausgabe"',i:'out',t:'Ausgeben / Zuweisen',s:'An Standort, an Person oder verleihen'}),
     T({attr:'data-tile="inventar"',i:'list',t:'Inventar',s:'Alle Teile, suchen und filtern'}),
     T({cls:cf?'alert':'',attr:'data-act="gotransit"',i:'truck',t:'Unterwegs',s:cf?cf+' zu bestätigen':tr?'Lieferungen ansehen':'Keine Lieferung offen',n:tr}),
     ln?T({attr:'data-act="golent"',i:'lent',t:'Verliehen',s:activeLoans().some(overdue)?'Rückgabe überfällig':'Verleih ansehen',n:ln}):'',
@@ -393,9 +403,10 @@ function freeTags(base,n,taken){
 async function insertItems(list){
   if(!list.length)return true;
   items.push(...list);render();
-  const mk=()=>list.map(it=>{const r=toRow(it);if(!lifeOk)LIFE_COLS.forEach(c=>delete r[c]);if(!imgOk)delete r.image_url;if(!qtyOk)delete r.qty;return r});
+  const mk=()=>list.map(it=>{const r=toRow(it);if(!lifeOk)LIFE_COLS.forEach(c=>delete r[c]);if(!lfOk)delete r.life_from;if(!imgOk)delete r.image_url;if(!qtyOk)delete r.qty;return r});
   let {error}=await sb.from(T_ITEMS).insert(mk());
   if(error&&imgOk&&(error.message||'').includes('image_url')){imgOk=false;({error}=await sb.from(T_ITEMS).insert(mk()))}
+  if(error&&lfOk&&(error.message||'').includes('life_from')){lfOk=false;({error}=await sb.from(T_ITEMS).insert(mk()))}
   if(error&&lifeOk&&LIFE_COLS.some(c=>(error.message||'').includes(c))){lifeOk=false;({error}=await sb.from(T_ITEMS).insert(mk()))}
   if(error){toast(xErr(error));await loadAll();return false}
   return true;
@@ -506,7 +517,7 @@ async function takeGo(f){
     if(error){await loadAll();return err(xErr(error))}
     toast(n+' Stück nach '+pathText(t)+' umgelagert'+(single?' (als Einzelteile)':''));await loadAll();return takeBack(it,()=>showPlace(t));
   }
-  const args={ids,target:t,note};if(staffOk)args.confirm=false;if(qtys)args.qtys=qtys;
+  const args={ids,target:t,note};if(staffOk)args.confirm=!!it.placeId&&siteOf(it.placeId)!==siteOf(t);if(qtys)args.qtys=qtys;
   const {data,error}=await sb.rpc('pb_issue',args);done();
   if(error){await loadAll();return err(xErr(error))}
   toast(n+' Stück an '+pathText(t)+' ausgegeben (Ausgabe '+data+')'+(kids(t).length?'. Dort sind sie als „noch einzuräumen“ markiert.':'.'));await loadAll();
@@ -772,7 +783,7 @@ function showItem(id){
   <div class="facts">${[['Hersteller',it.maker],['Modell',it.model],['Seriennummer',it.serial],['Charge',it.batch],[it.personId?'Bei Person':'Ort',whereText(it).replace(/^Person: /,'')],['Erstnutzung',fmt(it.firstUse)],['Herstellung',it.made?fmtMon(it.made):''],['Lebensdauer',lifeText(it.life)],['Lebensdauer bis',it.expiry?fmt(it.expiry):it.life===0?'unbegrenzt':''],['Prüfintervall',(it.interval||12)+' Monate'],['Letzte Prüfung',last(it)?fmt(last(it).date):'–']].map(([k,v])=>`<div><span>${k}</span><b>${esc(v||'–')}</b></div>`).join('')}</div>
   ${it.notes?`<p style="margin:-6px 0 20px">${esc(it.notes)}</p>`:''}
   ${canEditItem(it)?'':`<p class="note">Nur ansehen: Dieses Teil liegt in ${esc(whereText(it)||'einem anderen Standort')}. Ändern können es die Verantwortlichen dort.</p>`}
-  <div class="acts${canEditItem(it)?'':' ro'}">${it.retired?'':`<button class="btn pri need2" data-insp="${esc(it.id)}">Prüfung durchführen</button>`}<button class="btn need2" data-edit="${esc(it.id)}">Bearbeiten</button>${it.image?'':`<button class="btn need2" data-symfor="${esc(it.id)}">Symbolbild suchen</button>`}${it.placeId&&!it.personId?`<button class="btn" data-place="${esc(it.placeId)}">Ort anzeigen</button>`:''}${it.personId?`<button class="btn" data-person="${esc(it.personId)}">Person anzeigen</button>`:''}${safeUrl(it.manual)?`<a class="btn" href="${esc(it.manual)}" target="_blank" rel="noopener">Gebrauchsanleitung</a>`:''}${it.retired||it.transferId?'':`<button class="btn need3" data-tobasket="${esc(it.id)}">Ausgeben / Verleihen</button>`}<button class="btn need3" data-dup="${esc(it.id)}">Weiteres gleiches Teil</button><button class="btn" data-copy="${esc(appLink(it))}" data-copymsg="Link kopiert">Link kopieren</button>${'NDEFReader' in window?`<button class="btn need2" data-nfcw="${esc(it.id)}">NFC-Chip beschreiben</button>`:''}<button class="btn" data-act="printitem" data-id="${esc(it.id)}">Etikett drucken</button><button class="btn need3" data-retire="${esc(it.id)}">${it.retired?'Reaktivieren':'Ausmustern'}</button></div>${canEditItem(it)?`<div class="delzone need3 ed"><button class="btn danger sm" data-delask="${esc(it.id)}">Teil endgültig löschen</button></div>`:''}
+  <div class="acts${canEditItem(it)?'':' ro'}">${it.retired?'':`<button class="btn pri need2" data-insp="${esc(it.id)}">Prüfung durchführen</button>`}<button class="btn need2" data-edit="${esc(it.id)}">Bearbeiten</button>${it.image?'':`<button class="btn need2" data-symfor="${esc(it.id)}">Symbolbild suchen</button>`}${it.placeId&&!it.personId?`<button class="btn" data-place="${esc(it.placeId)}">Ort anzeigen</button>`:''}${it.personId?`<button class="btn" data-person="${esc(it.personId)}">Person anzeigen</button>`:''}${safeUrl(it.manual)?`<a class="btn" href="${esc(it.manual)}" target="_blank" rel="noopener">Gebrauchsanleitung</a>`:''}${it.retired||it.transferId?'':`<button class="btn need3" data-tobasket="${esc(it.id)}">Ausgeben / Zuweisen</button>`}<button class="btn need3" data-dup="${esc(it.id)}">Weiteres gleiches Teil</button><button class="btn" data-copy="${esc(appLink(it))}" data-copymsg="Link kopiert">Link kopieren</button>${'NDEFReader' in window?`<button class="btn need2" data-nfcw="${esc(it.id)}">NFC-Chip beschreiben</button>`:''}<button class="btn" data-act="printitem" data-id="${esc(it.id)}">Etikett drucken</button><button class="btn need3" data-retire="${esc(it.id)}">${it.retired?'Reaktivieren':'Ausmustern'}</button></div>${canEditItem(it)?`<div class="delzone need3 ed"><button class="btn danger sm" data-delask="${esc(it.id)}">Teil endgültig löschen</button></div>`:''}
   ${photoSection(it)}
   <details class="nfchelp"><summary>NFC-Chip oder QR-Etikett für dieses Teil</summary>
   <p>Der QR-Code oben und ein NFC-Chip mit diesem Link öffnen das Teil direkt im Prüfbuch, auch mit der normalen Handykamera oder beim iPhone ohne Knopf.</p>
@@ -794,7 +805,8 @@ function editForm(it,code,tpl){
   <div class="f">${F('name','Bezeichnung *','text','w')}
   ${F('category','Kategorie')}
   ${F('maker','Hersteller')}${F('model','Modell / Artikelnummer')}${F('serial',isBulk(it)?'Seriennummer':'Seriennummer *')}${qtyOk?qtyBlock(it,n):''}${n?multiBlock():''}<label class="l">Etikett-Code (QR/Data-Matrix/NFC)<span class="inrow"><input id="f-tag" type="text" value="${esc(it.tag)}"><button type="button" class="btn sm" data-act="formscan">Scannen</button></span></label>${F('batch','Charge')}${locBlock(it)}${F('firstUse','Erstnutzung','date')}<label class="l">Herstellung (Monat / Jahr)<input id="f-made" type="month" value="${esc((it.made||'').slice(0,7))}" placeholder="MM/JJJJ"><small class="hint" id="f-madehint">${n&&pc.mfg&&it.made===pc.mfg?'Aus '+esc(pc.mfgSrc)+' gelesen, bitte prüfen':'Steht meist auf dem Etikett'}</small></label>
-  <label class="l">Lebensdauer (Jahre ab Herstellung)<span class="sugw"><input id="f-life" type="text" inputmode="text" value="${esc(lifeStr(it.life))}" data-sug="life" autocomplete="off" placeholder="z. B. 10 oder unbegrenzt"></span></label>
+  <label class="l">Lebensdauer zählt ab<select id="f-lfrom"><option value="made" ${it.lifeFrom!=='use'?'selected':''}>Herstellung</option><option value="use" ${it.lifeFrom==='use'?'selected':''}>Erstnutzung (max. ${storeY} J. Lagerung)</option></select>${lfOk?'':'<small class="hint">Wird erst gespeichert, wenn lebensdauer-erstnutzung.sql ausgeführt ist.</small>'}</label>
+  <label class="l">Lebensdauer (Jahre)<span class="sugw"><input id="f-life" type="text" inputmode="text" value="${esc(lifeStr(it.life))}" data-sug="life" autocomplete="off" placeholder="z. B. 10 oder unbegrenzt"></span></label>
   <label class="l">Lebensdauer bis<input id="f-expiry" type="date" value="${esc(it.expiry)}"><small class="hint" id="f-exphint">&nbsp;</small></label>${F('interval','Prüfintervall (Monate)','number')}
   <label class="l w">Gebrauchsanleitung / Herstellerseite (Link)<input id="f-manual" type="text" inputmode="url" autocapitalize="off" spellcheck="false" value="${esc(it.manual)}" placeholder="https://…" autocomplete="off"></label>
   ${symBlock(it)}
@@ -804,7 +816,7 @@ function editForm(it,code,tpl){
   <p id="ferr" style="color:var(--bad)" hidden></p>
   <div class="acts" style="margin-top:18px"><button class="btn pri">Speichern</button></div></form>`);
   $('#editf').dataset.ivauto=n&&!tpl?'1':'';fillThumbs($('#panel'));
-  {const L=it.life;$('#editf').dataset.expauto=!it.expiry||(it.made&&L>0&&addYears(it.made,L)===it.expiry)?'1':'';recalcExpiry(true)}
+  {const L=it.life;$('#editf').dataset.expauto=!it.expiry||(L>0&&lifeEnd(it.made,it.firstUse,L,it.lifeFrom)===it.expiry)?'1':'';recalcExpiry(true)}
   if(n&&tpl){$('#f-serial').focus();return}
   if(n&&it.model)applyTemplate('model',it.model,true);
   $('#f-name').focus();
@@ -846,16 +858,17 @@ function pickSug(btn){const inp=btn.closest('.sugw')?.querySelector('input');if(
   if(inp.id==='f-person')syncPPlace();
   inp.focus()}
 /* Lebensdauer bis = Herstelldatum + Jahre (nur solange nicht von Hand eingetragen) */
-function recalcExpiry(init){const f=$('#editf');if(!f)return;const h=$('#f-exphint'),made=parseMon($('#f-made').value)||'',L=parseLife($('#f-life').value);
-  if(f.dataset.expauto==='1'){if(L===0)$('#f-expiry').value='';else if(made&&L>0)$('#f-expiry').value=addYears(made,L)}
-  const auto=f.dataset.expauto==='1';
-  h.textContent=!auto?'Von Hand eingetragen':L===0?'Keine feste Lebensdauer':L>0&&made?'Berechnet: Herstellung + '+L+' Jahre':L>0?'Herstelldatum fehlt noch':'Wird automatisch berechnet'}
+function recalcExpiry(init){const f=$('#editf');if(!f)return;const h=$('#f-exphint'),made=parseMon($('#f-made').value)||'',L=parseLife($('#f-life').value),from=$('#f-lfrom')?.value||'made',first=$('#f-firstUse')?.value||'';
+  const end=lifeEnd(made,first,L,from);
+  if(f.dataset.expauto==='1'){if(L===0)$('#f-expiry').value='';else if(end)$('#f-expiry').value=end}
+  const auto=f.dataset.expauto==='1',cap=made?addYears(made,storeY):'';
+  h.textContent=!auto?'Von Hand eingetragen':L===0?'Keine feste Lebensdauer':!(L>0)?'Wird automatisch berechnet':from==='use'?(!end?'Erstnutzung oder Herstellung fehlt noch':first&&(!cap||first<=cap)?'Berechnet: Erstnutzung + '+L+' Jahre':'Berechnet: Herstellung + '+storeY+' J. Lagerung + '+L+' Jahre'):made?'Berechnet: Herstellung + '+L+' Jahre':'Herstelldatum fehlt noch'}
 /* gleiche Bezeichnung oder Artikelnummer wie ein bestehendes Teil: leere Felder übernehmen */
 function applyTemplate(k,v,quiet){const f=$('#editf');if(!f||!v)return;const lv=v.trim().toLowerCase();
   const src=[...items].reverse().find(i=>i.id!==f.dataset.id&&String(i[k]||'').trim().toLowerCase()===lv);if(!src)return;
   const done=[];['name','maker','model','category','manual'].forEach(x=>{const el=$('#f-'+x);if(el&&!el.value.trim()&&src[x]){el.value=src[x];done.push(x)}});
   if($('#f-image')&&!$('#f-image').value&&src.image){symSet(src.image);done.push('image')}
-  if(!$('#f-life').value.trim()&&src.life!=null){$('#f-life').value=lifeStr(src.life);done.push('life');recalcExpiry()}
+  if(!$('#f-life').value.trim()&&src.life!=null){$('#f-life').value=lifeStr(src.life);if($('#f-lfrom'))$('#f-lfrom').value=src.lifeFrom||'made';done.push('life');recalcExpiry()}
   if(f.dataset.ivauto==='1'&&src.interval&&+$('#f-interval').value!==+src.interval){$('#f-interval').value=src.interval;done.push('interval')}
   if(done.length)toast((quiet?'Bekannte Artikelnummer: ':'')+'Angaben von „'+src.name+'“ übernommen')}
 let insp={};
@@ -1024,8 +1037,8 @@ function showWait(){
   $('#app').hidden=true;$('#nav').hidden=true;$('#wait').hidden=false;
   $('#waitTitle').textContent=setupMissing?'Update noch nicht eingerichtet':role==='blocked'?'Zugang gesperrt':'Zugang wartet auf Freigabe';
   $('#waitText').textContent=setupMissing?'Die App wurde erweitert (Rechte, Orte, Personen). Ein Admin muss einmal supabase/rechte-orte.sql im Supabase SQL Editor ausführen. Danach hier „Erneut prüfen“ antippen.'
-    :role==='blocked'?'Dein Zugang zum Prüfbuch wurde gesperrt. Bitte beim Hauptadmin melden.'
-    :'Du bist angemeldet als '+user.email+'. Der Hauptadmin muss dich noch freischalten. Sobald das passiert ist, geht es hier automatisch weiter.';
+    :role==='blocked'?'Dein Zugang zum Prüfbuch wurde gesperrt. Bitte beim Gesamtadmin melden.'
+    :'Du bist angemeldet als '+user.email+'. Der Gesamtadmin oder dein Standortverantwortlicher muss dich noch freischalten. Sobald das passiert ist, geht es hier automatisch weiter.';
 }
 
 /* ---------- Verwaltung: Orte, Personen, Team, Ebenen ---------- */
@@ -1038,7 +1051,7 @@ function renderAdmin(){
 
     h=`<p class="sub">Ebenen: ${levels.map((x,i)=>esc(levelName(i))).join(' › ')} › … – beliebig tief. Auf einen Ort tippen zum Anlegen von Unterordnern, Umbenennen, Verschieben, Löschen oder für das QR-Etikett.</p>
     ${limited()?`<p class="sub">Du verwaltest: <b>${esc(myPlacesText())}</b></p>`:`<form class="inrow addrow" id="addtop"><input id="addtopname" placeholder="Neuer ${esc(levelName(0))} (mehrere mit Komma)" aria-label="Name"><button class="btn pri sm">+ ${esc(levelName(0))}</button></form>`}
-    ${!limited()?`<details class="mgmt"><summary>Standard-Ordner für neue ${esc(levelName(0))}e</summary><form class="inrow" id="tplf"><input id="tplin" value="${esc(siteTpl.join(', '))}" aria-label="Standard-Ordner" placeholder="z. B. Module, Einsatzfahrzeuge, Lager"><button class="btn sm pri">Speichern</button></form><p class="hint">Mit Komma trennen. Werden bei jedem neuen ${esc(levelName(0))} automatisch angelegt. Bei bestehenden: ${esc(levelName(0))} öffnen → „Standard-Ordner ergänzen“.</p></details>`:''}
+    ${!limited()?`<details class="mgmt"><summary>Standard-Ordner für neue ${esc(levelName(0))}e</summary><form class="inrow" id="tplf"><input id="tplin" value="${esc(siteTpl.join(', '))}" aria-label="Standard-Ordner" placeholder="z. B. Module, Einsatzfahrzeuge, Lager"><button class="btn sm pri">Speichern</button></form><p class="hint">Mit Komma trennen. Werden bei jedem neuen ${esc(levelName(0))} automatisch angelegt. Bei bestehenden: ${esc(levelName(0))} öffnen → „Standard-Ordner ergänzen“.</p></details><details class="mgmt"><summary>Max. Lagerdauer vor Erstnutzung</summary><form class="inrow" id="storef"><input id="storein" type="number" min="1" max="30" value="${storeY}" aria-label="Jahre" style="max-width:90px"><span>Jahre</span><button class="btn sm pri">Speichern</button></form><p class="hint">Gilt für Teile mit „Lebensdauer zählt ab Erstnutzung“: Liegt ein Teil länger ungenutzt im Lager, zählt die Lebensdauer ab Herstellung + diese Jahre.</p></details>`:''}
     ${!limited()&&kids(null).length>1?`<details class="mgmt ordbox"${ordOpen?' open':''}><summary>Reihenfolge der ${esc(levelName(0))}e</summary>${kids(null).map((x,k,a)=>`<div class="row ordrow" style="grid-template-columns:minmax(0,1fr) auto auto"><span><b>${k+1}.</b> ${esc(x.name)}</span><button class="btn sm" data-ord="${esc(x.id)}" data-dir="-1" ${k?'':'disabled'} aria-label="nach oben">▲</button><button class="btn sm" data-ord="${esc(x.id)}" data-dir="1" ${k<a.length-1?'':'disabled'} aria-label="nach unten">▼</button></div>`).join('')}<p class="hint">Gilt für alle: Inventar, Verwaltung und alle Auswahllisten.</p></details>`:''}
     ${places.length?`<div class="treebar"><input type="search" id="treeq" placeholder="Ordner suchen …" value="${esc(treeQ)}" aria-label="Ordner suchen"><button class="btn sm" data-tog="__all1">Alle aufklappen</button><button class="btn sm" data-tog="__all0">Alle einklappen</button></div>`:''}
     <div id="ptree">${adminTree()||(places.length?'<p class="sub">Kein Ordner gefunden.</p>':'<div class="empty">Noch keine Orte angelegt.</div>')}</div>
@@ -1049,14 +1062,15 @@ function renderAdmin(){
     <form class="addrow" id="addperson"><div class="inrow"><input id="addpersonname" placeholder="Name der Person" aria-label="Name"><button class="btn pri sm">+ Person</button></div><label class="l" style="margin-top:6px">Standort (optional)${personPlaceSel('addpersonplace','')}</label></form>
     ${ps.length?ps.map(p=>{const n=itemsOf(p.id).length;return `<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><button class="nm" data-person="${esc(p.id)}">${esc(p.name)}<span class="meta">${p.place_id&&placeById(p.place_id)?esc(pathText(p.place_id)):'kein Standort'}</span></button><span class="cnt">${n} Teil${n===1?'':'e'}</span></div>`}).join(''):'<div class="empty">Noch keine Personen.</div>'}`;
   }else if(admTab==='team'){
-    const own=lvl()>=4,order={pending:0,owner:1,admin:2,editor:3,reader:4,blocked:5};
+    const own=lvl()>=4,order={pending:0,owner:1,admin:2,issuer:3,editor:4,reader:5,blocked:6};
     const rows=[...team].sort((a,b)=>order[a.role]-order[b.role]||(a.name||a.email).localeCompare(b.name||b.email,'de'));
-    h=`<p class="sub">${own?'Als Hauptadmin vergibst du hier die Rechte.':'Nur der Hauptadmin kann Rechte ändern.'}</p>
-    <div class="rolehelp"><div><b>Hauptadmin</b> alles, dazu Rechte vergeben</div><div><b>Admin</b> anlegen, löschen, Orte, Personen, umlagern</div><div><b>Schreiben</b> Teile bearbeiten, prüfen, Fotos</div><div><b>Lesen</b> nur ansehen</div></div>
-    ${!owners&&lvl()===3?`<div class="note">Es gibt noch keinen Hauptadmin. <button class="btn sm pri" data-act="claimowner">Ich übernehme die Rolle Hauptadmin</button></div>`:''}
+    h=`<p class="sub">${own?'Als Gesamtadmin vergibst du hier die Rechte.':'Rollen ändern kann nur der Gesamtadmin. Einladen kannst du für deine Standorte.'}</p>
+    <div class="rolehelp"><div><b>Gesamtadmin</b> alles, dazu Rechte vergeben</div><div><b>Standortverantwortlicher</b> eigener Standort: Ordner, Personen, anlegen, löschen, ausgeben, einladen</div><div><b>Ausgabeberechtigter</b> ausgeben, zuweisen, verleihen, umlagern, prüfen</div><div><b>Einsatzbeamter</b> Teile bearbeiten, prüfen, Fotos</div><div><b>Nur lesen</b> nur ansehen</div></div>
+    ${inviteBox()}
+    ${!owners&&lvl()===3?`<div class="note">Es gibt noch keinen Gesamtadmin. <button class="btn sm pri" data-act="claimowner">Ich übernehme die Rolle Gesamtadmin</button></div>`:''}
     ${rows.map(r=>`<div class="row teamrow${r.role==='pending'?' pend':''}"><span><b>${esc(r.name||r.email)}</b><span class="meta">${esc(r.name?r.email:'')}${r.user_id===user.id?' · du':''}</span>${upBox(r,own)}</span>${own?`<select data-setrole="${esc(r.user_id)}" aria-label="Rolle">${Object.keys(ROLE_T).filter(k=>k!=='none').map(k=>`<option value="${k}"${k===r.role?' selected':''}>${ROLE_T[k]}</option>`).join('')}</select>`:`<span class="pill">${esc(ROLE_T[r.role]||r.role)}</span>`}</div>`).join('')||'<div class="empty">Noch niemand.</div>'}
-    <p class="sub" style="margin-top:16px">Neue Kollegen registrieren sich in der App und erscheinen dann hier als „Wartet auf Freigabe“.</p>
-    ${own&&upOk?`<p class="sub">Standorte: Ist bei einer Person ein Standort eingetragen, bearbeitet sie nur Teile dort (mit allen Unterorten) und bestätigt nur Lieferungen dorthin. ${hideSet.hide?'Andere Standorte sieht sie standardmäßig nicht.':'Alle anderen Standorte kann sie standardmäßig ansehen, aber nicht ändern.'} Bei jeder Person kannst du das unter „Andere Standorte“ abweichend festlegen. Ohne Eintrag: alle Standorte. Hauptadmins dürfen immer alles.</p>
+    <p class="sub" style="margin-top:16px">Wer ohne Einladung registriert, erscheint hier als „Wartet auf Freigabe“.</p>
+    ${own&&upOk?`<p class="sub">Standorte: Ist bei einer Person ein Standort eingetragen, bearbeitet sie nur Teile dort (mit allen Unterorten) und bestätigt nur Lieferungen dorthin. ${hideSet.hide?'Andere Standorte sieht sie standardmäßig nicht.':'Alle anderen Standorte kann sie standardmäßig ansehen, aber nicht ändern.'} Bei jeder Person kannst du das unter „Andere Standorte“ abweichend festlegen. Ohne Eintrag: alle Standorte. Gesamtadmins dürfen immer alles.</p>
     <label class="chk1"><input type="checkbox" data-act="hideothers" ${hideSet.hide?'checked':''}> Standard: Beschränkte Personen sehen andere Standorte gar nicht</label>`:''}
     ${own&&!upOk&&loaded?'<p class="hint">Standorte je Person: dafür einmal mengen-standorte.sql in Supabase ausführen.</p>':''}`;
   }else if(admTab==='sicherung'){
@@ -1066,6 +1080,36 @@ function renderAdmin(){
   }
   box.innerHTML=h;
 }
+/* Einladen: E-Mail, Rolle und Standorte vorab festlegen; beim ersten Anmelden gilt das automatisch */
+function inviteText(inv){return `Hallo${inv.name?' '+inv.name:''},\n\ndu bist zum Prüfbuch PSA eingeladen (Rolle: ${ROLE_T[inv.role]||inv.role}).\n\n1. Öffne ${APP_URL}\n2. Tippe auf „Registrieren“ und melde dich mit genau dieser E-Mail-Adresse an: ${inv.email}\n3. Bestätige die E-Mail, die du danach bekommst.\n\nDanach hast du sofort Zugang, ohne auf Freigabe zu warten.`}
+function inviteBox(){
+  if(!isAdm())return '';
+  if(!invOk)return '<div class="note">Zentral einladen (E-Mail, Rolle, Standort): dafür einmal rollen-einladen.sql in Supabase ausführen.</div>';
+  const own=lvl()>=4,roles=own?['editor','issuer','admin','reader','owner']:['editor','issuer','reader'];
+  const sites=kids(null).filter(p=>!limited()||placeAllowed(p.id));
+  const open=invites.filter(i=>!i.used_at);
+  return `<details class="mgmt invbox" ${lastInvite||!team.length?'open':''}><summary>Person einladen</summary>
+  <form id="invf" class="f" style="max-width:640px">
+   <label class="l">E-Mail *<input id="inv-mail" type="email" autocomplete="off" required></label>
+   <label class="l">Name<input id="inv-name" autocomplete="off"></label>
+   <label class="l">Rolle<select id="inv-role">${roles.map(r=>`<option value="${r}">${ROLE_T[r]}</option>`).join('')}</select></label>
+   <fieldset class="l w invsites"><legend>Standort${limited()?' *':' (leer = alle)'}</legend>${sites.map(p=>`<label class="chk1"><input type="checkbox" name="invpl" value="${esc(p.id)}"${sites.length===1?' checked':''}> ${esc(p.name)}</label>`).join('')}</fieldset>
+   <div class="acts w" style="grid-column:1/-1"><button class="btn pri">Einladen</button></div></form>
+  ${lastInvite?`<div class="note ok"><b>${esc(lastInvite.applied?lastInvite.email+' hatte sich schon registriert: Rolle und Standort gelten ab sofort.':'Einladung für '+lastInvite.email+' gespeichert.')}</b>${lastInvite.applied?'':`<br>Jetzt noch Bescheid geben: <a class="btn sm" href="mailto:${encodeURIComponent(lastInvite.email)}?subject=${encodeURIComponent('Einladung Prüfbuch PSA')}&body=${encodeURIComponent(inviteText(lastInvite))}">E-Mail schreiben</a> <button class="btn sm" data-copy="${esc(inviteText(lastInvite))}" data-copymsg="Einladungstext kopiert">Text kopieren</button>`}</div>`:''}
+  ${open.length?`<h3 class="h3s">Offene Einladungen (${open.length})</h3>${open.map(i=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto auto"><span><b>${esc(i.name||i.email)}</b><span class="meta">${esc(i.name?i.email+' · ':'')}${esc(ROLE_T[i.role]||i.role)} · ${esc((i.places||[]).map(id=>placeById(id)?.name).filter(Boolean).join(', ')||'alle Standorte')}</span></span><button class="btn sm" data-copy="${esc(inviteText(i))}" data-copymsg="Einladungstext kopiert">Text</button><button class="btn sm danger" data-invdel="${esc(i.email)}">Zurückziehen</button></div>`).join('')}`:''}
+  </details>`;
+}
+async function sendInvite(){
+  const mail=$('#inv-mail').value.trim(),name=$('#inv-name').value.trim(),r=$('#inv-role').value,pl=[...document.querySelectorAll('input[name=invpl]:checked')].map(x=>x.value);
+  if(!mail)return toast('Bitte die E-Mail-Adresse eingeben.');
+  const {data,error}=await sb.rpc('pb_invite',{mail,who:name,new_role:r,place_ids:pl});
+  if(error)return toast(/Standort|Zugang|Admins|E-Mail|einladen|Rolle/.test(error.message||'')?error.message:dbErr(error));
+  lastInvite={email:mail.toLowerCase(),name,role:r,applied:data==='applied'};toast(data==='applied'?'Rolle und Standort gesetzt':'Einladung gespeichert');await loadAll();
+}
+function pwView(){openPanel(`<div class="ph"><h3>Passwort ändern</h3><button class="btn sm" data-act="close">Abbrechen</button></div><form class="pb" id="pwf"><p class="sub" style="margin-top:0">Angemeldet als ${esc(user?.email||'')}</p>
+  <label class="l">Neues Passwort (mind. 8 Zeichen)<input id="pw1" type="password" autocomplete="new-password" minlength="8" required></label>
+  <label class="l">Noch einmal<input id="pw2" type="password" autocomplete="new-password" minlength="8" required></label>
+  <div class="acts" style="margin-top:14px"><button class="btn pri">Speichern</button></div></form>`);$('#pw1').focus()}
 function upBox(r,own){
   if(!upOk)return '';
   const mine=userPlaces.filter(u=>u.user_id===r.user_id&&placeById(u.place_id));
@@ -1109,7 +1153,7 @@ function showPerson(id){
   openPanel(`<div class="ph"><h3>${esc(p.name)}</h3><button class="btn sm" data-act="close">Schließen</button></div><div class="pb">
   <p class="sub" style="margin:0 0 10px">${p.place_id&&placeById(p.place_id)?`<button class="linkbtn" data-place="${esc(p.place_id)}">${esc(pathText(p.place_id))}</button> · `:''}Persönlich zugewiesen · ${its.length} Teil${its.length===1?'':'e'}</p>
   ${adm?`<label class="l" style="margin:0 0 14px">Standort der Person${personPlaceSel('pplace',p.place_id).replace('<select ','<select data-pid="'+esc(id)+'" ')}</label>`:''}
-  <div class="acts">${its.filter(groupable).length>1?`<button class="btn pri need2" data-ginsp="person:${esc(id)}">Alle prüfen (${its.filter(groupable).length})</button>`:''}<button class="btn${its.filter(groupable).length>1?'':' pri'}" data-act="handover" data-id="${esc(id)}" ${its.length?'':'disabled'}>Ausgabeprotokoll drucken</button><button class="btn" data-act="listperson" data-id="${esc(id)}">Im Inventar zeigen</button>${adm?`<button class="btn" data-act="movetoperson" data-id="${esc(id)}">Teile per Scan zuweisen</button>`:''}</div>
+  <div class="acts">${its.filter(groupable).length>1?`<button class="btn pri need2" data-ginsp="person:${esc(id)}">Alle prüfen (${its.filter(groupable).length})</button>`:''}<button class="btn${its.filter(groupable).length>1?'':' pri'}" data-act="handover" data-id="${esc(id)}" ${its.length?'':'disabled'}>Ausgabeprotokoll drucken</button>${adm?`<button class="btn" data-act="assignto" data-id="${esc(id)}">Teile zuweisen</button>`:''}<button class="btn" data-act="listperson" data-id="${esc(id)}">Im Inventar zeigen</button>${adm?`<button class="btn" data-act="movetoperson" data-id="${esc(id)}">Teile per Scan zuweisen</button>`:''}</div>
   ${its.length?its.sort((a,b)=>a.name.localeCompare(b.name,'de')).map(i=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}<span class="meta">${esc(sn(i))}</span></button>${pill(status(i))}</div>`).join(''):'<div class="empty">Keine Ausrüstung zugewiesen.</div>'}
   ${adm?`<details class="mgmt"><summary>Person bearbeiten</summary>
     <form class="inrow" id="renperson" data-id="${esc(id)}"><input id="renpersonname" value="${esc(p.name)}" aria-label="Neuer Name"><button class="btn sm pri">Umbenennen</button></form>
@@ -1459,7 +1503,8 @@ function xErr(e){
 function basketAdd(ids){let n=0;ids.forEach(id=>{if(!basket.ids.includes(id)&&items.some(i=>i.id===id)){basket.ids.push(id);n++}});saveBasket();return n}
 function basketScan(code){
   const it=findCode(code);if(navigator.vibrate)navigator.vibrate(60);
-  if(!it){toast('Unbekannter Code: '+parseCode(code).serial);return}
+  if(!it){outFind(code.trim());return}
+  outFound=[];
   if(basket.ids.includes(it.id)){if(isBulk(it)){basket.q[it.id]=Math.min(it.qty,bq(it)+1);saveBasket();renderOut();toast('„'+it.name+'“: '+bq(it)+' Stück im Korb');return it}toast('„'+it.name+'“ ist schon im Korb');return}
   basket.ids.unshift(it.id);if(isBulk(it))basket.q[it.id]=1;saveBasket();renderOut();
   return it;
@@ -1473,20 +1518,26 @@ function outBasket(){
   const nT=n===1?'1 Teil':n+' Teile';
   return `${lastOut?`<div class="note ok">${esc(lastOut.text)} <button class="btn sm" data-act="printx" data-no="${esc(lastOut.no)}">${lastOut.kind==='loan'?'Leihschein':'Ausgabeschein'} drucken</button></div>`:''}
   <div class="outgrid"><div>
-  <div class="seg" role="group" aria-label="Art"><button type="button" data-outmode="issue" aria-pressed="${m==='issue'}">An Standort ausgeben</button><button type="button" data-outmode="loan" aria-pressed="${m==='loan'}">Verleihen</button></div>
-  <p class="sub" style="margin:10px 0 12px">${m==='issue'?'Die Teile werden sofort am gewählten Standort gebucht und sind hier weg.':'Die Teile bleiben in eurem Bestand, sind aber als verliehen markiert, bis sie zurückgebucht werden.'}</p>
-  <form class="scanbox" id="outscan"><label for="outsc">Teile scannen</label><div class="scanrow"><input id="outsc" autocomplete="off" placeholder="Code scannen oder tippen"><button class="btn y">Hinzufügen</button></div>
+  <div class="seg" role="group" aria-label="Art"><button type="button" data-outmode="issue" aria-pressed="${m==='issue'}">An Standort ausgeben</button><button type="button" data-outmode="person" aria-pressed="${m==='person'}">Persönlich zuweisen</button><button type="button" data-outmode="loan" aria-pressed="${m==='loan'}">Verleihen</button></div>
+  <p class="sub" style="margin:10px 0 12px">${m==='issue'?'Die Teile gehen an einen Standort oder Ordner. Zwischen verschiedenen Standorten muss der Empfang bestätigt werden, innerhalb eines Standorts wird sofort gebucht.':m==='person'?'Die Teile werden einer Person fix zugewiesen (persönliche Ausrüstung). Ohne Empfangsbestätigung.':'Die Teile bleiben in eurem Bestand, sind aber als verliehen markiert, bis sie zurückgebucht werden.'}</p>
+  <form class="scanbox" id="outscan"><label for="outsc">Teile scannen oder suchen</label><div class="scanrow"><input id="outsc" autocomplete="off" placeholder="Code scannen, oder Name / Seriennummer tippen"><button class="btn y">Hinzufügen</button></div>
   <div class="scanbtns"><button type="button" class="btn y sm" data-act="outcam">Kamera: mehrere scannen</button>${'NDEFReader' in window?'<button type="button" class="btn ghost sm" data-act="nfc">NFC lesen</button>':''}</div>
-  <small>Oder im Inventar Teile ankreuzen und „Ausgeben / Verleihen“ wählen.</small></form>
+  <small>Oder im Inventar Teile ankreuzen und „Ausgeben / Zuweisen“ wählen.</small></form>
+  ${outFound.length?`<div class="found"><p class="hint" style="margin:0 0 4px">${outFound.length} Treffer für „${esc(outFindQ)}“ – antippen zum Hinzufügen:</p>${outFound.slice(0,30).map(i=>`<button class="row fr" data-bskadd="${esc(i.id)}"><span class="nm">${esc(i.name)}<span class="meta">${esc(isBulk(i)?'Bestand '+i.qty+' Stück':sn(i))} · ${esc(whereText(i)||'ohne Ort')}</span></span><b>+</b></button>`).join('')}${outFound.length>30?'<p class="hint">… bitte genauer suchen</p>':''}<button class="btn sm" data-act="outfindx" style="margin-top:8px">Treffer schließen</button></div>`:''}
   <h3 class="h3s">Im Korb (${n})${n?' <button class="btn sm" data-act="basketclear">Korb leeren</button>':''}</h3>
-  ${n?its.map(i=>`<div class="row" ${isBulk(i)?'style="grid-template-columns:minmax(0,1fr) auto auto"':rowG}><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}<span class="meta">${esc(isBulk(i)?'Bestand '+i.qty+' Stück':i.serial)} · ${esc(whereText(i)||'ohne Ort')}${i.transferId?' · <b class="warn">'+esc(lentText(i))+'</b>':''}${i.retired?' · <b class="warn">ausgemustert</b>':''}</span></button>${isBulk(i)?`<label class="bql"><input type="number" class="bqin" data-bq="${esc(i.id)}" min="1" max="${i.qty}" step="1" inputmode="numeric" value="${bq(i)}" aria-label="Anzahl"> Stück</label>`:''}<button class="btn sm" data-bskrm="${esc(i.id)}">Entfernen</button></div>`).join(''):'<div class="empty">Noch leer. Scanne die Etiketten der Teile, die rausgehen.</div>'}
+  ${n?its.map(i=>`<div class="row" ${isBulk(i)?'style="grid-template-columns:minmax(0,1fr) auto auto"':rowG}><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}<span class="meta">${esc(isBulk(i)?'Bestand '+i.qty+' Stück':i.serial)} · ${esc(whereText(i)||'ohne Ort')}${i.transferId?' · <b class="warn">'+esc(lentText(i))+'</b>':''}${i.retired?' · <b class="warn">ausgemustert</b>':''}</span></button>${isBulk(i)?`<label class="bql"><input type="number" class="bqin" data-bq="${esc(i.id)}" min="1" max="${i.qty}" step="1" inputmode="numeric" value="${bq(i)}" aria-label="Anzahl"> Stück</label>`:''}<button class="btn sm" data-bskrm="${esc(i.id)}">Entfernen</button></div>`).join(''):'<div class="empty">Noch leer. Teile scannen oder oben nach Name / Seriennummer suchen.</div>'}
   </div><div class="result">
   ${m==='issue'?`<h3>An Standort ausgeben</h3>
     <p class="sub" style="margin:0 0 6px">Ziel-Standort</p>${ppHtml('o',basket.target||'',{all:true})}
     ${basket.target&&placeById(basket.target)&&kids(basket.target).length?`<p class="hint" style="margin:4px 0 8px">Die Teile landen direkt in „${esc(placeById(basket.target).name)}“. Dort wählen die Zuständigen beim Einräumen den genauen Lagerort.</p>`:''}
     <label class="l">Notiz (optional)<input id="outnote" value="${esc(basket.note)}" placeholder="z. B. Nachschub Atemschutz"></label>
-    ${staffOk?`<label class="chk1"><input type="checkbox" id="outconf" ${basket.confirm!==false?'checked':''}> Empfang muss am Ziel bestätigt werden</label><p class="hint" style="margin:4px 0 0">${basket.confirm!==false?'Die Teile sind zuerst „unterwegs“ und werden erst gebucht, wenn eine zuständige Person am Ziel den Empfang bestätigt'+(basket.target&&placeById(basket.target)?' (dort: '+esc(receiverText({to_place:basket.target}))+')':'')+'.':'Die Teile werden sofort am Ziel gebucht.'}</p>`:''}
+    ${staffOk&&basket.target&&placeById(basket.target)&&n?`<p class="hint" style="margin:4px 0 0">${needConf(its,basket.target)?'Anderer Standort: Die Teile sind zuerst „unterwegs“ und werden erst gebucht, wenn am Ziel der Empfang bestätigt ist (dort: '+esc(receiverText({to_place:basket.target}))+').':'Gleicher Standort: Die Teile werden sofort am Ziel gebucht, ohne Bestätigung.'}</p>`:''}
     <div class="acts" style="margin-top:14px"><button class="btn pri" data-act="doissue" ${dis}>${nT} ausgeben${basket.target&&placeById(basket.target)?' an '+esc(placeById(basket.target).name):''}</button></div>`
+  :m==='person'?`<h3>Persönlich zuweisen</h3>
+    <label class="l">Person<select id="outpsel"><option value="">– bitte wählen –</option>${[...people].sort((a,b)=>a.name.localeCompare(b.name,'de')).map(p=>`<option value="${esc(p.id)}" ${basket.person===p.id?'selected':''}>${esc(p.name)}${p.place_id&&placeById(p.place_id)?' · '+esc(placeById(p.place_id).name):''}</option>`).join('')}<option value="__new" ${basket.person==='__new'?'selected':''}>+ Neue Person …</option></select></label>
+    ${basket.person==='__new'?`<label class="l">Name der neuen Person<input id="outpnew" autocomplete="off" value="${esc(basket.pnew||'')}"></label><label class="l">Standort der Person (optional)<select id="outpplace"><option value="">– kein Standort –</option>${placeOptions(basket.pplace||'',null,true)}</select></label>`:''}
+    ${its.some(isBulk)?'<p class="hint">Mengenartikel: Die gewählte Stückzahl wird als Einzelteile abgezogen und der Person zugewiesen.</p>':''}
+    <div class="acts" style="margin-top:14px"><button class="btn pri" data-act="doassign" ${dis}>${nT} zuweisen${basket.person&&personById(basket.person)?' an '+esc(personName(basket.person)):''}</button></div>`
   :`<h3>Verleihen</h3>
     <label class="l">An Person / Firma<span class="sugw"><input id="outwho" value="${esc(basket.who)}" data-sug="borrower" autocomplete="off" placeholder="Name"></span></label>
     <label class="l">An Standort (optional)<select id="outat"><option value="">– kein Standort –</option>${placeOptions(basket.at,null,true)}</select></label>
@@ -1500,13 +1551,38 @@ async function doIssue(btn){
   const ids=basket.ids.filter(id=>items.some(i=>i.id===id));if(!ids.length)return toast('Noch keine Teile im Korb.');
   const target=ppValue('o');if(!target)return toast('Bitte den Ziel-Standort wählen.');
   btn.disabled=true;
-  const conf=staffOk&&basket.confirm!==false;
+  const conf=staffOk&&needConf(ids.map(id=>items.find(i=>i.id===id)),target);
   const qtys=qtysFor(ids),args={ids,target,note:basket.note||''};if(staffOk)args.confirm=conf;if(qtys)args.qtys=qtys;
   const {data,error}=await sb.rpc('pb_issue',args);
   if(error){btn.disabled=false;return toast(xErr(error))}
   const nn=cntText(ids,qtys);
   const tx=conf?nn+' unterwegs nach '+pathText(target)+' (Ausgabe '+data+'). Gebucht wird, sobald dort der Empfang bestätigt ist.':nn+' an '+pathText(target)+' ausgegeben (Ausgabe '+data+').';
   lastOut={kind:'issue',no:data,text:tx};basket={...basket,ids:[],note:'',q:{}};saveBasket();toast(tx);await loadAll();
+}
+// Empfangsbestätigung nur, wenn Teile den Standort wechseln
+const srcPlace=i=>i?.placeId||personById(i?.personId)?.place_id||null;
+const needConf=(its,target)=>its.some(i=>{const s=srcPlace(i);return !!s&&siteOf(s)!==siteOf(target)});
+let outFound=[],outFindQ='';
+function outFind(q){
+  const w=low(q).split(/\s+/).filter(Boolean);
+  outFindQ=q;outFound=w.length?items.filter(i=>!i.retired&&!basket.ids.includes(i.id)&&w.every(x=>low([i.name,i.maker,i.model,i.serial,i.tag,i.batch,i.category,personName(i.personId)].join(' ')).includes(x))):[];
+  if(!outFound.length)toast('Nichts gefunden für „'+q+'“');renderOut();
+}
+async function doAssign(btn){
+  const its=basket.ids.map(id=>items.find(i=>i.id===id)).filter(Boolean);if(!its.length)return toast('Noch keine Teile im Korb.');
+  let pid=basket.person;
+  if(pid==='__new'){const nm=($('#outpnew')?.value||'').trim();if(!nm){$('#outpnew')?.focus();return toast('Bitte den Namen der neuen Person eingeben.')}
+    btn.disabled=true;const p=await ensurePerson(nm,$('#outpplace')?.value||null);if(!p){btn.disabled=false;return}pid=p.id}
+  if(!pid||!personById(pid)){btn.disabled=false;return toast('Bitte die Person wählen.')}
+  btn.disabled=true;const pn=personName(pid),ids=[];
+  for(const it of its){
+    if(isBulk(it)){const list=await splitBulk(it,bq(it),(basket.note?basket.note+' · ':'')+'an '+pn);if(!list){btn.disabled=false;await loadAll();return}ids.push(...list.map(x=>x.id))}
+    else ids.push(it.id);
+  }
+  const {error}=await sb.from(T_ITEMS).update({person_id:pid,place_id:null}).in('id',ids);
+  if(error){btn.disabled=false;await loadAll();return toast(xErr(error))}
+  const tx=(ids.length===1?'1 Teil':ids.length+' Teile')+' an '+pn+' zugewiesen.';
+  lastOut=null;basket={...basket,ids:[],q:{},person:pid,pnew:''};saveBasket();toast(tx);await loadAll();showPerson(pid);
 }
 async function doLoan(btn){
   const ids=basket.ids.filter(id=>items.some(i=>i.id===id));if(!ids.length)return toast('Noch keine Teile im Korb.');
@@ -1751,7 +1827,7 @@ async function doPutAway(ids,target,back){
 function staffBox(id){
   const own=staff.filter(s=>s.place_id===id),inh=staffChain(id).filter(s=>s.place_id!==id),adm=lvl()>=3;
   if(!staffOk)return '';
-  const cand=team.filter(m=>['owner','admin','editor'].includes(m.role)&&!own.some(s=>s.user_id===m.user_id)).sort((a,b)=>(a.name||a.email).localeCompare(b.name||b.email,'de'));
+  const cand=team.filter(m=>['owner','admin','issuer','editor'].includes(m.role)&&!own.some(s=>s.user_id===m.user_id)).sort((a,b)=>(a.name||a.email).localeCompare(b.name||b.email,'de'));
   return `<h3 class="h3s">Zuständig für den Empfang</h3>
   ${own.length?own.map(s=>`<div class="row" ${rowG}><span>${esc(s.name||'?')}</span>${adm?`<button class="btn sm" data-staffrm="${esc(s.user_id)}" data-place="${esc(id)}">Entfernen</button>`:'<span></span>'}</div>`).join(''):''}
   ${inh.length?`<p class="meta">Über übergeordneten Ort: ${esc([...new Set(inh.map(s=>s.name))].join(', '))}</p>`:''}
@@ -1769,7 +1845,7 @@ function renderOut(){
   const box=$('#out');if(!box||!user)return;
   const tab=curOut();
   const al=activeLoans(),od=al.filter(overdue).length,nl=lentItems().length,nt=transitItems().length,mc=toConfirm().length;
-  $('#outtabs').innerHTML=[['korb','Ausgeben / Verleihen',3],['unterwegs','Unterwegs'+(nt?' · '+nt:''),1],['verliehen','Verliehen'+(nl?' · '+nl:''),1],['eingang','Wareneingang',1],['verlauf','Verlauf',1]].filter(x=>lvl()>=x[2]).map(([k,t])=>`<button class="chip" data-outtab="${k}" aria-pressed="${tab===k}">${esc(t)}${k==='verliehen'&&od?` <span class="badge">${od} überfällig</span>`:''}${k==='unterwegs'&&mc?` <span class="badge">${mc} zu bestätigen</span>`:''}</button>`).join('');
+  $('#outtabs').innerHTML=[['korb','Ausgeben / Zuweisen',3],['unterwegs','Unterwegs'+(nt?' · '+nt:''),1],['verliehen','Verliehen'+(nl?' · '+nl:''),1],['eingang','Wareneingang',1],['verlauf','Verlauf',1]].filter(x=>lvl()>=x[2]).map(([k,t])=>`<button class="chip" data-outtab="${k}" aria-pressed="${tab===k}">${esc(t)}${k==='verliehen'&&od?` <span class="badge">${od} überfällig</span>`:''}${k==='unterwegs'&&mc?` <span class="badge">${mc} zu bestätigen</span>`:''}</button>`).join('');
   if(!xferOk){box.innerHTML=`<div class="note">Ausgabe, Verleih und Wareneingang sind noch nicht eingerichtet. Bitte einmal <code>supabase/ausgabe-verleih.sql</code> im Supabase SQL Editor ausführen.</div>`;return}
   box.innerHTML=tab==='korb'?outBasket():tab==='unterwegs'?outTransit():tab==='verliehen'?outLoans():tab==='eingang'?outReceipts():outHistory();
 }
@@ -1784,7 +1860,7 @@ function backupNote(){
   return `<div class="note"><b>${a===null?'Noch keine Sicherung heruntergeladen.':'Letzte Sicherung vor '+a+' Tagen.'}</b><button class="btn sm pri" data-act="gobackup">Jetzt sichern</button></div>`;
 }
 function backupView(){
-  if(lvl()<4)return '<p class="sub">Die komplette Sicherung kann nur der Hauptadmin herunterladen.</p>';
+  if(lvl()<4)return '<p class="sub">Die komplette Sicherung kann nur der Gesamtadmin herunterladen.</p>';
   const a=bkAge();
   return `<p class="sub">Lädt alles in eine ZIP-Datei: alle Teile, Prüfungen, Orte, Personen, Verlauf, Ausgaben und Verleih, Wareneingänge, Rechte sowie alle Fotos, Symbolbilder und Lieferscheine. Dazu eine Excel-Liste (CSV) des Bestands.</p>
   <p class="sub">Die Datei am besten auf dem PC oder in einem Cloud-Ordner aufheben, z. B. einmal im Monat und am Jahresende. Wiederherstellen: Datei an den Betreuer der App geben.</p>
@@ -1864,8 +1940,8 @@ function dbErr(e){
   if(/pb_items_tag_stock/.test(e.message||''))return 'Diesen Mengenartikel gibt es an diesem Ort schon. Bitte dort zubuchen oder über Umlagern buchen.';
   if(e.code==='23505')return 'Dieser Etikett-Code ist bereits vergeben.';
   if(/Stück da|Mengenartikel|Bestand bitte|anderer Standort|deiner Standorte/.test(e.message||''))return e.message;
-  if(/Nur Admins|Nur der Hauptadmin/.test(e.message||''))return e.message;
-  if(e.code==='42501'||/JWT|permission|row-level security/i.test(e.message||''))return 'Dafür fehlen dir die Rechte. Bei Bedarf den Hauptadmin fragen.';
+  if(/Nur Admins|Nur der (Haupt|Gesamt)admin/.test(e.message||''))return e.message;
+  if(e.code==='42501'||/JWT|permission|row-level security/i.test(e.message||''))return 'Dafür fehlen dir die Rechte. Bei Bedarf den Gesamtadmin fragen.';
   if(/fetch|network/i.test(e.message||''))return 'Keine Verbindung. Änderung nicht gespeichert.';
   return 'Speichern fehlgeschlagen: '+(e.message||e.code);
 }
@@ -1876,15 +1952,18 @@ async function loadAll(){
   if(lvl()<1){showWait();return}
   $('#wait').hidden=true;$('#app').hidden=false;$('#nav').hidden=false;
   const q=[sb.from(T_ITEMS).select('*,'+T_INSP+'(*)').order('name'),loadPhotos(),sb.from(T_PL).select('*'),sb.from(T_PE).select('*'),sb.from(T_SET).select('*'),loadXfers(),sb.from(T_UP).select('*')];
+  q.push(isAdm()?sb.from('pb_invites').select('*').order('created_at',{ascending:false}):Promise.resolve({error:true}));
   if(lvl()>=3)q.push(sb.from(T_ROLES).select('*'));
-  const [{data,error},,pl,pe,st,,up,tm]=await Promise.all(q);
+  const [{data,error},,pl,pe,st,,up,inv,tm]=await Promise.all(q);
+  invOk=!inv.error;invites=inv.error?[]:(inv.data||[]);
   upOk=!up.error;userPlaces=up.error?[]:(up.data||[]);
   if(error){toast('Laden fehlgeschlagen: '+dbErr(error));return}
-  if(data.length){lifeOk='made' in data[0];imgOk='image_url' in data[0];qtyOk='qty' in data[0]}
+  if(data.length){lfOk='life_from' in data[0];lifeOk='made' in data[0];imgOk='image_url' in data[0];qtyOk='qty' in data[0]}
   items=data.map(fromRow);places=pl.data||[];people=pe.data||[];team=tm?.data||[];
   const lv=(st.data||[]).find(x=>x.key==='levels');if(lv&&Array.isArray(lv.value))levels=lv.value;
   lastBackup=(st.data||[]).find(x=>x.key==='last_backup')?.value||null;
   {const po=(st.data||[]).find(x=>x.key==='place_order')?.value;placeOrder=Array.isArray(po)?po:null}
+  {const sy=+(st.data||[]).find(x=>x.key==='max_storage_years')?.value;if(sy>0&&sy<=30)storeY=sy}
   {const tp=(st.data||[]).find(x=>x.key==='site_template')?.value;if(Array.isArray(tp))siteTpl=tp.filter(x=>typeof x==='string'&&x.trim())}
   {const hv=(st.data||[]).find(x=>x.key==='hide_other_places')?.value;hideSet=hv&&typeof hv==='object'&&!Array.isArray(hv)?{hide:hv.hide===true,u:hv.u&&typeof hv.u==='object'?{...hv.u}:{}}:{hide:hv===true,u:{}};hideOthers=hideFor(user.id)}
   const first=!loaded;loaded=true;if(first)route(location.hash.slice(1));render();
@@ -1897,10 +1976,11 @@ async function saveItem(it){
   const i=items.findIndex(x=>x.id===it.id),isNew=i<0;if(isNew)items.push(it);else items[i]=it;render();
   // bestehende Teile nur aktualisieren: „Schreiben“ darf ändern, aber nicht anlegen
   const send=row=>isNew?sb.from(T_ITEMS).insert(row):sb.from(T_ITEMS).update((({id,...r})=>r)(row)).eq('id',it.id);
-  let row=toRow(it);if(!lifeOk)LIFE_COLS.forEach(c=>delete row[c]);if(!imgOk)delete row.image_url;
+  let row=toRow(it);if(!lifeOk)LIFE_COLS.forEach(c=>delete row[c]);if(!lfOk)delete row.life_from;if(!imgOk)delete row.image_url;
   if(!qtyOk||(!isNew&&!it._qtyEdit))delete row.qty;delete it._qtyEdit;
   let {error}=await send(row);
   if(error&&imgOk&&(error.message||'').includes('image_url')){imgOk=false;delete row.image_url;({error}=await send(row));if(!error)toast('Gespeichert, aber ohne Symbolbild: symbolbild.sql in Supabase ausführen.')}
+  if(error&&lfOk&&(error.message||'').includes('life_from')){lfOk=false;delete row.life_from;({error}=await send(row))}
   if(error&&lifeOk&&LIFE_COLS.some(c=>(error.message||'').includes(c))){lifeOk=false;LIFE_COLS.forEach(c=>delete row[c]);({error}=await send(row));if(!error)toast('Gespeichert, aber ohne Herstelldatum/Lebensdauer/Anleitung: lebensdauer.sql in Supabase ausführen.')}
   if(error){toast(xErr(error));loadAll();return false}
   return true;
@@ -2096,6 +2176,12 @@ document.addEventListener('click',e=>{
   else if(d.act==='retcam')startCamera(retScan,true);
   else if(d.act==='doissue')doIssue(t);
   else if(d.act==='doloan')doLoan(t);
+  else if(d.act==='doassign')doAssign(t);
+  else if(d.act==='pw')pwView();
+  else if(d.invdel){sb.from('pb_invites').delete().eq('email',d.invdel).then(async({error})=>{if(error)return toast(dbErr(error));lastInvite=null;toast('Einladung zurückgezogen');await loadAll()})}
+  else if(d.act==='assignto'){basket.mode='person';basket.person=d.id;saveBasket();outTab='korb';closePanel();location.hash='#ausgabe';route('ausgabe');renderOut();toast('Teile scannen oder suchen, dann „zuweisen“ drücken');setTimeout(()=>$('#outsc')?.focus(),50)}
+  else if(d.act==='outfindx'){outFound=[];renderOut()}
+  else if(d.bskadd){basketAdd([d.bskadd]);const it=items.find(i=>i.id===d.bskadd);if(isBulk(it))basket.q[it.id]=1;outFound=outFound.filter(i=>i.id!==d.bskadd);saveBasket();renderOut();toast('✓ '+(it?.name||'Teil')+' im Korb')}
   else if(d.retall){t.disabled=true;doReturn(d.retall,null).then(ok=>{if(ok&&$('#ov').classList.contains('on')&&!$('#editf'))showXfer(d.retall)})}
   else if(d.ret){t.disabled=true;const inPanel=$('#ov').classList.contains('on'),cur=openId;doReturn(d.ret,[d.item]).then(ok=>{if(!ok){t.disabled=false;return}if(inPanel){if(cur)showItem(cur);else showXfer(d.ret)}})}
   else if(d.act==='printx'){printXfer(d.id?xferById(d.id):xfers.find(x=>String(x.no)===String(d.no)))}
@@ -2114,7 +2200,7 @@ document.addEventListener('click',e=>{
   else if(d.tobasket)goBasket([d.tobasket]);
   else if(d.act==='bulkbasket'){const ids=[...sel];sel.clear();goBasket(ids)}
   else if(d.act==='recheck'){loadAll()}
-  else if(d.act==='claimowner'){sb.rpc('pb_claim_owner').then(({error})=>{if(error)toast(error.message||dbErr(error));else{toast('Du bist jetzt Hauptadmin.');loadAll()}})}
+  else if(d.act==='claimowner'){sb.rpc('pb_claim_owner').then(({error})=>{if(error)toast(error.message||dbErr(error));else{toast('Du bist jetzt Gesamtadmin.');loadAll()}})}
   else if(d.act==='printallplaces'){const out=[];const walk=pid=>kids(pid).forEach(p=>{out.push(p.id);walk(p.id)});walk(null);printPlaceLabels(out)}
   else if(d.act==='printplace')printPlaceLabels([d.id]);
   else if(d.act==='printplacetree'){const out=[d.id];const walk=pid=>kids(pid).forEach(p=>{out.push(p.id);walk(p.id)});walk(d.id);printPlaceLabels(out)}
@@ -2190,7 +2276,9 @@ document.addEventListener('change',e=>{const t=e.target;
   if(t.id==='f-isqty'){const w=$('#f-qtyw');if(w)w.hidden=!t.checked;const mw=$('#f-multiw');if(mw)mw.hidden=t.checked;if(t.checked){const q=$('#f-qty');if(q&&!q.value)q.value='0'}return}
   if(t.dataset.bq){const it=items.find(i=>i.id===t.dataset.bq);if(it){basket.q[it.id]=Math.max(1,Math.min(it.qty,parseInt(t.value,10)||1));t.value=basket.q[it.id];saveBasket()}return}
   if(t.dataset.upadd){const uid=t.dataset.upadd,pl=t.value;if(!pl)return;t.disabled=true;sb.from(T_UP).insert({user_id:uid,place_id:pl}).then(({error})=>{if(error){t.disabled=false;t.value='';return toast(dbErr(error))}userPlaces.push({user_id:uid,place_id:pl});toast('Nur noch: '+pathText(pl)+(userPlaces.filter(u=>u.user_id===uid).length>1?' (und weitere)':''));render()});return}
-  if(t.id==='outconf'){basket.confirm=t.checked;saveBasket();renderOut();return}
+  if(t.id==='outpsel'){basket.person=t.value;saveBasket();renderOut();if(t.value==='__new')$('#outpnew')?.focus();return}
+  if(t.id==='outpnew'){basket.pnew=t.value;saveBasket();return}
+  if(t.id==='outpplace'){basket.pplace=t.value;saveBasket();return}
   if(t.dataset.updoc&&t.files.length){const id=t.dataset.updoc,files=[...t.files];t.value='';uploadDocs(files,id).then(()=>{if($('#ov').classList.contains('on'))showRcpt(id)});return}
   if(t.dataset.setrole){const uid=t.dataset.setrole,r=t.value;sb.rpc('pb_set_role',{target:uid,new_role:r}).then(({error})=>{if(error){toast(error.message||dbErr(error));loadAll()}else{const x=team.find(m=>m.user_id===uid);if(x)x.role=r;toast('Rechte geändert: '+ROLE_T[r]);if(uid===user.id)loadAll();else renderAdmin()}});return}
   if(t.dataset.sel){t.checked?sel.add(t.dataset.sel):sel.delete(t.dataset.sel);renderInventory()}
@@ -2205,6 +2293,9 @@ document.addEventListener('ppchange',e=>{const k=e.target.dataset.pp,v=e.target.
   else if(k==='t')takeHint();
   else if(k==='i'){if(v!==inv.placeId){inv={placeId:v,found:[],extra:[],unknown:[]};saveInv()}renderMode()}});
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target;
+  if(f.id==='invf'){sendInvite();return}
+  if(f.id==='pwf'){const a=$('#pw1').value,b=$('#pw2').value;if(a.length<8)return toast('Mindestens 8 Zeichen.');if(a!==b)return toast('Die beiden Passwörter sind verschieden.');const {error}=await sb.auth.updateUser({password:a});if(error)return toast(error.message||dbErr(error));closePanel();return toast('Passwort geändert')}
+  if(f.id==='storef'){const v=parseInt($('#storein').value,10);if(!(v>0&&v<=30))return toast('Bitte 1 bis 30 Jahre eingeben.');const {error}=await sb.from(T_SET).upsert({key:'max_storage_years',value:v});if(error)return toast(dbErr(error));storeY=v;toast('Max. Lagerdauer: '+v+' Jahre');return}
   if(f.id==='tplf'){const v=[...new Set($('#tplin').value.split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean))];const {error}=await sb.from(T_SET).upsert({key:'site_template',value:v});if(error)return toast(dbErr(error));siteTpl=v;toast(v.length?'Standard-Ordner: '+v.join(', '):'Keine Standard-Ordner');render();return}
   if(f.id==='addtop'||f.id==='addchild'){const inp=f.querySelector('input'),n=inp.value.trim();if(!n)return;const before=new Set(places.map(x=>x.id)),ok=await createPlaces(n,f.dataset.parent||null);if(ok&&f.id==='addtop'&&siteTpl.length){let k=0;for(const x of places.filter(x=>!x.parent_id&&!before.has(x.id))){const r=await addTplFolders(x.id);if(r>0)k++}if(k)toast((k===1?'Standort':k+' Standorte')+' mit Standard-Ordnern angelegt: '+siteTpl.join(', '))}if(ok){inp.value='';render();if(f.id==='addchild'){showPlace(f.dataset.parent);$('#addchildname')?.focus()}else $('#addtopname')?.focus()}return}
   if(f.id==='addperson'){const inp=$('#addpersonname'),n=inp.value.trim();if(!n)return;const pl=$('#addpersonplace')?.value||null,ex=people.find(p=>low(p.name)===low(n));if(ex){if(pl&&await setPersonPlace(ex.id,pl)){inp.value='';toast('„'+ex.name+'“ gehört jetzt zu '+pathText(pl));render();return}return toast('Diese Person gibt es schon.')}const p=await ensurePerson(n,pl);if(p){inp.value='';render()}return}
@@ -2273,7 +2364,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
     if(placeOk0(it.placeId)===false)return err('Du darfst nur Teile an deinen Standorten anlegen: '+myPlacesText());
     if(qtyOk){it.qty=isQ?qn:null;it._qtyEdit=!old0||(old0.qty??null)!==it.qty}
     it.tag=tags[0];it.interval=iv;if(!it.category)it.category='Sonstiges';
-    it.made=parseMon(g('made'));if(it.made===null)return err('Herstellung: Monat und Jahr, z. B. 03/2024.');it.life=parseLife(g('life'));if(Number.isNaN(it.life))return err('Lebensdauer: Anzahl Jahre (1–50) oder „unbegrenzt“ eingeben.');
+    it.made=parseMon(g('made'));if(it.made===null)return err('Herstellung: Monat und Jahr, z. B. 03/2024.');it.life=parseLife(g('life'));it.lifeFrom=$('#f-lfrom')?.value==='use'?'use':'made';if(Number.isNaN(it.life))return err('Lebensdauer: Anzahl Jahre (1–50) oder „unbegrenzt“ eingeben.');
     let mu=g('manual');if(mu&&!/^https?:\/\//i.test(mu))mu='https://'+mu;if(mu&&!safeUrl(mu))return err('Link zur Gebrauchsanleitung ist ungültig.');it.manual=mu;it.image=($('#f-image')?.value||'').trim();
     SUG.forEach(k=>{const v=(it[k]||'').toLowerCase();if(!v)return;const m=sugVals(k).find(x=>x.toLowerCase()===v);if(m)it[k]=m});
     const btn=f.querySelector('.btn.pri');btn.disabled=true;
@@ -2323,7 +2414,7 @@ document.addEventListener('pointerdown',e=>{if(sugBox&&!e.target.closest('.sugw'
 document.addEventListener('change',e=>{const t=e.target;if(t.id==='f-name'||t.id==='f-model')applyTemplate(t.id.slice(2),t.value);
   else if(t.id==='f-interval'&&$('#editf'))$('#editf').dataset.ivauto='';
   else if(t.id==='f-made'){$('#f-madehint').textContent='Steht meist auf dem Etikett';recalcExpiry()}
-  else if(t.id==='f-life')recalcExpiry();
+  else if(t.id==='f-life'||t.id==='f-lfrom'||t.id==='f-firstUse')recalcExpiry();
   else if(t.id==='f-expiry'&&$('#editf')){$('#editf').dataset.expauto=t.value?'':'1';recalcExpiry()}
   else if(t.id==='bf')bulkField();
   else if(t.id==='fplace'){placeF=t.value;sel.clear();renderInventory()}
