@@ -2453,3 +2453,24 @@ if(!cfg.supabaseUrl||!cfg.supabaseAnonKey||!window.supabase){
   sb.auth.getSession().then(({data})=>{if(!data.session&&!user){showAuth()}});
 }
 }
+
+/* ---------- Neue Version automatisch laden (GitHub Pages hält index.html bis 10 Min. im Zwischenspeicher) ---------- */
+(()=>{
+  const mine=(document.querySelector('script[src*="app.js?v="]')?.getAttribute('src')||'').split('v=')[1]||'';
+  if(!mine||!window.fetch)return;
+  let busy=false;
+  async function check(){
+    if(busy)return;busy=true;
+    try{
+      const r=await fetch(location.pathname+'?_='+Date.now(),{cache:'reload'});const h=await r.text();
+      const v=(h.match(/app\.js\?v=([0-9a-z]+)/)||[])[1];
+      if(v&&v!==mine){
+        const k='pb.upd',last=+(sessionStorage.getItem(k)||0);
+        if(Date.now()-last>60000){sessionStorage.setItem(k,String(Date.now()));await fetch(location.pathname,{cache:'reload'}).catch(()=>{});location.reload();return}
+      }
+    }catch(e){}
+    busy=false;
+  }
+  setTimeout(check,1500);
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')check()});
+})();
