@@ -36,7 +36,7 @@ const fromRow=r=>({id:r.id,name:r.name,maker:r.maker||'',model:r.model||'',seria
 const toRow=it=>({id:it.id,name:it.name,maker:it.maker||'',model:it.model||'',serial:it.serial,tag:it.tag||it.serial,batch:it.batch||'',category:it.category||'Sonstiges',place_id:it.placeId||null,person_id:it.personId||null,first_use:it.firstUse||null,expiry:it.expiry||null,interval_months:+it.interval||12,notes:it.notes||'',retired:!!it.retired,made:it.made||null,life_years:it.life??null,manual_url:it.manual||'',image_url:it.image||'',qty:it.qty??null});
 const LIFE_COLS=['made','life_years','manual_url'];let lifeOk=true,qtyOk=true;
 const isBulk=i=>!!i&&i.qty!=null;
-const sn=i=>[isBulk(i)?i.qty+' Stück':'',i.serial].filter(Boolean).join(' · ');
+const sn=i=>[isBulk(i)?i.qty+' Stück':'',i.serial||(isBulk(i)?'':i.tag)].filter(Boolean).join(' · '); // ohne Seriennr.: Etikett-Code zeigen
 const lifeStr=v=>v===0?'unbegrenzt':v>0?String(v):'';
 const lifeText=v=>v===0?'unbegrenzt (laut Hersteller)':v>0?v+' Jahre ab Herstellung':'';
 function parseLife(v){v=String(v||'').trim().toLowerCase();if(!v)return null;if(/^(0|unbegr|unbeschr|kein|∞)/.test(v))return 0;const n=parseInt(v,10);return n>=1&&n<=50?n:NaN}
@@ -324,8 +324,8 @@ function qtyForm(it){
   if(!isBulk(it))return '';
   if(it.transferId)return '';
   if(!placeAllowed(it.placeId)&&it.placeId)return '';
-  return `<form class="qtyf need2" id="qtyf" data-id="${esc(it.id)}"><label for="qn">Menge</label><div class="scanrow"><input id="qn" type="number" inputmode="numeric" min="1" step="1" placeholder="z. B. 50" autocomplete="off"><button class="btn y">+ Zubuchen</button><button type="button" class="btn" data-qty="sub">− Entnehmen</button></div>
-  <div class="qrow"><input id="qnote" placeholder="Notiz (optional), z. B. Lieferung, Übung" autocomplete="off" aria-label="Notiz"><button type="button" class="btn sm" data-qty="set">Bestand auf diese Zahl setzen</button></div></form>`;
+  return `<form class="qtyf need2" id="qtyf" data-id="${esc(it.id)}"><label for="qn">Menge</label><div class="scanrow"><input id="qn" type="number" inputmode="numeric" min="1" step="1" placeholder="z. B. 50" autocomplete="off"><button class="btn y">+ Zubuchen</button><button type="button" class="btn" data-take="${esc(it.id)}">− Entnehmen …</button></div>
+  <div class="qrow"><input id="qnote" placeholder="Notiz (optional), z. B. Lieferung, Übung" autocomplete="off" aria-label="Notiz"><button type="button" class="btn sm" data-qty="set">Bestand auf diese Zahl setzen</button></div>${canSplit(it)?`<div class="qrow"><button type="button" class="btn sm" data-split="${esc(it.id)}">In Einzelteile aufteilen (${it.qty} einzelne Teile)</button></div>`:''}</form>`;
 }
 async function qtyChange(mode){
   const f=$('#qtyf');if(!f)return;const id=f.dataset.id,it=items.find(i=>i.id===id);if(!it)return;
@@ -341,6 +341,136 @@ async function qtyChange(mode){
   render();
   if($('#ov').classList.contains('on')&&openId===id)showItem(id);
   else if($('#scanres')&&!$('#scanres').hidden&&location.hash==='#scannen'){scanResult(it,$('#scanres').dataset.raw||it.tag);const q=$('#qn');if(q)q.focus()}
+}
+/* Einzelteile aus Mengen: freie Etikett-Codes BASIS-01, -02 … (gegen alle vorhandenen Codes geprüft) */
+function freeTags(base,n,taken){
+  const have=new Set(items.map(i=>low(i.tag)));(taken||[]).forEach(t=>have.add(low(t)));
+  base=String(base||'TEIL').trim()||'TEIL';const w=Math.max(2,String(n).length),out=[];let k=1;
+  while(out.length<n&&k<100000){const t=base+'-'+String(k).padStart(w,'0');if(!have.has(low(t))){out.push(t);have.add(low(t))}k++}
+  return out;
+}
+// viele neue Teile mit einer Anfrage speichern (gleiche Spaltenregeln wie saveItem)
+async function insertItems(list){
+  if(!list.length)return true;
+  items.push(...list);render();
+  const mk=()=>list.map(it=>{const r=toRow(it);if(!lifeOk)LIFE_COLS.forEach(c=>delete r[c]);if(!imgOk)delete r.image_url;if(!qtyOk)delete r.qty;return r});
+  let {error}=await sb.from(T_ITEMS).insert(mk());
+  if(error&&imgOk&&(error.message||'').includes('image_url')){imgOk=false;({error}=await sb.from(T_ITEMS).insert(mk()))}
+  if(error&&lifeOk&&LIFE_COLS.some(c=>(error.message||'').includes(c))){lifeOk=false;({error}=await sb.from(T_ITEMS).insert(mk()))}
+  if(error){toast(xErr(error));await loadAll();return false}
+  return true;
+}
+const canSplit=it=>isBulk(it)&&!it.transferId&&lvl()>=3&&(!it.placeId||placeAllowed(it.placeId));
+// n Stück eines Mengenartikels werden n einzelne Teile am selben Ort. Gibt die Einzelteile zurück.
+async function splitBulk(it,n,note){
+  n=Math.min(n,it.qty);if(!(n>0))return null;
+  const tags=freeTags(it.tag||it.model||it.name,n);
+  if(tags.length<n){toast('Keine freien Etikett-Codes gefunden.');return null}
+  const mk=t=>({...it,id:uuid(),qty:null,tag:t,transferId:null,inspections:[]});
+  if(n>=it.qty){ // alles: der Eintrag selbst wird Teil Nr. 1 (Verlauf, Fotos und Prüfungen bleiben dran)
+    const {error}=await sb.from(T_ITEMS).update({qty:null,tag:tags[0]}).eq('id',it.id);
+    if(error){toast(xErr(error));return null}
+    Object.assign(it,{qty:null,tag:tags[0]});
+    const rest=tags.slice(1).map(mk);if(!(await insertItems(rest)))return null;
+    return [it,...rest];
+  }
+  const r=await sb.rpc('pb_qty',{item:it.id,delta:-n,absolute:false,note:note||(n+' Stück als Einzelteile angelegt')});
+  if(r.error){toast(xErr(r.error));return null}
+  it.qty=r.data;
+  const list=tags.map(mk);if(!(await insertItems(list)))return null;
+  return list;
+}
+function splitView(id){
+  const it=items.find(i=>i.id===id);if(!it||!canSplit(it))return;
+  openPanel(`<div class="ph"><h3>In Einzelteile aufteilen</h3><button class="btn sm" data-open="${esc(it.id)}">Abbrechen</button></div><div class="pb">
+  <p class="sub">„${esc(it.name)}“ · ${it.qty} Stück · ${esc(whereText(it)||'ohne Ort')}</p>
+  <p>Jedes Stück wird ein eigenes Teil mit eigenem Etikett-Code (z. B. ${esc(freeTags(it.tag||it.model||it.name,2).join(', '))} …). Danach lässt sich jedes Teil einzeln verschieben, ausgeben und prüfen.</p>
+  <label class="l">Wie viele Stück aufteilen?<input id="sp-n" type="number" min="1" max="${it.qty}" step="1" inputmode="numeric" value="${it.qty}"></label>
+  <p class="hint">Hersteller, Modell, Seriennummer, Charge und Daten werden übernommen. Seriennummern und Etiketten kannst du danach bei jedem Teil ändern.</p>
+  <div class="acts" style="margin-top:16px"><button class="btn pri" data-act="splitgo" data-id="${esc(it.id)}">Aufteilen</button></div></div>`);
+  $('#sp-n').select();
+}
+async function splitGo(id,btn){
+  const it=items.find(i=>i.id===id);if(!it||!canSplit(it))return;
+  const n=parseInt($('#sp-n').value,10);if(!(n>0&&n<=it.qty)){$('#sp-n').focus();return toast('Bitte 1 bis '+it.qty+' eingeben.')}
+  btn.disabled=true;const list=await splitBulk(it,n);btn.disabled=false;if(!list)return;
+  toast(n+' Einzelteile angelegt'+(it.qty>0&&isBulk(it)?', '+it.qty+' Stück bleiben als Menge':''));
+  await loadAll();if(placeById(list[0].placeId))showPlace(list[0].placeId);else showItem(list[0].id);
+}
+
+/* Entnehmen: wohin gehen die Stück? */
+let takeFromScan=false;
+// nach dem Entnehmen: zurück zur Scan-Seite, wenn man von dort kam
+function takeBack(it,fn){if(takeFromScan){takeFromScan=false;closePanel();render();if($('#scanres')&&!$('#scanres').hidden){const x=items.find(i=>i.id===it.id);if(x)scanResult(x,$('#scanres').dataset.raw||x.tag);else $('#scanres').hidden=true}return}fn()}
+function takeView(id){
+  const it=items.find(i=>i.id===id);if(!it||!isBulk(it))return;
+  takeFromScan=!$('#ov').classList.contains('on')&&location.hash==='#scannen';
+  const n0=parseInt($('#qn')?.value,10),n=n0>0&&n0<=it.qty?n0:1,note=($('#qnote')?.value||'').trim(),adm=lvl()>=3;
+  const ps=[...people].sort((a,b)=>a.name.localeCompare(b.name,'de'));
+  openPanel(`<div class="ph"><h3>Entnehmen</h3><button class="btn sm" ${takeFromScan?'data-act="close"':`data-open="${esc(it.id)}"`}>Abbrechen</button></div>
+  <form class="pb" id="takef" data-id="${esc(it.id)}" data-mode="${adm?'place':'gone'}"><p class="sub" style="margin-top:0">„${esc(it.name)}“ · Bestand ${it.qty} Stück · ${esc(whereText(it)||'ohne Ort')}</p>
+  <label class="l">Wie viele Stück?<input id="tk-n" type="number" min="1" max="${it.qty}" step="1" inputmode="numeric" value="${n}"></label>
+  <fieldset class="loc w" style="margin-top:14px"><legend>Wohin kommen sie?</legend>
+  <div class="seg" role="group" aria-label="Wohin">${adm?`<button type="button" data-tkmode="place" aria-pressed="true">Anderer Ort / Standort</button><button type="button" data-tkmode="person" aria-pressed="false">An Person</button>`:''}<button type="button" data-tkmode="gone" aria-pressed="${!adm}">Verbraucht / weg</button></div>
+  <div class="tk-b" data-for="place" ${adm?'':'hidden'}>${ppHtml('t','',{all:true})}<small class="hint" id="tk-phint">Jeder Ordner und jeder Standort ist wählbar.</small>
+   <label class="chk1"><input type="checkbox" id="tk-single" checked> Als Einzelteile führen (jedes Stück einzeln verschiebbar und im Bestand sichtbar)</label></div>
+  <div class="tk-b" data-for="person" hidden><label class="l">Person<select id="tk-psel"><option value="">– bitte wählen –</option>${ps.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}<option value="__new">+ Neue Person …</option></select></label>
+   <label class="l" id="tk-pneww" hidden>Name der neuen Person<input id="tk-pnew" autocomplete="off"></label>
+   <small class="hint">Jedes Stück wird ein eigenes Teil, das dieser Person zugewiesen ist.</small></div>
+  <div class="tk-b" data-for="gone" ${adm?'hidden':''}><small class="hint">Die Stückzahl wird nur abgezogen (z. B. verbraucht oder entsorgt).${adm?'':' An andere Orte oder Personen geben nur Admins aus.'}</small></div>
+  </fieldset>
+  <label class="l">Notiz (optional)<input id="tk-note" value="${esc(note)}" placeholder="z. B. für Übung, Nachschub Wien" autocomplete="off"></label>
+  <p id="tk-err" style="color:var(--bad)" hidden></p>
+  <div class="acts" style="margin-top:16px"><button class="btn pri" id="tk-go">Entnehmen</button></div></form>`);
+  takeHint();$('#tk-n').select();
+}
+function takeMode(m){const f=$('#takef');if(!f)return;f.dataset.mode=m;
+  f.querySelectorAll('[data-tkmode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tkmode===m));
+  f.querySelectorAll('.tk-b').forEach(b=>b.hidden=b.dataset.for!==m);takeHint()}
+function takeHint(){
+  const f=$('#takef');if(!f)return;const it=items.find(i=>i.id===f.dataset.id),h=$('#tk-phint'),t=ppValue('t'),g=$('#tk-go');
+  const n=parseInt($('#tk-n')?.value,10)||0,nT=n===1?'1 Stück':n+' Stück',m=f.dataset.mode;
+  if(h&&it){const far=t&&!sameSite(it.placeId,t);
+    h.textContent=!t?'Jeder Ordner und jeder Standort ist wählbar.':far?'Anderer Standort: Die Teile werden dorthin ausgegeben (mit Ausgabeschein)'+(kids(t).length?' und dort als „noch einzuräumen“ angezeigt, bis jemand sie in den genauen Ordner legt.':'.'):'Die Teile werden sofort nach „'+pathText(t)+'“ umgelagert.'}
+  if(g)g.textContent=m==='gone'?nT+' abziehen':m==='person'?nT+' an Person geben':nT+(t?' nach '+(placeById(t)?.name||''):'')+' bringen';
+}
+const siteOf=id=>chainOf(id)[0]?.id||null;
+const sameSite=(a,b)=>!!a&&!!b&&siteOf(a)===siteOf(b)&&placeAllowed(b);
+async function takeGo(f){
+  const it=items.find(i=>i.id===f.dataset.id);if(!it||!isBulk(it))return;
+  const err=t=>{const p=$('#tk-err');p.hidden=false;p.textContent=t;return false};
+  const n=parseInt($('#tk-n').value,10),note=$('#tk-note').value.trim(),m=f.dataset.mode;
+  if(!(n>0))return err('Bitte eine Anzahl eingeben.');
+  if(n>it.qty)return err('Nur '+it.qty+' Stück da.');
+  const btn=$('#tk-go');btn.disabled=true;const done=()=>{btn.disabled=false};
+  if(m==='gone'){
+    const {data,error}=await sb.rpc('pb_qty',{item:it.id,delta:-n,absolute:false,note:note||'entnommen'});done();
+    if(error)return err(xErr(error));it.qty=data;toast('−'+n+' entnommen, Bestand jetzt '+data+' Stück');render();return takeBack(it,()=>showItem(it.id));
+  }
+  if(m==='person'){
+    let pid=$('#tk-psel').value;
+    if(pid==='__new'){const p=await ensurePerson($('#tk-pnew').value);if(!p){done();return err('Bitte den Namen der neuen Person eingeben.')}pid=p.id}
+    if(!pid){done();return err('Bitte die Person wählen.')}
+    const pn=personName(pid),list=await splitBulk(it,n,(note?note+' · ':'')+'an '+pn);if(!list)return done();
+    const {error}=await sb.from(T_ITEMS).update({person_id:pid,place_id:null}).in('id',list.map(i=>i.id));done();
+    if(error){await loadAll();return err(xErr(error))}
+    toast((n===1?'1 Teil':n+' Teile')+' an '+pn+' gegeben');await loadAll();return takeBack(it,()=>showItem(list[0].id));
+  }
+  const t=ppValue('t');if(!t){done();return err('Bitte den Ort oder Standort wählen.')}
+  if(t===it.placeId){done();return err('Das ist der Ort, an dem die Teile schon sind.')}
+  const single=$('#tk-single').checked,near=sameSite(it.placeId,t);
+  let ids=[it.id],qtys=[n];
+  if(single){const list=await splitBulk(it,n,(note?note+' · ':'')+'nach '+pathText(t));if(!list)return done();ids=list.map(i=>i.id);qtys=null}
+  if(near){
+    const {error}=single?await sb.from(T_ITEMS).update({place_id:t}).in('id',ids):await sb.rpc('pb_bulk_move',{item:it.id,n,at:t});done();
+    if(error){await loadAll();return err(xErr(error))}
+    toast(n+' Stück nach '+pathText(t)+' umgelagert'+(single?' (als Einzelteile)':''));await loadAll();return takeBack(it,()=>showPlace(t));
+  }
+  const args={ids,target:t,note};if(staffOk)args.confirm=false;if(qtys)args.qtys=qtys;
+  const {data,error}=await sb.rpc('pb_issue',args);done();
+  if(error){await loadAll();return err(xErr(error))}
+  toast(n+' Stück an '+pathText(t)+' ausgegeben (Ausgabe '+data+')'+(kids(t).length?'. Dort sind sie als „noch einzuräumen“ markiert.':'.'));await loadAll();
+  return takeBack(it,()=>items.some(i=>i.id===it.id&&i.qty>0)?showItem(it.id):closePanel());
 }
 function renderRecent(){
   $('#recent').innerHTML=recent.length?recent.map(r=>{const it=items.find(i=>i.id===r.id);return `<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><button class="nm" data-scan="${esc(r.code)}">${esc(it?it.name:'Unbekannter Code')}<span class="meta" style="overflow-wrap:anywhere">${esc(parseCode(r.code).raw)}</span></button>${it?pill(status(it)):'<span class="pill p-ret">Neu</span>'}</div>`}).join(''):'<p class="sub" style="margin:0">Noch nichts gescannt.</p>';
@@ -623,7 +753,7 @@ function editForm(it,code,tpl){
   openPanel(`<div class="ph"><h3>${n?'Neue Ausrüstung':'Bearbeiten'}</h3><button class="btn sm" data-act="close">Abbrechen</button></div><form class="pb" id="editf" data-id="${esc(it.id)}" data-new="${n}">
   <div class="f">${F('name','Bezeichnung *','text','w')}
   ${F('category','Kategorie')}
-  ${F('maker','Hersteller')}${F('model','Modell / Artikelnummer')}${F('serial',isBulk(it)?'Seriennummer':'Seriennummer *')}${qtyOk?qtyBlock(it,n):''}<label class="l">Etikett-Code (QR/Data-Matrix/NFC)<span class="inrow"><input id="f-tag" type="text" value="${esc(it.tag)}"><button type="button" class="btn sm" data-act="formscan">Scannen</button></span></label>${F('batch','Charge')}${locBlock(it)}${F('firstUse','Erstnutzung','date')}<label class="l">Herstelldatum<input id="f-made" type="date" value="${esc(it.made)}"><small class="hint" id="f-madehint">${n&&pc.mfg&&it.made===pc.mfg?'Aus '+esc(pc.mfgSrc)+' gelesen, bitte prüfen':'Steht meist auf dem Etikett'}</small></label>
+  ${F('maker','Hersteller')}${F('model','Modell / Artikelnummer')}${F('serial',isBulk(it)?'Seriennummer':'Seriennummer *')}${qtyOk?qtyBlock(it,n):''}${n?multiBlock():''}<label class="l">Etikett-Code (QR/Data-Matrix/NFC)<span class="inrow"><input id="f-tag" type="text" value="${esc(it.tag)}"><button type="button" class="btn sm" data-act="formscan">Scannen</button></span></label>${F('batch','Charge')}${locBlock(it)}${F('firstUse','Erstnutzung','date')}<label class="l">Herstelldatum<input id="f-made" type="date" value="${esc(it.made)}"><small class="hint" id="f-madehint">${n&&pc.mfg&&it.made===pc.mfg?'Aus '+esc(pc.mfgSrc)+' gelesen, bitte prüfen':'Steht meist auf dem Etikett'}</small></label>
   <label class="l">Lebensdauer (Jahre ab Herstellung)<span class="sugw"><input id="f-life" type="text" inputmode="text" value="${esc(lifeStr(it.life))}" data-sug="life" autocomplete="off" placeholder="z. B. 10 oder unbegrenzt"></span></label>
   <label class="l">Lebensdauer bis<input id="f-expiry" type="date" value="${esc(it.expiry)}"><small class="hint" id="f-exphint">&nbsp;</small></label>${F('interval','Prüfintervall (Monate)','number')}
   <label class="l w">Gebrauchsanleitung / Herstellerseite (Link)<input id="f-manual" type="text" inputmode="url" autocapitalize="off" spellcheck="false" value="${esc(it.manual)}" placeholder="https://…" autocomplete="off"></label>
@@ -639,6 +769,13 @@ function editForm(it,code,tpl){
   if(n&&it.model)applyTemplate('model',it.model,true);
   $('#f-name').focus();
 }
+function multiBlock(){
+  return `<div class="l multibox" id="f-multiw"><label class="l" style="margin:0">Anzahl gleiche Teile<input id="f-cnt" type="number" min="1" max="500" step="1" inputmode="numeric" value="1"></label><small class="hint">Bei mehr als 1 wird jedes Stück ein eigenes Teil: einzeln verschiebbar, ausgebbar und prüfbar.</small>
+  <label class="l" id="f-snw" hidden style="margin-top:6px">Seriennummern, eine pro Zeile (optional)<textarea id="f-sns" rows="4" placeholder="Leer lassen: alle bekommen die Seriennummer oben und Etiketten mit -01, -02 …"></textarea><small class="hint" id="f-snhint"></small></label></div>`;
+}
+function multiUpd(){const c=parseInt($('#f-cnt')?.value,10)||1,w=$('#f-snw');if(!w)return;w.hidden=c<2;
+  const L=($('#f-sns').value||'').split(/\n/).map(x=>x.trim()).filter(Boolean).length,h=$('#f-snhint');
+  h.textContent=!L?'':L===c?L+' Seriennummern, passt.':L+' von '+c+' Seriennummern eingetragen.'}
 function qtyBlock(it,n){
   const b=isBulk(it);
   if(lvl()<3)return b?`<div class="l"><span>Bestand</span><b style="font-weight:400">${it.qty} Stück</b><small class="hint">Über Zubuchen / Entnehmen ändern.</small></div>`:'';
@@ -1787,6 +1924,10 @@ document.addEventListener('click',e=>{
   else if(d.invok){if(!inv.found.includes(d.invok))inv.found.push(d.invok);saveInv();renderMode()}
   else if(d.invmove){const it=items.find(i=>i.id===d.invmove);if(it)moveItem(it,{type:'place',id:inv.placeId}).then(r=>{if(r){inv.extra=inv.extra.filter(x=>x!==it.id);if(!inv.found.includes(it.id))inv.found.push(it.id);saveInv();renderMode();toast('„'+it.name+'“ hierher umgelagert')}})}
   else if(d.qty)qtyChange(d.qty);
+  else if(d.take)takeView(d.take);
+  else if(d.tkmode)takeMode(d.tkmode);
+  else if(d.split)splitView(d.split);
+  else if(d.act==='splitgo')splitGo(d.id,t);
   else if(d.bulkpick){const it=items.find(i=>i.id===d.bulkpick);if(it){if(it.placeId){lastBulkPlace=it.placeId;ls.set('pb.bulkplace',it.placeId)}scanResult(it,$('#scanres').dataset.raw||it.tag)}}
   else if(d.uprm){sb.from(T_UP).delete().eq('user_id',d.uprm).eq('place_id',d.pl).then(({error})=>{if(error)return toast(dbErr(error));userPlaces=userPlaces.filter(u=>!(u.user_id===d.uprm&&u.place_id===d.pl));toast('Standort entfernt');render()})}
   else if(d.act==='report')printReport(visible(),reportScope());
@@ -1897,7 +2038,8 @@ document.addEventListener('change',e=>{const t=e.target;
   if(t.id==='outat'){basket.at=t.value;saveBasket();return}
   if(t.dataset.upvis){const uid=t.dataset.upvis,nv={hide:hideSet.hide,u:{...hideSet.u}};if(t.value)nv.u[uid]=t.value;else delete nv.u[uid];t.disabled=true;sb.from(T_SET).upsert({key:'hide_other_places',value:nv}).then(({error})=>{t.disabled=false;if(error){render();return toast(dbErr(error))}hideSet=nv;hideOthers=hideFor(user.id);toast('Gespeichert');render()});return}
   if(t.dataset.act==='hideothers'){const v=!hideSet.hide,nv={hide:v,u:{...hideSet.u}};sb.from(T_SET).upsert({key:'hide_other_places',value:nv}).then(({error})=>{if(error)return toast(dbErr(error));hideSet=nv;hideOthers=hideFor(user.id);toast(v?'Andere Standorte werden für Beschränkte ausgeblendet':'Beschränkte sehen alle Standorte (nur ansehen)');render()});return}
-  if(t.id==='f-isqty'){const w=$('#f-qtyw');if(w)w.hidden=!t.checked;if(t.checked){const q=$('#f-qty');if(q&&!q.value)q.value='0'}return}
+  if(t.id==='tk-psel'){const w=$('#tk-pneww');w.hidden=t.value!=='__new';if(!w.hidden)$('#tk-pnew').focus();return}
+  if(t.id==='f-isqty'){const w=$('#f-qtyw');if(w)w.hidden=!t.checked;const mw=$('#f-multiw');if(mw)mw.hidden=t.checked;if(t.checked){const q=$('#f-qty');if(q&&!q.value)q.value='0'}return}
   if(t.dataset.bq){const it=items.find(i=>i.id===t.dataset.bq);if(it){basket.q[it.id]=Math.max(1,Math.min(it.qty,parseInt(t.value,10)||1));t.value=basket.q[it.id];saveBasket()}return}
   if(t.dataset.upadd){const uid=t.dataset.upadd,pl=t.value;if(!pl)return;t.disabled=true;sb.from(T_UP).insert({user_id:uid,place_id:pl}).then(({error})=>{if(error){t.disabled=false;t.value='';return toast(dbErr(error))}userPlaces.push({user_id:uid,place_id:pl});toast('Nur noch: '+pathText(pl)+(userPlaces.filter(u=>u.user_id===uid).length>1?' (und weitere)':''));render()});return}
   if(t.id==='outconf'){basket.confirm=t.checked;saveBasket();renderOut();return}
@@ -1912,6 +2054,7 @@ document.addEventListener('change',e=>{const t=e.target;
 document.addEventListener('ppchange',e=>{const k=e.target.dataset.pp,v=e.target.dataset.cur||null;
   if(k==='m'){mv.target=v?{type:'place',id:v}:null;renderMode()}
   else if(k==='o'){basket.target=v||'';saveBasket();renderOut()}
+  else if(k==='t')takeHint();
   else if(k==='i'){if(v!==inv.placeId){inv={placeId:v,found:[],extra:[],unknown:[]};saveInv()}renderMode()}});
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target;
   if(f.id==='addtop'||f.id==='addchild'){const inp=f.querySelector('input'),n=inp.value.trim();if(!n)return;const ok=await createPlaces(n,f.dataset.parent||null);if(ok){inp.value='';render();if(f.id==='addchild'){showPlace(f.dataset.parent);$('#addchildname')?.focus()}else $('#addtopname')?.focus()}return}
@@ -1941,6 +2084,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
     return;
   }
   if(f.id==='qtyf'){qtyChange('add');return}
+  if(f.id==='takef'){takeGo(f);return}
   if(f.id==='outscan'){const v=$('#outsc').value;const it=v.trim()?basketScan(v):null;const i=$('#outsc');if(i)i.value='';const q=isBulk(it)&&document.querySelector(`[data-bq="${it.id}"]`);if(q){q.focus();q.select()}else if(i)i.focus();return}
   if(f.id==='rcvscan'){const v=$('#rcvsc').value;$('#rcvsc').value='';if(v.trim())rcvScan(v);return}
   if(f.id==='retscan'){const v=$('#retsc').value;$('#retsc').value='';if(v.trim())retScan(v);return}
@@ -1952,8 +2096,12 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
     const err=t=>{const p=$('#ferr');p.hidden=false;p.textContent=t};
     const old0=items.find(i=>i.id===f.dataset.id);
     const isQ=$('#f-isqty')?$('#f-isqty').checked:isBulk(old0);
-    if(!g('name')||(!isQ&&!g('serial')))return err(isQ?'Bezeichnung ist ein Pflichtfeld.':'Bezeichnung und Seriennummer sind Pflichtfelder.');
-    const tag=g('tag')||g('serial')||(isQ?g('model'):'');
+    const cnt=!isQ&&f.dataset.new==='true'&&$('#f-cnt')?parseInt($('#f-cnt').value||'1',10):1;
+    if(!(cnt>=1&&cnt<=500))return err('Anzahl: 1 bis 500.');
+    const sns=cnt>1?($('#f-sns').value||'').split(/\n/).map(x=>x.trim()).filter(Boolean):[];
+    if(sns.length&&sns.length!==cnt)return err(sns.length+' Seriennummern eingetragen, aber Anzahl '+cnt+'. Bitte angleichen oder die Liste leeren.');
+    if(!g('name')||(!isQ&&!g('serial')&&!sns.length))return err(isQ?'Bezeichnung ist ein Pflichtfeld.':'Bezeichnung und Seriennummer sind Pflichtfelder.');
+    const tag=g('tag')||g('serial')||(isQ||cnt>1?g('model')||(cnt>1?g('name'):''):'');
     if(!tag)return err('Bitte einen Etikett-Code scannen oder eingeben (bei Mengenartikeln z. B. den Code auf dem Karton).');
     let qn=null;if(isQ){qn=$('#f-qty')?parseInt($('#f-qty').value||'0',10):old0?.qty??0;if(!(qn>=0))return err('Bestand: ganze Zahl ab 0.')}
     const iv=parseInt(g('interval'),10)||12;if(iv<1||iv>60)return err('Prüfintervall: 1 bis 60 Monate.');
@@ -1961,7 +2109,10 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
     const it={...old,id:f.dataset.id};['name','maker','model','serial','batch','category','firstUse','expiry','notes'].forEach(k=>it[k]=g(k));
     if(lvl()>=3){const w=await readLoc();if(w===false)return err('Person konnte nicht angelegt werden.');it.placeId=w.placeId;it.personId=w.personId}
     if(isQ&&it.personId)return err('Mengenartikel bitte einem Lagerort zuordnen, nicht einer Person.');
-    {const dup=items.find(i=>i.id!==f.dataset.id&&low(i.tag)===low(tag)&&(!isQ||!isBulk(i)||(!i.transferId&&(i.placeId||'')===(it.placeId||''))));
+    let tags=[tag];
+    if(cnt>1){tags=sns.length&&!g('tag')?sns:freeTags(tag,cnt);if(tags.length<cnt)return err('Keine freien Etikett-Codes gefunden.');
+      const seen=new Set();for(const x of tags){if(seen.has(low(x)))return err('„'+x+'“ steht doppelt in der Liste.');seen.add(low(x));const d=items.find(i=>low(i.tag)===low(x));if(d)return err('Der Etikett-Code „'+x+'“ ist bereits „'+d.name+'“ zugeordnet.')}}
+    else{const dup=items.find(i=>i.id!==f.dataset.id&&low(i.tag)===low(tag)&&(!isQ||!isBulk(i)||(!i.transferId&&(i.placeId||'')===(it.placeId||''))));
      if(dup)return err(isQ&&isBulk(dup)?`„${dup.name}“ gibt es an diesem Ort schon (${dup.qty} Stück). Bitte dort zubuchen.`:`Der Etikett-Code ist bereits „${dup.name}“ zugeordnet.`)}
     if(placeOk0(it.placeId)===false)return err('Du darfst nur Teile an deinen Standorten anlegen: '+myPlacesText());
     if(qtyOk){it.qty=isQ?qn:null;it._qtyEdit=!old0||(old0.qty??null)!==it.qty}
@@ -1970,6 +2121,13 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
     let mu=g('manual');if(mu&&!/^https?:\/\//i.test(mu))mu='https://'+mu;if(mu&&!safeUrl(mu))return err('Link zur Gebrauchsanleitung ist ungültig.');it.manual=mu;it.image=($('#f-image')?.value||'').trim();
     SUG.forEach(k=>{const v=(it[k]||'').toLowerCase();if(!v)return;const m=sugVals(k).find(x=>x.toLowerCase()===v);if(m)it[k]=m});
     const btn=f.querySelector('.btn.pri');btn.disabled=true;
+    if(cnt>1){const list=tags.map((x,k)=>({...it,id:k?uuid():it.id,tag:x,serial:sns[k]||it.serial,inspections:[]}));
+      const ok=await insertItems(list);btn.disabled=false;if(!ok)return;
+      toast(cnt+' einzelne Teile angelegt');const files=pendFiles.edit.map(x=>x.file);if(files.length)for(const x of list)await uploadPhotos(files,x.id);clearPend('edit');
+      if(rcptCtx){const tid=rcptCtx;rcptCtx=null;const rows=list.map(x=>({transfer_id:tid,item_id:x.id}));const {error}=await sb.from(T_TI).insert(rows);
+        if(error)toast(xErr(error));else xitems.push(...rows.map(r=>({...r,added_at:new Date().toISOString()})));showRcpt(tid)}
+      else if(it.placeId&&placeById(it.placeId))showPlace(it.placeId);else showItem(it.id);
+      return}
     const ok=await saveItem(it);
     if(ok){toast(!lifeOk&&(it.made||it.life!=null||it.manual)?'Gespeichert, aber ohne Herstelldatum, Lebensdauer und Anleitung: dafür lebensdauer.sql in Supabase ausführen.':f.dataset.new==='true'?'Ausrüstung angelegt':'Gespeichert');const files=pendFiles.edit.map(x=>x.file);if(files.length)await uploadPhotos(files,it.id);clearPend('edit');if(rcptCtx&&f.dataset.new==='true')await rcptAfterSave(it);else showItem(it.id)}
     btn.disabled=false;}
@@ -1986,7 +2144,9 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
 });
 $('#q').addEventListener('input',e=>{query=e.target.value;renderInventory()});
 document.addEventListener('input',e=>{const t=e.target;
-  if(['outwho','outdue','outnote'].includes(t.id)){basket[t.id.slice(3)]=t.value;saveBasket()}
+  if(t.id==='tk-n')takeHint();
+  else if(t.id==='f-cnt'||t.id==='f-sns')multiUpd();
+  else if(['outwho','outdue','outnote'].includes(t.id)){basket[t.id.slice(3)]=t.value;saveBasket()}
   else if(t.dataset.bq){const n=parseInt(t.value,10);if(n>0){basket.q[t.dataset.bq]=n;saveBasket()}}
   else if(t.id==='rq'){rcptQ=t.value;const pos=t.selectionStart;renderOut();const n=$('#rq');if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(_){}}}});
 $('#ov').addEventListener('click',e=>{if(e.target.id==='ov')closePanel()});

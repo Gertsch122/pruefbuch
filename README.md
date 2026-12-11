@@ -219,11 +219,25 @@ Das Bild erscheint in der Teil-Ansicht, im Inventar und beim Scannen. „Weitere
 Bilder aus dem Internet werden nur verlinkt; verschwindet das Bild beim Anbieter, fehlt es auch hier. Hochgeladene Bilder liegen im eigenen Speicher.
 
 
+## Mehrere gleiche Teile auf einmal anlegen
+
+Im Formular „Neue Ausrüstung“ (auch im Wareneingang) bei **Anzahl gleiche Teile** z. B. 15 eintragen. Es entstehen 15 einzelne Teile,
+jedes einzeln verschiebbar und im Bestand sichtbar. Ohne Liste bekommen alle die Seriennummer von oben und Etiketten mit -01 … -15.
+Mit der Liste „Seriennummern, eine pro Zeile“ (z. B. nacheinander scannen) bekommt jedes Teil seine eigene Nummer.
+Im Wareneingang werden alle 15 mit der Lieferung verknüpft.
+
 ## Mengenartikel (Stückzahl statt Seriennummer)
 
 Für Dinge ohne eigene Seriennummer (Handschuhe, Karabiner im Karton …): im Formular „Mengenartikel“ ankreuzen
 und den Bestand eintragen. Der Etikett-Code (z. B. auf dem Karton oder Regal) gilt je Ort einmal.
-- **Scannen → Menge eingeben → Enter** bucht zu. „Entnehmen“ zieht ab, „Bestand auf diese Zahl setzen“ nach dem Zählen.
+- **Scannen → Menge eingeben → Enter** bucht zu. „Bestand auf diese Zahl setzen“ nach dem Zählen.
+- **Entnehmen …** fragt, wohin die Stück gehen:
+  - an einen anderen Ordner oder Standort (alle wählbar). Am selben Standort wird sofort umgelagert. Bei einem anderen Standort wird ausgegeben (Ausgabeschein), und die Teile erscheinen dort als „noch einzuräumen“.
+  - an eine Person: Jedes Stück wird ein eigenes Teil bei dieser Person.
+  - „Verbraucht / weg“: Die Stückzahl wird nur abgezogen.
+
+  Angekreuzt „Als Einzelteile führen“ (Standard) wird jedes Stück ein eigenes Teil. Orte und Personen wählen nur Admins, Schreiben-Rechte können nur „Verbraucht / weg“.
+- **In Einzelteile aufteilen** (Admins): Aus z. B. 10 Stück werden 10 einzelne Teile mit eigenem Etikett-Code (PAWS-01 … PAWS-10). Jedes ist einzeln verschiebbar, ausgebbar und prüfbar.
 - **Ausgeben / Verleihen:** im Korb die Stückzahl eintragen. Am Ziel wird die Menge zum vorhandenen Bestand dazugezählt.
 - **Umlagern:** beim Scannen fragt die App, wie viele Stück umgelagert werden.
 - Jede Änderung steht im Verlauf (z. B. „Bestand 50 → 90 (+40) · Lieferung“).
