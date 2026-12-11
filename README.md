@@ -219,6 +219,13 @@ Das Bild erscheint in der Teil-Ansicht, im Inventar und beim Scannen. „Weitere
 Bilder aus dem Internet werden nur verlinkt; verschwindet das Bild beim Anbieter, fehlt es auch hier. Hochgeladene Bilder liegen im eigenen Speicher.
 
 
+## Teile löschen (Admins)
+
+Im Teil ganz unten **„Teil endgültig löschen“**, oder im Inventar mehrere ankreuzen und **„Löschen“**. Das Teil verschwindet mit Prüfungen,
+Fotos und Verlauf überall: Inventar, Ordner, Korb, „Zuletzt gescannt“, Inventur, Verleih und Ausgabe. Verleih- und Ausgabescheine,
+in denen danach kein Teil mehr steht, werden nicht mehr angezeigt. Wer nur bestimmte Standorte hat, kann nur dort löschen.
+Wenn die Prüfhistorie als Nachweis bleiben soll, lieber „Ausmustern“.
+
 ## Mehrere gleiche Teile auf einmal anlegen
 
 Im Formular „Neue Ausrüstung“ (auch im Wareneingang) bei **Anzahl gleiche Teile** z. B. 15 eintragen. Es entstehen 15 einzelne Teile,

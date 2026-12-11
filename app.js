@@ -732,7 +732,7 @@ function showItem(id){
   <div class="facts">${[['Hersteller',it.maker],['Modell',it.model],['Seriennummer',it.serial],['Charge',it.batch],[it.personId?'Bei Person':'Ort',whereText(it).replace(/^Person: /,'')],['Erstnutzung',fmt(it.firstUse)],['Herstelldatum',it.made?fmt(it.made):''],['Lebensdauer',lifeText(it.life)],['Lebensdauer bis',it.expiry?fmt(it.expiry):it.life===0?'unbegrenzt':''],['Prüfintervall',(it.interval||12)+' Monate'],['Letzte Prüfung',last(it)?fmt(last(it).date):'–']].map(([k,v])=>`<div><span>${k}</span><b>${esc(v||'–')}</b></div>`).join('')}</div>
   ${it.notes?`<p style="margin:-6px 0 20px">${esc(it.notes)}</p>`:''}
   ${canEditItem(it)?'':`<p class="note">Nur ansehen: Dieses Teil liegt in ${esc(whereText(it)||'einem anderen Standort')}. Ändern können es die Verantwortlichen dort.</p>`}
-  <div class="acts${canEditItem(it)?'':' ro'}">${it.retired?'':`<button class="btn pri need2" data-insp="${esc(it.id)}">Prüfung durchführen</button>`}<button class="btn need2" data-edit="${esc(it.id)}">Bearbeiten</button>${it.image?'':`<button class="btn need2" data-symfor="${esc(it.id)}">Symbolbild suchen</button>`}${it.placeId&&!it.personId?`<button class="btn" data-place="${esc(it.placeId)}">Ort anzeigen</button>`:''}${it.personId?`<button class="btn" data-person="${esc(it.personId)}">Person anzeigen</button>`:''}${safeUrl(it.manual)?`<a class="btn" href="${esc(it.manual)}" target="_blank" rel="noopener">Gebrauchsanleitung</a>`:''}${it.retired||it.transferId?'':`<button class="btn need3" data-tobasket="${esc(it.id)}">Ausgeben / Verleihen</button>`}<button class="btn need3" data-dup="${esc(it.id)}">Weiteres gleiches Teil</button><button class="btn" data-copy="${esc(appLink(it))}" data-copymsg="Link kopiert">Link kopieren</button>${'NDEFReader' in window?`<button class="btn need2" data-nfcw="${esc(it.id)}">NFC-Chip beschreiben</button>`:''}<button class="btn" data-act="printitem" data-id="${esc(it.id)}">Etikett drucken</button><button class="btn need3" data-retire="${esc(it.id)}">${it.retired?'Reaktivieren':'Ausmustern'}</button><button class="btn danger need3" data-del="${esc(it.id)}">Löschen</button></div>
+  <div class="acts${canEditItem(it)?'':' ro'}">${it.retired?'':`<button class="btn pri need2" data-insp="${esc(it.id)}">Prüfung durchführen</button>`}<button class="btn need2" data-edit="${esc(it.id)}">Bearbeiten</button>${it.image?'':`<button class="btn need2" data-symfor="${esc(it.id)}">Symbolbild suchen</button>`}${it.placeId&&!it.personId?`<button class="btn" data-place="${esc(it.placeId)}">Ort anzeigen</button>`:''}${it.personId?`<button class="btn" data-person="${esc(it.personId)}">Person anzeigen</button>`:''}${safeUrl(it.manual)?`<a class="btn" href="${esc(it.manual)}" target="_blank" rel="noopener">Gebrauchsanleitung</a>`:''}${it.retired||it.transferId?'':`<button class="btn need3" data-tobasket="${esc(it.id)}">Ausgeben / Verleihen</button>`}<button class="btn need3" data-dup="${esc(it.id)}">Weiteres gleiches Teil</button><button class="btn" data-copy="${esc(appLink(it))}" data-copymsg="Link kopiert">Link kopieren</button>${'NDEFReader' in window?`<button class="btn need2" data-nfcw="${esc(it.id)}">NFC-Chip beschreiben</button>`:''}<button class="btn" data-act="printitem" data-id="${esc(it.id)}">Etikett drucken</button><button class="btn need3" data-retire="${esc(it.id)}">${it.retired?'Reaktivieren':'Ausmustern'}</button></div>${canEditItem(it)?`<div class="delzone need3"><button class="btn danger sm" data-delask="${esc(it.id)}">Teil endgültig löschen</button></div>`:''}
   ${photoSection(it)}
   <details class="nfchelp"><summary>NFC-Chip oder QR-Etikett für dieses Teil</summary>
   <p>Der QR-Code oben und ein NFC-Chip mit diesem Link öffnen das Teil direkt im Prüfbuch, auch mit der normalen Handykamera oder beim iPhone ohne Knopf.</p>
@@ -1335,7 +1335,10 @@ async function loadXfers(){
   const [a,b,c,d]=await Promise.all([sb.from(T_TR).select('*').order('created_at',{ascending:false}),sb.from(T_TI).select('*'),sb.from(T_DOC).select('*').order('created_at'),sb.from(T_ST).select('*')]);
   staffOk=!d.error;staff=d.error?[]:(d.data||[]);
   if(a.error||b.error){xferOk=false;xfers=[];xitems=[];docs=[];return}
-  xferOk=true;xfers=a.data||[];xitems=b.data||[];docs=c.error?[]:(c.data||[]);
+  xferOk=true;xitems=b.data||[];
+  // Ausgaben/Verleihe, deren Teile alle gelöscht wurden, nirgends mehr anzeigen (Wareneingänge bleiben wegen der Belege)
+  {const has=new Set(xitems.map(x=>x.transfer_id));xfers=(a.data||[]).filter(t=>t.kind==='receipt'||has.has(t.id))}
+  docs=c.error?[]:(c.data||[]);
 }
 function xErr(e){
   const m=(e&&e.message)||'';
@@ -1801,12 +1804,39 @@ async function addInspection(it,rec){
   if(error){toast(dbErr(error));loadAll();return false}
   return true;
 }
+function delAskView(id){
+  const it=items.find(i=>i.id===id);if(!it)return;const np=itemPhotos(id).length,ni=(it.inspections||[]).length;
+  openPanel(`<div class="ph"><h3>Teil löschen</h3><button class="btn sm" data-open="${esc(id)}">Abbrechen</button></div><div class="pb">
+  <p><b>„${esc(it.name)}“</b> ${esc(sn(it))} · ${esc(whereText(it)||'ohne Ort')}</p>
+  <p>Das Teil wird mit allem, was dazugehört, gelöscht: ${ni===1?'1 Prüfung':ni+' Prüfungen'}, ${np===1?'1 Foto':np+' Fotos'} und der Verlauf.${it.transferId?' Es wird auch aus dem laufenden Verleih bzw. der Ausgabe entfernt.':''}</p>
+  <p class="hint">Tipp: Wenn das Teil nur nicht mehr verwendet wird, lieber „Ausmustern“. Dann bleibt die Prüfhistorie für Nachweise erhalten.</p>
+  <div class="acts" style="margin-top:16px"><button class="btn danger" data-del="${esc(id)}" data-sure="1">Ja, endgültig löschen</button><button class="btn" data-open="${esc(id)}">Abbrechen</button></div></div>`);
+}
+// gelöschte Teile auch aus Korb, „Zuletzt gescannt“, Inventur und Auswahl entfernen
+function forgetItems(ids){const S=new Set(ids);
+  ids.forEach(id=>sel.delete(id));recent=recent.filter(r=>!S.has(r.id));
+  if(basket.ids.some(id=>S.has(id))){basket.ids=basket.ids.filter(id=>!S.has(id));saveBasket()}
+  if(inv&&(inv.found||[]).concat(inv.extra||[]).some(id=>S.has(id))){inv.found=inv.found.filter(id=>!S.has(id));inv.extra=inv.extra.filter(id=>!S.has(id));saveInv()}
+  xitems=xitems.filter(x=>!S.has(x.item_id));if(openId&&S.has(openId))closePanel()}
+async function removeMany(ids){
+  ids=ids.filter(id=>items.some(i=>i.id===id));if(!ids.length)return;
+  if(!confirm((ids.length===1?'1 Teil':ids.length+' Teile')+' endgültig löschen?\n\nPrüfungen, Fotos und Verlauf werden mitgelöscht. Das lässt sich nicht rückgängig machen.'))return;
+  const ph=photos.filter(p=>ids.includes(p.item_id));
+  const {error}=await sb.from(T_ITEMS).delete().in('id',ids);
+  if(error){toast(dbErr(error));return loadAll()}
+  await loadAll();const left=new Set(items.map(i=>i.id)),gone=new Set(ids.filter(id=>!left.has(id)));forgetItems([...gone]);
+  if(ph.length){const rm=ph.filter(p=>gone.has(p.item_id)).map(p=>p.path);if(rm.length)sb.storage.from(BUCKET).remove(rm)}
+  toast((gone.size===1?'1 Teil':gone.size+' Teile')+' gelöscht'+(gone.size<ids.length?'. '+(ids.length-gone.size)+' durftest du nicht löschen (anderer Standort).':''));
+  await loadAll();
+}
 async function removeItem(id){
   const it=items.find(i=>i.id===id);if(!it)return;
   const ph=itemPhotos(id);
   items=items.filter(i=>i.id!==id);photos=photos.filter(p=>p.item_id!==id);sel.delete(id);render();closePanel();
-  const {error}=await sb.from(T_ITEMS).delete().eq('id',id);
+  const {data,error}=await sb.from(T_ITEMS).delete().eq('id',id).select('id');
   if(error){toast(dbErr(error));loadAll();return}
+  if(Array.isArray(data)&&!data.length){toast('Nicht gelöscht: Dafür fehlen dir die Rechte (anderer Standort).');loadAll();return}
+  forgetItems([id]);renderRecent();
   let undone=false;
   const purge=setTimeout(()=>{if(!undone&&ph.length)sb.storage.from(BUCKET).remove(ph.map(p=>p.path))},9000);
   toast(`„${it.name}“ gelöscht`,async()=>{
@@ -2008,6 +2038,8 @@ document.addEventListener('click',e=>{
   else if(d.act==='phclose')closePhoto();
   else if(d.pendrm){const [k,i]=d.pendrm.split(':');URL.revokeObjectURL(pendFiles[k][+i].url);pendFiles[k].splice(+i,1);drawPend(k)}
   else if(d.retire){const it=items.find(i=>i.id===d.retire);saveItem({...it,retired:!it.retired}).then(ok=>ok&&toast(it.retired?'Wieder aktiv':'Ausgemustert'))}
+  else if(d.delask)delAskView(d.delask);
+  else if(d.act==='bulkdel')removeMany([...sel]);
   else if(d.del){if(t.dataset.sure){removeItem(d.del)}else{t.dataset.sure='1';t.textContent='Wirklich löschen?'}}
   else if(d.chk){insp.checks[d.chk]=d.v;if(d.v==='bad'&&insp.result==='pass')insp.result='fail';drawInsp()}
   else if(d.res){insp.result=d.res;drawInsp()}
