@@ -224,6 +224,8 @@ Bilder aus dem Internet werden nur verlinkt; verschwindet das Bild beim Anbieter
 
 ## Reihenfolge der Standorte
 
+Fest eingestellt: HQ, Wien, Graz, Klagenfurt, Linz, Salzburg, Innsbruck, Gisingen (auf der Startseite zwei Spalten). Weitere Standorte folgen danach in der unter Verwaltung → Orte eingestellten Reihenfolge.
+
 Standard: HQ, Wien, Graz, Linz, Innsbruck, danach alle anderen alphabetisch. Ändern: Verwaltung → Orte → „Reihenfolge der Standorte“
 mit ▲ ▼. Gilt für alle Benutzer, im Inventar, in der Verwaltung und in allen Auswahllisten.
 
