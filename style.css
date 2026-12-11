@@ -642,3 +642,21 @@ small.warn{display:block;color:var(--lent);font-weight:600}
 .colfree i{width:16px;height:16px;border-radius:50%;background:conic-gradient(#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)}
 .colfree[style] i{background:var(--c)}
 .colfree input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+/* Benutzungsansicht: Bearbeiten-Elemente nur bei eingeschaltetem „Bearbeiten“ */
+body:not(.edit) .ed{display:none!important}
+#edbtn[aria-pressed=true]{background:var(--y);color:var(--yink,#121212);border-color:var(--y)}
+/* Startseite „Einfach“: Standorte als Kacheln, alte Zahlenübersicht ausgeblendet */
+.sites:empty{display:none}
+:root[data-ui=neu] .oldov{display:none}
+.sitesh{font-size:22px;margin:22px 0 12px}
+:root[data-ui=neu] .sites+.tiles{margin-top:26px}
+.sitegrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+.site{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:4px;min-height:92px;padding:16px;border-radius:16px;border:1.5px solid var(--line);border-left:8px solid var(--c);background:color-mix(in srgb,var(--c) 10%,var(--card));color:var(--ink);cursor:pointer;text-align:left;font:inherit}
+.site:hover{transform:translateY(-2px);box-shadow:0 8px 20px rgba(0,0,0,.08)}
+.site b{font-size:19px;font-weight:700;line-height:1.2}
+.site span{font-size:12.5px;color:var(--mut)}
+:root[data-ui=neu] #figs:empty,:root[data-ui=neu] #strip:empty{display:none}
+/* Prüfung: Checkliste als aufklappbarer Leitfaden */
+.guide{margin:16px 0 4px;border:1.5px solid var(--line);border-radius:12px;padding:10px 14px}
+.guide>summary{cursor:pointer;font-weight:600;font-size:15px}
+.guide[open]>summary{margin-bottom:8px}
