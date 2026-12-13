@@ -667,3 +667,31 @@ body:not(.edit) .ed{display:none!important}
 body.iss .noiss{display:none!important}
 .invsites{display:flex;flex-wrap:wrap;gap:4px 16px;border:0;padding:0;margin:0}
 .invsites legend{padding:0;margin-bottom:4px}
+/* Produktkatalog */
+.catgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.catbtn{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;cursor:pointer;color:inherit;font:inherit;min-width:0}
+.catbtn:hover{border-color:var(--ink)}
+.catbtn b{font-size:15px;line-height:1.25;overflow-wrap:anywhere}
+.catbtn .meta{font-size:13px;overflow-wrap:anywhere}
+.catimg{width:100%;aspect-ratio:1;object-fit:contain;background:#fff;border-radius:8px;display:flex;align-items:center;justify-content:center;margin-bottom:6px}
+.catimg.noimg{background:rgba(127,127,127,.12);font-size:34px;font-weight:700;color:var(--mut)}
+.catcard{display:grid;grid-template-columns:84px minmax(0,1fr);gap:12px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:10px;grid-column:1/-1;background:var(--card)}
+.catcard .catimg{margin:0}
+.catcard b{display:block;font-size:17px}
+.catcard .meta{display:block}
+/* Gleiche Produkte zusammengefasst */
+.grp>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px}
+.grp>summary::-webkit-details-marker{display:none}
+.grp>summary .nm::before{content:'▸';display:inline-block;width:1.1em;color:var(--mut)}
+.grp[open]>summary .nm::before{content:'▾'}
+.grp>summary .nm{display:flex;align-items:center;text-align:left}
+.gright{display:flex;gap:8px;align-items:center}
+.gcnt{display:inline-block;background:var(--ink);color:var(--bg);border-radius:999px;padding:0 9px;font-size:13px;line-height:20px;font-weight:700;vertical-align:middle}
+.gsub{padding-left:14px;border-left:3px solid var(--line);margin:0 0 10px 10px}
+tr.gsubrow{background:rgba(127,127,127,.06)}
+tr.gsubrow td:nth-child(2){padding-left:28px}
+tr[hidden]{display:none!important}
+.gar{display:inline-block;width:1em}
+.setb{color:var(--ink);font-weight:600}
+.setnote .nm{display:block;width:100%;text-align:left;margin-top:6px}
+.setacts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}

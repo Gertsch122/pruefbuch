@@ -2,7 +2,7 @@
 
 Web-App zur Verwaltung und Prüfung von Sicherheitsausrüstung (PSA gegen Absturz):
 Ausrüstung per QR-Code, Data-Matrix, Barcode oder NFC scannen, im Inventar erfassen,
-Prüfungen mit Checkliste dokumentieren und fällige oder gesperrte Teile im Blick behalten.
+Prüfungen mit Checkliste dokumentieren und fällige oder gesperrte Produkte im Blick behalten.
 
 - Läuft als statische Seite auf **GitHub Pages**
 - Daten und Logins liegen in **Supabase** (gleiches Projekt wie die Schießbuch-App)
@@ -24,11 +24,13 @@ Prüfungen mit Checkliste dokumentieren und fällige oder gesperrte Teile im Bli
 | `supabase/rechte-orte.sql` | Rechte, Orte (beliebig viele Ebenen), Personen, Verlauf, einmal ausführen |
 | `supabase/ausgabe-verleih.sql` | Ausgabe an Standorte, Verleih, Wareneingang mit Lieferschein, danach ausführen |
 | `supabase/lieferung-bestaetigen.sql` | Ausgabe mit Empfangsbestätigung und Zuständigen je Standort, danach ausführen |
-| `supabase/symbolbild.sql` | Symbolbild pro Teil, einmal ausführen |
+| `supabase/symbolbild.sql` | Symbolbild pro Produkt, einmal ausführen |
 | `supabase/mengen-standorte.sql` | Mengenartikel mit Stückzahl und Rechte je Standort, als letzte ausführen |
 | `supabase/personen-standort.sql` | Personen einem Standort zuordnen, danach ausführen |
 | `supabase/lebensdauer-erstnutzung.sql` | Lebensdauer wahlweise ab Erstnutzung, danach ausführen |
 | `supabase/rollen-einladen.sql` | Rollen (Ausgabeberechtigter) und zentrale Einladungen, danach ausführen |
+| `supabase/katalog-sets.sql` | Produktkatalog und Sets, danach ausführen |
+| `supabase/alles-loeschen.sql` | Neustart: löscht alle Produkte (nicht rückgängig zu machen) |
 | `supabase/seed.sql` | optional: 13 Beispielteile |
 
 ## Einrichtung
@@ -36,7 +38,7 @@ Prüfungen mit Checkliste dokumentieren und fällige oder gesperrte Teile im Bli
 ### 1. Datenbank anlegen
 1. Supabase-Dashboard öffnen, Projekt der Schießbuch-App wählen.
 2. **SQL Editor → New query**, den Inhalt von `supabase/schema.sql` einfügen, **Run**.
-3. Genauso mit `supabase/fotos.sql` (Fotos zu Teilen und Prüfungen) und `supabase/lebensdauer.sql`
+3. Genauso mit `supabase/fotos.sql` (Fotos zu Produkten und Prüfungen) und `supabase/lebensdauer.sql`
    (Herstelldatum, Lebensdauer in Jahren, Link zur Gebrauchsanleitung) und zuletzt `supabase/rechte-orte.sql`
    (Rechte, Orte, Personen, Verlauf) und danach `supabase/ausgabe-verleih.sql` (Ausgabe, Verleih, Wareneingang) und `supabase/lieferung-bestaetigen.sql` (Empfangsbestätigung), `supabase/symbolbild.sql` und als letzte `supabase/mengen-standorte.sql`
    (Mengenartikel, Rechte je Standort). Wird eine ältere Datei später noch einmal ausgeführt, danach `mengen-standorte.sql` erneut ausführen.
@@ -85,9 +87,9 @@ Die *Site URL* der Schießbuch-App bitte nicht ändern.
 - **Herstellercodes:** Codes wie `25046VR0572.M40A RLA` werden in Seriennummer und Artikelnummer
   zerlegt. Seriennummern im Format Jahr + Tag im Jahr + Kürzel + Nummer (z. B. `25046VR0572`)
   liefern zusätzlich das Herstelldatum. GS1-Codes liefern Seriennummer, Charge und Datumsangaben.
-- **NFC und QR-Etiketten mit Link:** Jedes Teil hat einen Link
+- **NFC und QR-Etiketten mit Link:** Jedes Produkt hat einen Link
   `https://gertsch122.github.io/pruefbuch/?teil=<Etikett-Code>`. Der QR-Code in der Detailansicht
-  enthält diesen Link. Auf einen NFC-Chip geschrieben, öffnet er das Teil direkt: auf dem iPhone
+  enthält diesen Link. Auf einen NFC-Chip geschrieben, öffnet er das Produkt direkt: auf dem iPhone
   ohne App (Chip ans Handy halten, Mitteilung antippen), auf Android ebenso oder über „NFC lesen“.
   Chips beschreiben: Android in der App („NFC-Chip beschreiben“), iPhone mit der App *NFC Tools*
   (Schreiben → URL/URI). Für Metallteile On-Metal-Chips (NTAG213/215/216) verwenden.
@@ -102,10 +104,10 @@ Die *Site URL* der Schießbuch-App bitte nicht ändern.
 
 ## Lebensdauer und Gebrauchsanleitung
 
-Pro Teil gibt es Herstelldatum, Lebensdauer in Jahren ab Herstellung (oder „unbegrenzt“) und einen
+Pro Produkt gibt es Herstelldatum, Lebensdauer in Jahren ab Herstellung (oder „unbegrenzt“) und einen
 Link zur Gebrauchsanleitung. „Lebensdauer bis“ wird daraus berechnet, solange es nicht von Hand
-eingetragen ist. Wird ein Teil mit bekannter Artikelnummer oder Bezeichnung angelegt, übernimmt die
-App diese Angaben vom vorhandenen Teil. Das Herstelldatum wird, wenn möglich, aus der
+eingetragen ist. Wird ein Produkt mit bekannter Artikelnummer oder Bezeichnung angelegt, übernimmt die
+App diese Angaben vom vorhandenen Produkt. Das Herstelldatum wird, wenn möglich, aus der
 Seriennummer gelesen. Die Werte stammen von euch, nicht automatisch vom Hersteller: einmal
 anhand der Gebrauchsanleitung prüfen.
 
@@ -114,8 +116,8 @@ anhand der Gebrauchsanleitung prüfen.
 | Rolle | darf |
 |---|---|
 | Hauptadmin | alles, dazu Rechte vergeben (Verwaltung → Team & Rechte) |
-| Admin | Teile anlegen und löschen, Orte und Personen pflegen, umlagern, ausmustern, ausgeben, verleihen, Wareneingänge |
-| Schreiben | Teile bearbeiten (ohne Ort/Person), Prüfungen eintragen, Fotos hinzufügen, Verliehenes zurückbuchen |
+| Admin | Produkte anlegen und löschen, Orte und Personen pflegen, umlagern, ausmustern, ausgeben, verleihen, Wareneingänge |
+| Schreiben | Produkte bearbeiten (ohne Ort/Person), Prüfungen eintragen, Fotos hinzufügen, Verliehenes zurückbuchen |
 | Lesen | nur ansehen, Inventur zählen, Etiketten drucken |
 
 Die Rechte gelten in der Datenbank selbst (Row Level Security), nicht nur in der Oberfläche.
@@ -125,15 +127,15 @@ angelegt oder geprüft haben, zu Admins. Gibt es noch keinen Hauptadmin, kann ei
 Rolle einmal unter „Team & Rechte“ übernehmen.
 
 **Rechte je Standort:** Unter „Team & Rechte“ kann der Hauptadmin bei jeder Person einen oder mehrere
-Standorte eintragen („+ nur Standort …“). Die Person sieht und bearbeitet dann nur Teile dort (mit allen
-Unterorten), Teile ohne Ort und Lieferungen, die zu ihr unterwegs sind; Lieferungen bestätigen kann sie
+Standorte eintragen („+ nur Standort …“). Die Person sieht und bearbeitet dann nur Produkte dort (mit allen
+Unterorten), Produkte ohne Ort und Lieferungen, die zu ihr unterwegs sind; Lieferungen bestätigen kann sie
 nur für ihre Standorte. Alle anderen Standorte kann sie ansehen, aber nicht ändern. Mit „Standard: Beschränkte Personen sehen
 andere Standorte gar nicht“ blendet der Hauptadmin sie für alle aus; bei jeder beschränkten Person lässt sich unter
 „Andere Standorte“ abweichend „ansehen“ oder „ausblenden“ wählen. Ohne Eintrag gelten alle Standorte. Hauptadmins dürfen immer alles.
 Auch das gilt in der Datenbank selbst.
 
 **Verantwortliche an einem Standort** bekommen die Rolle „Admin“ und ihren Standort. Dann legen sie dort selbst
-Räume, Regale und Fächer an (Verwaltung › Orte), räumen angekommene Teile ein und bestätigen Lieferungen –
+Räume, Regale und Fächer an (Verwaltung › Orte), räumen angekommene Produkte ein und bestätigen Lieferungen –
 an anderen Standorten können sie nichts ändern.
 
 **Mehrere Ordner auf einmal anlegen:** Im Ort-Fenster unten bei „Neu: …“ mehrere Namen mit Komma trennen
@@ -142,7 +144,7 @@ mit führender Null). Vor dem Anlegen fragt die App nach; vorhandene Namen werde
 
 **Ordner duplizieren:** Ordner öffnen › „Duplizieren“. Die Kopie bekommt alle Unterordner; der Name wird
 hochgezählt (Einsatzrucksack 1 → Einsatzrucksack 2), mehrere Kopien auf einmal sind möglich. Mit „Inhalt
-mitkopieren“ erscheint eine Liste aller Teile zum An- und Abhaken; die gewählten werden als neue Teile angelegt (ohne Seriennummer, mit neuem Etikett-Code, Erstprüfung offen;
+mitkopieren“ erscheint eine Liste aller Produkte zum An- und Abhaken; die gewählten werden als neue Produkte angelegt (ohne Seriennummer, mit neuem Etikett-Code, Erstprüfung offen;
 Mengenartikel mit gleicher Stückzahl).
 
 **Ordnerbaum und Farben:** Unter Verwaltung › Orte (und am PC im Inventar links) sind die Ordner eingeklappt;
@@ -151,22 +153,22 @@ automatisch eine eigene Farbe; im Ort-Fenster unter „Farbe“ lässt sich eine
 wählen, „Automatisch“ stellt zurück. Dafür braucht es die Spalte `color` aus `mengen-standorte.sql`.
 
 **Ebene dazwischen einfügen:** Ort öffnen › „Ebene dazwischen einfügen“, Namen eingeben und anhaken, welche
-Unterordner (und ob die direkt dort liegenden Teile) hineinrutschen. Alles darunter wandert mit eine Ebene tiefer,
+Unterordner (und ob die direkt dort liegenden Produkte) hineinrutschen. Alles darunter wandert mit eine Ebene tiefer,
 z. B. Wien › Turm wird zu Wien › Gebäude A › Turm.
 
-**Was gerade fehlt:** Ist ein Teil verliehen oder an einen anderen Standort unterwegs, zeigt jeder Ordner darüber
+**Was gerade fehlt:** Ist ein Produkt verliehen oder an einen anderen Standort unterwegs, zeigt jeder Ordner darüber
 eine farbige Marke („1 verliehen“, „2 unterwegs“) – in Verwaltung › Orte, im Ordnerbaum im Inventar und in der
 Übersicht unter „Nach Ort“, auch wenn der Ordner eingeklappt ist. Im Ort-Fenster steht oben „Gerade nicht da“ mit
-den Teilen, an wen sie verliehen sind und bis wann.
+den Produkten, an wen sie verliehen sind und bis wann.
 
 **Außenstelle mit gleichen Ordnern:** Standort öffnen (z. B. Linz) › „Außenstelle mit gleichen Ordnern“. Es entsteht
 ein Ordner in Linz (z. B. „Außenstelle Urfahr“) mit denselben Unterordnern wie Linz; Linz behält alle seine Ordner.
-Teile lassen sich wie beim Duplizieren optional mitkopieren. Unter Team & Rechte kann man Personen auch nur für die
+Produkte lassen sich wie beim Duplizieren optional mitkopieren. Unter Team & Rechte kann man Personen auch nur für die
 Außenstelle eintragen.
 
 **Ordner umbenennen und löschen:** Ort bzw. Ordner antippen (Übersicht „Nach Ort“, Verwaltung › Orte oder im
 Inventar links im Ordnerbaum). Oben stehen „Umbenennen“ und „Löschen“. Ein Ordner mit Inhalt kann auch gelöscht
-werden: Unterordner werden mitgelöscht, die Teile kommen in einen Ordner, den man auswählt (vorgeschlagen ist der
+werden: Unterordner werden mitgelöscht, die Produkte kommen in einen Ordner, den man auswählt (vorgeschlagen ist der
 übergeordnete). Prüfungen, Fotos und Verlauf bleiben erhalten. Solange eine Lieferung an den Ordner unterwegs ist,
 geht Löschen nicht. Verantwortliche eines Standorts dürfen alles darunter umbenennen und löschen, den Standort
 selbst löschen kann nur der Hauptadmin.
@@ -174,8 +176,8 @@ selbst löschen kann nur der Hauptadmin.
 ## Aussehen
 
 Standard für alle: **Kompakt** (Grau/Orange) mit der Anordnung **Einfach**.
-Am Handy: Kacheln auf der Startseite (Scannen, Prüfen, Ausgeben, Inventar, Unterwegs, Einräumen, Neues Teil),
-Menü unten mit großem Scan-Knopf, Teile öffnen sich als Fenster von unten, seltene Knöpfe liegen unter
+Am Handy: Kacheln auf der Startseite (Scannen, Prüfen, Ausgeben, Inventar, Unterwegs, Einräumen, Neues Produkt),
+Menü unten mit großem Scan-Knopf, Produkte öffnen sich als Fenster von unten, seltene Knöpfe liegen unter
 „Weitere Aktionen“, Filter lassen sich seitlich wischen. Am Computer: Menü links, im Inventar der Ordnerbaum
 aller Standorte, Details rechts daneben.
 
@@ -185,40 +187,40 @@ und „Anordnung“ (Einfach, Klassisch). Links dafür: `?layout=signal`, `?ui=a
 ## Orte, Personen, Umlagern, Inventur
 
 - Orte in 3 Ebenen (z. B. Standort › Fahrzeug › Fach), unter „Verwaltung → Ebenen“ auf 4 erweiterbar.
-- Ein Teil liegt entweder an einem Ort oder ist einer Person persönlich zugewiesen.
+- Ein Produkt liegt entweder an einem Ort oder ist einer Person persönlich zugewiesen.
 - Jeder Ort hat einen QR-Code (`?ort=…`). Scannen öffnet den Ort; im Modus „Umlagern“ wird er
   zum Ziel, im Modus „Inventur“ zum geprüften Ort.
 - Verlauf: Jede Änderung von Ort oder Person wird mit Datum und Name gespeichert.
-- Drucken: Etiketten für Teile und Orte (A4), Ausgabeprotokoll pro Person, Inventurergebnis.
+- Drucken: Etiketten für Produkte und Orte (A4), Ausgabeprotokoll pro Person, Inventurergebnis.
 
 ## Ausgabe, Verleih, Wareneingang (Seite „Ausgabe“)
 
-- **An Standort ausgeben:** Teile scannen (auch mehrere hintereinander mit der Kamera) oder im
-  Inventar ankreuzen, Ziel-Standort wählen, „ausgeben“. Die Teile sind sofort am Ziel gebucht.
-  Jede Ausgabe bleibt mit Nummer, Datum, Name und Teileliste unter „Verlauf“; Ausgabeschein druckbar.
-- **Mit Empfangsbestätigung** (Häkchen beim Ausgeben, voreingestellt): Die Teile sind zuerst „unterwegs“
+- **An Standort ausgeben:** Produkte scannen (auch mehrere hintereinander mit der Kamera) oder im
+  Inventar ankreuzen, Ziel-Standort wählen, „ausgeben“. Die Produkte sind sofort am Ziel gebucht.
+  Jede Ausgabe bleibt mit Nummer, Datum, Name und Produktliste unter „Verlauf“; Ausgabeschein druckbar.
+- **Mit Empfangsbestätigung** (Häkchen beim Ausgeben, voreingestellt): Die Produkte sind zuerst „unterwegs“
   (Reiter „Unterwegs“, Übersicht, Inventar-Filter „– unterwegs –“) und bleiben bis dahin am alten Ort gebucht.
-  Erst wenn eine zuständige Person am Ziel „Angekommen“ tippt oder das Teil scannt, sind sie dort gebucht.
+  Erst wenn eine zuständige Person am Ziel „Angekommen“ tippt oder das Produkt scannt, sind sie dort gebucht.
   Zuständige trägt ein Admin im Ort-Panel unter „Zuständig für den Empfang“ ein; sie gelten auch für alle
   Unterorte. Ist niemand eingetragen, darf jede Person mit Schreibrecht bestätigen, der Hauptadmin immer.
-  Kommt etwas nicht an, kann ein Admin offene Teile „zurücknehmen“; sie sind dann wieder am alten Ort.
+  Kommt etwas nicht an, kann ein Admin offene Produkte „zurücknehmen“; sie sind dann wieder am alten Ort.
 - **Verleihen:** an eine Person oder Firma und/oder einen Standort, optional mit Rückgabedatum.
-  Die Teile bleiben im eigenen Bestand, sind aber als „Verliehen an …“ markiert (Inventar-Filter
-  „– verliehen –“, Übersicht, Teil-Detail). Überfällige Rückgaben werden rot angezeigt.
-  Zurückbuchen per Knopf oder per Scan; danach sind die Teile wieder normaler Bestand. Leihschein druckbar.
+  Die Produkte bleiben im eigenen Bestand, sind aber als „Verliehen an …“ markiert (Inventar-Filter
+  „– verliehen –“, Übersicht, Produkt-Detail). Überfällige Rückgaben werden rot angezeigt.
+  Zurückbuchen per Knopf oder per Scan; danach sind die Produkte wieder normaler Bestand. Leihschein druckbar.
 - **Wareneingang:** Lieferant, Bestell-/Lieferscheinnummer und Datum erfassen, Lieferschein als Foto
-  oder PDF hochladen, dann die gelieferten Teile zubuchen (Code scannen: bekannte Teile werden verknüpft,
-  neue gleich angelegt; „+ gleiches“ für mehrere gleiche Teile). Im Teil steht dann, aus welchem
+  oder PDF hochladen, dann die gelieferten Produkte zubuchen (Code scannen: bekannte Produkte werden verknüpft,
+  neue gleich angelegt; „+ gleiches“ für mehrere gleiche Produkte). Im Produkt steht dann, aus welchem
   Wareneingang es kommt.
 
 ## Symbolbild
 
-Im Formular „Bild suchen“ (oder in der Teil-Ansicht „Symbolbild suchen“):
+Im Formular „Bild suchen“ (oder in der Produkt-Ansicht „Symbolbild suchen“):
 - **Von der Herstellerseite:** ist der Link zur Herstellerseite eingetragen, wird deren Produktbild geholt (über microlink.io, kostenlos bis 50 Abrufe am Tag).
 - **Freie Bilder:** Suche in Wikimedia Commons nach Hersteller, Modell und Bezeichnung.
 - **Selbst suchen:** „In Google Bilder suchen“ öffnet die Suche; Bildadresse kopieren und einfügen. Eine Produktseite geht auch, dann wird ihr Bild geholt. Bilder lassen sich auch direkt einfügen oder als Datei hochladen.
 
-Das Bild erscheint in der Teil-Ansicht, im Inventar und beim Scannen. „Weiteres gleiches Teil“ und gleiche Artikelnummern übernehmen es.
+Das Bild erscheint in der Produkt-Ansicht, im Inventar und beim Scannen. „Weiteres gleiches Produkt“ und gleiche Artikelnummern übernehmen es.
 Bilder aus dem Internet werden nur verlinkt; verschwindet das Bild beim Anbieter, fehlt es auch hier. Hochgeladene Bilder liegen im eigenen Speicher.
 
 
@@ -232,15 +234,15 @@ mit ▲ ▼. Gilt für alle Benutzer, im Inventar, in der Verwaltung und in alle
 ## Personen einem Standort zuordnen
 
 Einmal `supabase/personen-standort.sql` im Supabase SQL Editor ausführen.
-- **Wo:** Verwaltung → Personen (beim Anlegen oder in der Person unter „Standort der Person“). Oder beim Zuweisen eines Teils an eine Person: „Die Person gehört zu (Standort / Ordner)“.
+- **Wo:** Verwaltung → Personen (beim Anlegen oder in der Person unter „Standort der Person“). Oder beim Zuweisen eines Produkts an eine Person: „Die Person gehört zu (Standort / Ordner)“.
 - **Im Ort** (auch in jedem übergeordneten Ort) gibt es dann **„Personen hier“**. Antippen öffnet die Person mit ihrer ganzen Ausrüstung und deren Prüfstatus.
 
-## Prüfen (auch mehrere Teile auf einmal)
+## Prüfen (auch mehrere Produkte auf einmal)
 
-Neu beschaffte Teile brauchen keine Erstprüfung: die erste Prüfung ist nach dem Prüfintervall ab Erstnutzung fällig.
-Mehrere Teile auf einmal prüfen: im Ordner „Alle prüfen“, bei einer Person „Alle prüfen“ oder im Inventar Teile ankreuzen → „Prüfen“.
-Ergebnis einmal eintragen. Bei „nicht bestanden“ lassen sich die Teile gleich ausscheiden. Typischer Fall „9 gut, 1 kaputt“:
-erst alle 10 mit „bestanden“ prüfen, dann das kaputte Teil einzeln mit „nicht bestanden“ und „Teil gleich ausscheiden“.
+Neu beschaffte Produkte brauchen keine Erstprüfung: die erste Prüfung ist nach dem Prüfintervall ab Erstnutzung fällig.
+Mehrere Produkte auf einmal prüfen: im Ordner „Alle prüfen“, bei einer Person „Alle prüfen“ oder im Inventar Produkte ankreuzen → „Prüfen“.
+Ergebnis einmal eintragen. Bei „nicht bestanden“ lassen sich die Produkte gleich ausscheiden. Typischer Fall „9 gut, 1 kaputt“:
+erst alle 10 mit „bestanden“ prüfen, dann das kaputte Produkt einzeln mit „nicht bestanden“ und „Produkt gleich ausscheiden“.
 Die Checkliste ist nur eine aufklappbare Anleitung, sie muss nicht abgehakt werden.
 
 ## Bearbeiten-Schalter und Startseite
@@ -258,10 +260,10 @@ Herstellung + 5 Jahre.
 
 ## Ausgeben, zuweisen, verleihen
 
-Seite „Ausgabe“, drei Arten: **An Standort ausgeben** (Empfangsbestätigung nur, wenn die Teile den Standort wechseln;
+Seite „Ausgabe“, drei Arten: **An Standort ausgeben** (Empfangsbestätigung nur, wenn die Produkte den Standort wechseln;
 innerhalb eines Standorts wird sofort gebucht), **Persönlich zuweisen** (ohne Bestätigung) und **Verleihen**.
-Teile ohne Scannen hinzufügen: Name oder Seriennummer ins Feld tippen und aus den Treffern wählen, oder im Inventar ankreuzen
-→ „Ausgeben / Zuweisen“. Bei einer Person: „Teile zuweisen“.
+Produkte ohne Scannen hinzufügen: Name oder Seriennummer ins Feld tippen und aus den Treffern wählen, oder im Inventar ankreuzen
+→ „Ausgeben / Zuweisen“. Bei einer Person: „Produkte zuweisen“.
 
 ## Rollen und Einladen
 
@@ -271,19 +273,19 @@ Nur lesen. Verwaltung → Team & Rechte → „Person einladen“: E-Mail, Rolle
 dieser E-Mail und hat sofort Zugang. Die App öffnet dafür eine fertige E-Mail im eigenen Mailprogramm. Unten auf jeder Seite:
 „Passwort ändern“.
 
-## Teile löschen (Admins)
+## Produkte löschen (Admins)
 
-Im Teil ganz unten **„Teil endgültig löschen“**, oder im Inventar mehrere ankreuzen und **„Löschen“**. Das Teil verschwindet mit Prüfungen,
+Im Produkt ganz unten **„Produkt endgültig löschen“**, oder im Inventar mehrere ankreuzen und **„Löschen“**. Das Produkt verschwindet mit Prüfungen,
 Fotos und Verlauf überall: Inventar, Ordner, Korb, „Zuletzt gescannt“, Inventur, Verleih und Ausgabe. Verleih- und Ausgabescheine,
-in denen danach kein Teil mehr steht, werden nicht mehr angezeigt. Wer nur bestimmte Standorte hat, kann nur dort löschen.
+in denen danach kein Produkt mehr steht, werden nicht mehr angezeigt. Wer nur bestimmte Standorte hat, kann nur dort löschen.
 Wenn die Prüfhistorie als Nachweis bleiben soll, lieber „Ausmustern“.
 
-## Mehrere gleiche Teile auf einmal anlegen
+## Mehrere gleiche Produkte auf einmal anlegen
 
-Im Formular „Neue Ausrüstung“ (auch im Wareneingang) bei **Anzahl gleiche Teile** z. B. 15 eintragen. Es entstehen 15 einzelne Teile,
+Im Formular „Neue Ausrüstung“ (auch im Wareneingang) bei **Anzahl gleiche Produkte** z. B. 15 eintragen. Es entstehen 15 einzelne Produkte,
 jedes einzeln verschiebbar und im Bestand sichtbar. Die Seriennummer oben gilt für alle (eine Serie), die Etiketten werden -01 … -15.
 Nur wenn die Nummern verschieden sind, die Liste darunter ausfüllen (eine pro Zeile, z. B. nacheinander scannen).
-Auch ein einzelnes neues Teil darf dieselbe Seriennummer wie ein vorhandenes haben, es bekommt dann ein eigenes Etikett.
+Auch ein einzelnes neues Produkt darf dieselbe Seriennummer wie ein vorhandenes haben, es bekommt dann ein eigenes Etikett.
 Im Wareneingang werden alle 15 mit der Lieferung verknüpft.
 
 ## Mengenartikel (Stückzahl statt Seriennummer)
@@ -292,12 +294,12 @@ Für Dinge ohne eigene Seriennummer (Handschuhe, Karabiner im Karton …): im Fo
 und den Bestand eintragen. Der Etikett-Code (z. B. auf dem Karton oder Regal) gilt je Ort einmal.
 - **Scannen → Menge eingeben → Enter** bucht zu. „Bestand auf diese Zahl setzen“ nach dem Zählen.
 - **Entnehmen …** fragt, wohin die Stück gehen:
-  - an einen anderen Ordner oder Standort (alle wählbar). Am selben Standort wird sofort umgelagert. Bei einem anderen Standort wird ausgegeben (Ausgabeschein), und die Teile erscheinen dort als „noch einzuräumen“.
-  - an eine Person: Jedes Stück wird ein eigenes Teil bei dieser Person.
+  - an einen anderen Ordner oder Standort (alle wählbar). Am selben Standort wird sofort umgelagert. Bei einem anderen Standort wird ausgegeben (Ausgabeschein), und die Produkte erscheinen dort als „noch einzuräumen“.
+  - an eine Person: Jedes Stück wird ein eigenes Produkt bei dieser Person.
   - „Verbraucht / weg“: Die Stückzahl wird nur abgezogen.
 
-  Angekreuzt „Als Einzelteile führen“ (Standard) wird jedes Stück ein eigenes Teil. Orte und Personen wählen nur Admins, Schreiben-Rechte können nur „Verbraucht / weg“.
-- **In Einzelteile aufteilen** (Admins): Aus z. B. 10 Stück werden 10 einzelne Teile mit eigenem Etikett-Code (PAWS-01 … PAWS-10). Jedes ist einzeln verschiebbar, ausgebbar und prüfbar.
+  Angekreuzt „Als Einzelprodukte führen“ (Standard) wird jedes Stück ein eigenes Produkt. Orte und Personen wählen nur Admins, Schreiben-Rechte können nur „Verbraucht / weg“.
+- **In Einzelprodukte aufteilen** (Admins): Aus z. B. 10 Stück werden 10 einzelne Produkte mit eigenem Etikett-Code (PAWS-01 … PAWS-10). Jedes ist einzeln verschiebbar, ausgebbar und prüfbar.
 - **Ausgeben / Verleihen:** im Korb die Stückzahl eintragen. Am Ziel wird die Menge zum vorhandenen Bestand dazugezählt.
 - **Umlagern:** beim Scannen fragt die App, wie viele Stück umgelagert werden.
 - Jede Änderung steht im Verlauf (z. B. „Bestand 50 → 90 (+40) · Lieferung“).
@@ -314,10 +316,36 @@ Verwaltung → „Sicherung“ (nur Hauptadmin): ein Knopf lädt eine ZIP-Datei 
 Symbolbildern und Lieferscheinen sowie einer Bestandsliste als CSV. Die App erinnert in der Übersicht, wenn die
 letzte Sicherung mehr als 30 Tage her ist.
 
-## Teile an einen anderen Standort geben und dort einräumen
+## Produkte an einen anderen Standort geben und dort einräumen
 
-Im Ort-Panel (z. B. Haiku › Turm › Kasten) „Alle Teile an anderen Standort ausgeben“ legt alle Teile von dort in den Korb.
-Als Ziel reicht der Standort (z. B. Wien); die Ordner Turm und Kasten bleiben in Haiku. Nach der Ankunft liegen die Teile
+Im Ort-Panel (z. B. Haiku › Turm › Kasten) „Alle Produkte an anderen Standort ausgeben“ legt alle Produkte von dort in den Korb.
+Als Ziel reicht der Standort (z. B. Wien); die Ordner Turm und Kasten bleiben in Haiku. Nach der Ankunft liegen die Produkte
 direkt in „Wien“ und sind für alle so zu sehen. Die Zuständigen in Wien sehen in der Übersicht „… angekommen, noch
-einzuräumen“, kreuzen die Teile an und wählen den Lagerort. Einräumen dürfen Admins des Standorts und alle, die dort
+einzuräumen“, kreuzen die Produkte an und wählen den Lagerort. Einräumen dürfen Admins des Standorts und alle, die dort
 Lieferungen bestätigen dürfen (auch mit „Schreiben“). Im Inventar zeigt der Filter „– noch einzuräumen –“ alle offenen.
+
+## Produktkatalog
+
+Bearbeiten einschalten → Verwaltung → Produktkatalog: einmal pro Produkt Bezeichnung, Marke, Typ, Kategorie, Bild,
+Lebensdauer und Prüfintervall festlegen. „+ Ausrüstung“ zeigt dann den Katalog mit Bildern; nach der Auswahl werden nur
+noch Seriennummer(n), Produktionsdatum, NFC-/Etikett-Code und Ort eingetragen. Ohne Bearbeiten-Modus kann nur aus dem
+Katalog gewählt werden. Ändert ein Admin den Katalog (z. B. das Bild), gilt das für alle Produkte davon.
+
+## Gleiche Produkte zusammengefasst
+
+Liegen mehrere gleiche Produkte am selben Ort (z. B. 30 Seile im Lager), zeigt die App eine Zeile mit „30 Stück“.
+Antippen klappt die einzelnen Produkte auf. Im Inventar lassen sich alle oder einzelne ankreuzen und dann ausgeben,
+zuweisen, prüfen oder umlagern. Mehrere gleiche Produkte am besten mit „Anzahl gleiche Produkte“ anlegen (jedes einzeln).
+Mengenartikel sind nur für Verbrauchsmaterial gedacht; ein Mengenartikel lässt sich mit „Alle einzeln erfassen“ aufteilen.
+
+## Sets
+
+Produkte, die zusammengehören (Adjust mit Karabiner, Hüftgurt mit Beinschlaufen, Tasche mit Swivel): beim Produkt
+„🔗 Set bilden mit …“ oder im Inventar ankreuzen → „Set bilden“. Set-Produkte tragen das 🔗-Zeichen. Wird ein Produkt
+eines Sets in den Ausgabe-Korb gelegt oder umgelagert, kommt der Rest des Sets automatisch mit.
+
+## Neustart: alle Produkte löschen
+
+`supabase/alles-loeschen.sql` löscht alle Produkte samt Prüfungen, Verlauf, Ausgaben und Verleihen. Standorte, Personen,
+Benutzer, Einstellungen und Katalog bleiben. Vorher eine Sicherung herunterladen.
+

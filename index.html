@@ -9,7 +9,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3E%3Crect x='3' y='5' width='24' height='22' rx='4' fill='%23ffcf00'/%3E%3Cpath d='M9 17l4 4 8-9' fill='none' stroke='%23121212' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Inter:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="style.css?v=20261211i">
+<link rel="stylesheet" href="style.css?v=20261213a">
 <script>(function(){var d=document.documentElement,q=location.search,L='kompakt',U='neu';try{var pl=(q.match(/[?&]layout=(\w+)/)||[])[1];if(pl)localStorage.setItem('pb.lay2',pl);var pu=(q.match(/[?&]ui=(\w+)/)||[])[1];if(pu)localStorage.setItem('pb.ui2',pu=='alt'?'alt':'neu');L=localStorage.getItem('pb.lay2')||L;U=localStorage.getItem('pb.ui2')||U}catch(e){}if(L!='signal')d.dataset.layout=L;if(U=='neu')d.dataset.ui='neu'})()</script>
 </head>
 <body>
@@ -90,15 +90,15 @@
     <section class="cols oldov">
       <div>
         <h2>Als Nächstes prüfen</h2>
-        <p class="sub">Überfällige, gesperrte und bald fällige Teile zuerst.</p>
+        <p class="sub">Überfällige, gesperrte und bald fällige Produkte zuerst.</p>
         <div id="duelist"></div>
       </div>
       <div>
         <h2>Nach Ort</h2>
-        <p class="sub">Antippen für Unterorte, Teile und QR-Etikett.</p>
+        <p class="sub">Antippen für Unterorte, Produkte und QR-Etikett.</p>
         <div id="byplace"></div>
         <h2 style="margin-top:28px">Nach Kategorie</h2>
-        <p class="sub">Aktive Teile und ihr Prüfstatus.</p>
+        <p class="sub">Aktive Produkte und ihr Prüfstatus.</p>
         <div id="cats"></div>
       </div>
     </section>
@@ -125,6 +125,7 @@
         <button class="btn y sm" data-act="bulkset">Übernehmen</button></span>
         <button class="btn y sm need3" data-act="bulkbasket">Ausgeben / Zuweisen</button>
         <button class="btn y sm need2" data-act="bulkinsp">Prüfen</button>
+        <button class="btn y sm need2" data-act="bulkset">Set bilden</button>
         <button class="btn y sm" data-act="printlabels">Etiketten drucken</button>
         <button class="btn danger sm need3 noiss" data-act="bulkdel">Löschen</button>
         <button class="btn ghost sm" data-act="bulkclear">Auswahl aufheben</button>
@@ -139,12 +140,12 @@
     <section class="scanpage">
       <div>
         <h2 style="font-size:clamp(32px,4vw,44px)">Scannen</h2>
-        <div class="chips" role="group" aria-label="Scan-Modus"><button class="chip" data-smode="find" aria-pressed="true">Teil suchen</button><button class="chip need3" data-smode="move" aria-pressed="false">Umlagern</button><button class="chip" data-smode="inv" aria-pressed="false">Inventur</button></div>
+        <div class="chips" role="group" aria-label="Scan-Modus"><button class="chip" data-smode="find" aria-pressed="true">Produkt suchen</button><button class="chip need3" data-smode="move" aria-pressed="false">Umlagern</button><button class="chip" data-smode="inv" aria-pressed="false">Inventur</button></div>
         <form class="scanbox" id="scanform" style="margin-top:8px">
           <label for="sc">Code</label>
           <div class="scanrow"><input id="sc" autocomplete="off" placeholder="Code scannen oder tippen"><button class="btn y">Suchen</button></div>
           <div class="scanbtns"><button type="button" class="btn y sm" data-act="camera">Kamera starten</button><button type="button" class="btn ghost sm nfcbtn" data-act="nfc" hidden>NFC lesen</button></div>
-          <small class="nfcnote" hidden><b>NFC am iPhone:</b> Chips mit Prüfbuch-Link einfach an das Handy halten und die Mitteilung antippen. Das Teil öffnet sich direkt.</small>
+          <small class="nfcnote" hidden><b>NFC am iPhone:</b> Chips mit Prüfbuch-Link einfach an das Handy halten und die Mitteilung antippen. Das Produkt öffnet sich direkt.</small>
           <small><a href="nfc.html">Anleitung: NFC-Chips einlesen und beschreiben →</a></small>
           <small>Gesucht wird in Etikett-Code, Seriennummer und Charge. Herstellercodes wie „25046VR0572.M40A RLA“ werden in Seriennummer und Artikelnummer zerlegt.</small>
         </form>
@@ -172,7 +173,7 @@
   <div class="wrap">
     <section>
       <h2 style="font-size:clamp(32px,4vw,44px)">Verwaltung</h2>
-      <div class="chips" role="group" aria-label="Bereich"><button class="chip" data-admtab="orte">Orte</button><button class="chip" data-admtab="personen">Personen</button><button class="chip" data-admtab="team">Team &amp; Rechte</button><button class="chip" data-admtab="ebenen">Ebenen</button><button class="chip need4" data-admtab="sicherung">Sicherung</button></div>
+      <div class="chips" role="group" aria-label="Bereich"><button class="chip" data-admtab="orte">Orte</button><button class="chip" data-admtab="katalog">Produktkatalog</button><button class="chip" data-admtab="personen">Personen</button><button class="chip" data-admtab="team">Team &amp; Rechte</button><button class="chip" data-admtab="ebenen">Ebenen</button><button class="chip need4" data-admtab="sicherung">Sicherung</button></div>
       <div id="adm"></div>
     </section>
   </div>
@@ -203,6 +204,6 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="vendor/zxing-reader.js"></script>
-<script src="app.js?v=20261211i"></script>
+<script src="app.js?v=20261213a"></script>
 </body>
 </html>
