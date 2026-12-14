@@ -77,7 +77,43 @@ let placeOrder=null,ordOpen=false;document.addEventListener('toggle',e=>{if(e.ta
 const ORDER0=['hq','haiku','wien','graz','klagenfurt','linz','salzburg','innsbruck','gisingen','giesingen'];
 const fixedTop=p=>!!p&&!p.parent_id&&ORDER0.includes(low(p.name.trim()));
 const pRank=p=>{if(fixedTop(p))return ORDER0.indexOf(low(p.name.trim()))-100;if(placeOrder){const k=placeOrder.indexOf(p.id);return k<0?1e6:k}return 1e6};
-const kids=pid=>places.filter(p=>(p.parent_id||null)===(pid||null)).sort((a,b)=>pRank(a)-pRank(b)||a.name.localeCompare(b.name,'de',{numeric:true}));
+const kids=pid=>places.filter(p=>(p.parent_id||null)===(pid||null)).sort((a,b)=>pRank(a)-pRank(b)||sRank(a)-sRank(b)||a.name.localeCompare(b.name,'de',{numeric:true}));
+/* ---------- Feste Ordnerstruktur je Standort (gleich überall, nicht änderbar) ----------
+   Standort › Module › 1…N › A1–A30 (Modul 1), B1–B30 (Modul 2), C…, D… · dazu Einsatzfahrzeuge, Lager, Seiltechnikturm */
+const STR2=['Module','Einsatzfahrzeuge','Lager','Seiltechnikturm'],STRL='ABCD',STRP=30;
+const MODS={hq:4,haiku:4,wien:4,linz:3,graz:3,innsbruck:3,salzburg:2,klagenfurt:2,krumpendorf:2,gisingen:2,giesingen:2};
+const modCount=site=>MODS[low((site?.name||'').trim())]||0;
+const sRank=p=>{if(!p.parent_id)return 0;const q=placeById(p.parent_id);if(q&&!q.parent_id&&fixedTop(q)){const k=STR2.findIndex(n=>low(n)===low(p.name.trim()));return k<0?99:k}return 0};
+// Art eines festen Ordners: 'site' | 'top2' | 'modnum' | 'person' | null
+function fixedKind(id){
+  const ch=chainOf(id),d=ch.length,nm=x=>low((x?.name||'').trim());if(!d||!fixedTop(ch[0])||!modCount(ch[0]))return null;
+  if(d===1)return 'site';
+  if(d===2)return STR2.some(n=>low(n)===nm(ch[1]))?'top2':null;
+  if(nm(ch[1])!=='module')return null;
+  if(d===3){const n=+nm(ch[2]);return /^\d+$/.test(nm(ch[2]))&&n>=1&&n<=modCount(ch[0])?'modnum':null}
+  if(d===4&&fixedKind(ch[2].id)==='modnum'){const L=STRL[+nm(ch[2])-1].toLowerCase(),m=nm(ch[3]).match(/^([a-d])(\d{1,2})$/);return m&&m[1]===L&&+m[2]>=1&&+m[2]<=STRP?'person':null}
+  return null}
+// In festen Ordnern dürfen keine eigenen Unterordner angelegt werden (außer unter Einsatzfahrzeuge, Lager, Seiltechnikturm)
+const kidsLabel=(id,d)=>{const k=fixedKind(id);return k==='site'?'Bereiche':k==='top2'&&low(placeById(id).name.trim())==='module'?'Module':k==='modnum'?'Personen':levelName(d)};
+const lockKids=id=>{const k=fixedKind(id);return k==='site'||k==='modnum'||k==='person'||(k==='top2'&&low(placeById(id).name.trim())==='module')};
+// fehlende Ordner der festen Struktur anlegen (Ebene für Ebene); liefert Anzahl neuer Ordner
+async function buildStructure(siteId){
+  const site=placeById(siteId),N=modCount(site);if(!site||!N)return 0;let made=0;
+  const ensure=async(pid,names)=>{const have=new Map(places.filter(x=>x.parent_id===pid).map(x=>[low(x.name.trim()),x]));
+    const rows=names.filter(n=>!have.has(low(n))).map(name=>({id:uuid(),parent_id:pid,name}));
+    if(rows.length){const {error}=await sb.from(T_PL).insert(rows);if(error)throw error;places.push(...rows);made+=rows.length;rows.forEach(r=>have.set(low(r.name),r))}
+    return names.map(n=>have.get(low(n)))};
+  const [mod]=await ensure(siteId,STR2);
+  const nums=await ensure(mod.id,Array.from({length:N},(_,i)=>String(i+1)));
+  for(let i=0;i<N;i++)await ensure(nums[i].id,Array.from({length:STRP},(_,k)=>STRL[i]+(k+1)));
+  return made}
+async function buildAllStructures(btn){
+  if(btn){btn.disabled=true;btn.textContent='Wird angelegt …'}
+  let n=0;try{for(const s of places.filter(x=>!x.parent_id&&fixedTop(x)&&modCount(x)))n+=await buildStructure(s.id)}catch(e){toast(dbErr(e));await loadAll();render();return}
+  toast(n?n+' Ordner angelegt':'Alle Standorte haben die vollständige Struktur.');render()}
+const structMissing=site=>{const N=modCount(site);if(!N)return false;const k=kids(site.id),mod=k.find(x=>low(x.name.trim())==='module');
+  if(STR2.some(n=>!k.some(x=>low(x.name.trim())===low(n)))||!mod)return true;
+  for(let i=1;i<=N;i++){const m=kids(mod.id).find(x=>x.name.trim()===String(i));if(!m||kids(m.id).length<STRP)return true}return false};
 async function moveOrder(id,dir){
   const p=placeById(id);if(!p)return;if(fixedTop(p))return toast('Die Reihenfolge der Standorte ist fest eingestellt.');const sib=kids(p.parent_id||null),i=sib.findIndex(x=>x.id===id),j=i+dir;if(j<0||j>=sib.length)return;
   [sib[i],sib[j]]=[sib[j],sib[i]];
@@ -1179,6 +1215,7 @@ function renderAdmin(){
 
     h=`<p class="sub">Ebenen: ${levels.map((x,i)=>esc(levelName(i))).join(' › ')} › … – beliebig tief. Auf einen Ort tippen zum Anlegen von Unterordnern, Umbenennen, Verschieben, Löschen oder für das QR-Etikett.</p>
     ${limited()?`<p class="sub">Du verwaltest: <b>${esc(myPlacesText())}</b></p>`:`<form class="inrow addrow" id="addtop"><input id="addtopname" placeholder="Neuer ${esc(levelName(0))} (mehrere mit Komma)" aria-label="Name"><button class="btn pri sm">+ ${esc(levelName(0))}</button></form>`}
+    ${role==='owner'&&places.some(x=>!x.parent_id&&fixedTop(x)&&structMissing(x))?`<div class="structbox"><b>Feste Ordnerstruktur</b><p class="hint" style="margin:6px 0 10px">Module (mit Personen A1–A30, B1–B30 …), Einsatzfahrzeuge, Lager und Seiltechnikturm an jedem Standort anlegen. Vorhandenes bleibt erhalten.</p><button class="btn pri" data-act="buildall">Ordnerstruktur an allen Standorten anlegen</button></div>`:''}
     ${!limited()?`<details class="mgmt"><summary>Standard-Ordner für neue ${esc(levelName(0))}e</summary><form class="inrow" id="tplf"><input id="tplin" value="${esc(siteTpl.join(', '))}" aria-label="Standard-Ordner" placeholder="z. B. Module, Einsatzfahrzeuge, Lager"><button class="btn sm pri">Speichern</button></form><p class="hint">Mit Komma trennen. Werden bei jedem neuen ${esc(levelName(0))} automatisch angelegt. Bei bestehenden: ${esc(levelName(0))} öffnen → „Standard-Ordner ergänzen“.</p></details><details class="mgmt"><summary>Max. Lagerdauer vor Erstnutzung</summary><form class="inrow" id="storef"><input id="storein" type="number" min="1" max="30" value="${storeY}" aria-label="Jahre" style="max-width:90px"><span>Jahre</span><button class="btn sm pri">Speichern</button></form><p class="hint">Gilt für Produkte mit „Lebensdauer zählt ab Erstnutzung“: Liegt ein Produkt länger ungenutzt im Lager, zählt die Lebensdauer ab Herstellung + diese Jahre.</p></details>`:''}
     ${!limited()&&kids(null).filter(x=>!fixedTop(x)).length>1?`<details class="mgmt ordbox"${ordOpen?' open':''}><summary>Reihenfolge der ${esc(levelName(0))}e</summary>${kids(null).filter(x=>!fixedTop(x)).map((x,k,a)=>`<div class="row ordrow" style="grid-template-columns:minmax(0,1fr) auto auto"><span><b>${k+1}.</b> ${esc(x.name)}</span><button class="btn sm" data-ord="${esc(x.id)}" data-dir="-1" ${k?'':'disabled'} aria-label="nach oben">▲</button><button class="btn sm" data-ord="${esc(x.id)}" data-dir="1" ${k<a.length-1?'':'disabled'} aria-label="nach unten">▼</button></div>`).join('')}<p class="hint">Gilt für alle: Inventar, Verwaltung und alle Auswahllisten.</p></details>`:''}
     ${places.length?`<div class="treebar"><input type="search" id="treeq" placeholder="Ordner suchen …" value="${esc(treeQ)}" aria-label="Ordner suchen"><button class="btn sm" data-tog="__all1">Alle aufklappen</button><button class="btn sm" data-tog="__all0">Alle einklappen</button></div>`:''}
@@ -1375,9 +1412,10 @@ function showPlace(id){
   const p=placeById(id);if(!p)return toast('Diesen Ort gibt es nicht (mehr).');
   openId=null;const ch=chainOf(id),d=ch.length,its=itemsAt(id),ks=kids(id),adm=lvl()>=3;
   const st=subtree(id);
-  openPanel(`<div class="ph" style="box-shadow:inset 6px 0 0 ${placeColor(id)}"><h3>${esc(p.name)}</h3><button class="btn sm" data-act="close">Schließen</button></div><div class="pb">
-  <p class="crumbs">${ch.map((c,i)=>i<d-1?`<button class="nm" data-place="${esc(c.id)}">${esc(c.name)}</button> › `:`<b>${esc(c.name)}</b>`).join('')}<span class="meta"> · ${esc(levelName(d-1))}</span></p>
-  ${ks.length?`<h3 class="h3s" style="margin-top:4px">${esc(levelName(d))}</h3>${ks.map(k=>{const n=itemsAt(k.id).length;return `<div class="row crow" style="grid-template-columns:minmax(0,1fr) auto;--c:${placeColor(k.id)}"><button class="nm" data-place="${esc(k.id)}">${esc(k.name)}${awayBadge(k.id)}</button><span class="cnt">${n}</span></div>`}).join('')}`:''}
+  const fk=fixedKind(id),lvName=fk?{site:'Standort',top2:'Bereich',modnum:'Modul',person:'Person'}[fk]:levelName(d-1);
+  openPanel(`<div class="ph" style="box-shadow:inset 6px 0 0 ${placeColor(id)}"><h3>${fk==='modnum'?'Modul ':''}${esc(p.name)}</h3><button class="btn sm" data-act="close">Schließen</button></div><div class="pb">
+  <p class="crumbs">${ch.map((c,i)=>i<d-1?`<button class="nm" data-place="${esc(c.id)}">${esc(c.name)}</button> › `:`<b>${esc(c.name)}</b>`).join('')}<span class="meta"> · ${esc(lvName)}</span></p>
+  ${ks.length?(ks.every(k=>fixedKind(k.id)==='person')?`<h3 class="h3s" style="margin-top:4px">Personen</h3><div class="pgrid">${ks.map(k=>{const n=itemsAt(k.id).length;return `<button class="pcell${n?' has':''}" data-place="${esc(k.id)}"><b>${esc(k.name)}</b><span>${n||'–'}</span></button>`}).join('')}</div>`:`<h3 class="h3s" style="margin-top:4px">${esc(kidsLabel(id,d))}</h3>${ks.map(k=>{const n=itemsAt(k.id).length;return `<div class="row crow" style="grid-template-columns:minmax(0,1fr) auto;--c:${placeColor(k.id)}"><button class="nm" data-place="${esc(k.id)}">${esc(k.name)}${awayBadge(k.id)}</button><span class="cnt">${n}</span></div>`}).join('')}`):''}
   ${putPlaceBox(id)}
   ${(()=>{const aw=its.filter(i=>i.transferId&&!i.retired);return aw.length?`<div class="awnote"><b>Gerade nicht da: ${aw.length} Produkt${aw.length===1?'':'e'}</b>${aw.map(i=>`<button class="nm" data-open="${esc(i.id)}">${esc(i.name)}<span class="meta">${esc(lentText(i))}${i.placeId!==id?' · aus '+esc(pathText(i.placeId).split(' › ').slice(d).join(' › ')):''}</span></button>`).join('')}</div>`:''})()}
   ${(()=>{const pp=peopleAt(id).sort((a,b)=>a.name.localeCompare(b.name,'de'));return pp.length?`<details class="pplist"${pp.length<=6?' open':''}><summary><h3 class="h3s" style="display:inline">Personen hier (${pp.length})</h3></summary>${pp.map(x=>{const xi=itemsOf(x.id),bad=xi.filter(i=>['over','lock','exp','new'].includes(status(i).k)).length;return `<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><button class="nm" data-person="${esc(x.id)}">${esc(x.name)}<span class="meta">${xi.length} Produkt${xi.length===1?'':'e'}${x.place_id!==id?' · '+esc(pathText(x.place_id).split(' › ').slice(d).join(' › ')):''}</span></button>${bad?`<span class="pill p-over">${bad} offen</span>`:xi.length?'<span class="pill p-ok">alles ok</span>':''}</div>`}).join('')}</details>`:''})()}
@@ -1386,10 +1424,10 @@ function showPlace(id){
   ${staffBox(id)}
   <div class="acts" style="margin-top:22px"><button class="btn" data-act="printplace" data-id="${esc(id)}">QR-Etikett drucken</button>${ks.length?`<button class="btn" data-act="printplacetree" data-id="${esc(id)}">Etiketten mit Unterorten</button>`:''}<button class="btn" data-act="invhere" data-id="${esc(id)}">Inventur hier</button>${adm?`<button class="btn" data-act="movehere" data-id="${esc(id)}">Produkte hierher umlagern</button>`:''}<button class="btn" data-act="listplace" data-id="${esc(id)}">Im Inventar zeigen</button><button class="btn" data-act="reportplace" data-id="${esc(id)}">Bestandsliste drucken</button>${adm&&placeAllowed(id)&&its.some(i=>!i.retired&&!i.transferId)?`<button class="btn" data-act="placeout" data-id="${esc(id)}">Alle Produkte an anderen Standort ausgeben</button>`:''}</div>
   <div class="tag" style="margin-top:14px"><div class="qr">${qrSvg(placeLink(id))}</div><div><b>${esc(levelName(d-1))}</b><code>${esc(pathText(id))}</code><p style="margin:8px 0 0">${its.length} Produkt${its.length===1?'':'e'}${ks.length?' · '+ks.length+' Unterorte':''}</p></div></div>
-  ${adm&&placeAllowed(id)?`<section class="edzone ed"><h3 class="h3s">Ordner bearbeiten</h3>${adm&&d<maxDepth()&&placeAllowed(id)?`<form class="inrow ed addrow" id="addchild" data-parent="${esc(id)}"><input id="addchildname" placeholder="Neu: ${esc(levelName(d))}, z. B. Regal 1, Regal 2" aria-label="Name"><button class="btn sm pri">Anlegen</button></form><p class="hint addhint">Mehrere auf einmal: mit Komma trennen (Regal A, Regal B, Kühlraum) oder als Bereich (Fach 1-10 legt Fach 1 bis Fach 10 an).</p>`:''}`:''}
-  ${adm&&placeAllowed(id)?`<div class="acts placeed ed" style="margin:14px 0 0">${!p.parent_id&&siteTpl.some(n=>!ks.some(k=>low(k.name)===low(n)))?`<button class="btn" data-act="addtpl" data-id="${esc(id)}">Standard-Ordner ergänzen</button>`:''}${d<maxDepth()?`<button class="btn pri" data-act="addsub" data-id="${esc(id)}">+ Unterordner in „${esc(p.name)}“</button>`:''}<button class="btn" data-act="renplace" data-id="${esc(id)}">Umbenennen</button><button class="btn" data-act="mvopen" data-id="${esc(id)}">Verschieben in …</button>${canDupPlace(id)?`<button class="btn" data-act="dupplace" data-id="${esc(id)}">Duplizieren</button>`:''}${ks.length?`<button class="btn" data-act="subsite" data-id="${esc(id)}">Außenstelle mit gleichen Ordnern</button>`:''}${ks.length||its.some(i=>i.placeId===id)?`<button class="btn" data-act="midplace" data-id="${esc(id)}">Ebene dazwischen einfügen</button>`:''}${canDelPlace(id)?`<button class="btn danger" data-act="delplace" data-id="${esc(id)}">Löschen</button>`:''}</div>`:''}
+  ${adm&&placeAllowed(id)?`<section class="edzone ed"><h3 class="h3s">Ordner bearbeiten</h3>${fixedKind(id)?`<p class="hint">Fester Ordner der Standort-Struktur: Name und Lage sind nicht änderbar.${lockKids(id)?' Eigene Unterordner sind hier nicht möglich.':''}</p>`:''}${lockKids(id)&&ks.some(k=>!fixedKind(k.id))?`<p class="hint">Nicht Teil der festen Struktur (bei Bedarf öffnen, leeren und löschen): ${ks.filter(k=>!fixedKind(k.id)).map(k=>`<button class="linkbtn" data-place="${esc(k.id)}">${esc(k.name)}</button>`).join(', ')}</p>`:''}${!p.parent_id&&structMissing(p)?`<button class="btn pri" data-act="buildstruct" data-id="${esc(id)}" style="margin-bottom:10px">Ordnerstruktur vervollständigen</button>`:''}${adm&&d<maxDepth()&&placeAllowed(id)&&!lockKids(id)?`<form class="inrow ed addrow" id="addchild" data-parent="${esc(id)}"><input id="addchildname" placeholder="Neu: ${esc(levelName(d))}, z. B. Regal 1, Regal 2" aria-label="Name"><button class="btn sm pri">Anlegen</button></form><p class="hint addhint">Mehrere auf einmal: mit Komma trennen (Regal A, Regal B, Kühlraum) oder als Bereich (Fach 1-10 legt Fach 1 bis Fach 10 an).</p>`:''}`:''}
+  ${adm&&placeAllowed(id)?`<div class="acts placeed ed" style="margin:14px 0 0">${!p.parent_id&&!modCount(p)&&siteTpl.some(n=>!ks.some(k=>low(k.name)===low(n)))?`<button class="btn" data-act="addtpl" data-id="${esc(id)}">Standard-Ordner ergänzen</button>`:''}${d<maxDepth()&&!lockKids(id)?`<button class="btn pri" data-act="addsub" data-id="${esc(id)}">+ Unterordner in „${esc(p.name)}“</button>`:''}${fixedKind(id)?'':`<button class="btn" data-act="renplace" data-id="${esc(id)}">Umbenennen</button><button class="btn" data-act="mvopen" data-id="${esc(id)}">Verschieben in …</button>${canDupPlace(id)?`<button class="btn" data-act="dupplace" data-id="${esc(id)}">Duplizieren</button>`:''}${ks.length?`<button class="btn" data-act="subsite" data-id="${esc(id)}">Außenstelle mit gleichen Ordnern</button>`:''}${ks.length||its.some(i=>i.placeId===id)?`<button class="btn" data-act="midplace" data-id="${esc(id)}">Ebene dazwischen einfügen</button>`:''}${canDelPlace(id)?`<button class="btn danger" data-act="delplace" data-id="${esc(id)}">Löschen</button>`:''}`}</div>`:''}
   <div class="ed">${colorBox(id)}</div>
-  ${adm&&placeAllowed(id)?`<details class="mgmt ed"><summary>Ort bearbeiten</summary>
+  ${adm&&placeAllowed(id)&&!fixedKind(id)?`<details class="mgmt ed"><summary>Ort bearbeiten</summary>
     <form class="inrow" id="renplace" data-id="${esc(id)}"><input id="renplacename" value="${esc(p.name)}" aria-label="Neuer Name"><button class="btn sm pri">Umbenennen</button></form>
     <label class="l">Verschieben unter<span class="inrow"><select id="mvplace"><option value="">– oberste Ebene (${esc(levelName(0))}) –</option>${placeOptions(p.parent_id,st)}</select><button class="btn sm" data-act="mvplace" data-id="${esc(id)}">Verschieben</button></span></label>
     <label class="l">Zusammenführen mit (Produkte und Unterorte wandern dorthin, dieser Ort wird gelöscht)<span class="inrow"><select id="mgplace"><option value="">– Ziel wählen –</option>${placeOptions('',st)}</select><button class="btn sm" data-act="mgplace" data-id="${esc(id)}">Zusammenführen</button></span></label>
@@ -1413,6 +1451,9 @@ function showPerson(id){
 }
 async function placeAction(act,id){
   const p=placeById(id);if(!p)return;
+  if(fixedKind(id)&&['mvplace','mgplace','delplace','delplacego','renplace','dupplace','dupplacego','midplace','midplacego','subsite','mvopen'].includes(act))return toast('Fester Ordner der Standort-Struktur – nicht änderbar.');
+  if(lockKids(id)&&['addsub','addtpl'].includes(act))return toast('In diesem festen Ordner sind keine eigenen Unterordner möglich.');
+  if(act==='buildstruct'){try{const n=await buildStructure(id);toast(n?n+' Ordner angelegt':'Struktur ist vollständig.')}catch(e){toast(dbErr(e));await loadAll()}render();return showPlace(id)}
   if(act==='mvplace'){const to=$('#mvplace').value||null;
     const {error}=await sb.from(T_PL).update({parent_id:to}).eq('id',id);
     if(error)return toast(/Ebenen|selbst/.test(error.message||'')?error.message:/duplicate|23505/.test((error.code||'')+(error.message||''))?'Am Ziel gibt es schon einen Ort mit diesem Namen.':dbErr(error));
@@ -2480,7 +2521,7 @@ document.addEventListener('click',e=>{
   else if(d.act==='listanyperson'){personF='__any';placeF='';filter='alle';route('inventar');renderInventory()}
   else if(d.act==='listnoplace'){placeF='__none';personF='';filter='alle';route('inventar');renderInventory()}
   else if(d.act==='handover')printHandover(d.id);
-  else if(['mvplace','mgplace','delplace','delplacego','renplace','dupplace','dupplacego','midplace','midplacego','subsite','addsub','mvopen','addtpl'].includes(d.act))placeAction(d.act,d.id);
+  else if(['mvplace','mgplace','delplace','delplacego','renplace','dupplace','dupplacego','midplace','midplacego','subsite','addsub','mvopen','addtpl','buildstruct'].includes(d.act))placeAction(d.act,d.id);
   else if(['mgperson','delperson'].includes(d.act))personAction(d.act,d.id);
   else if(d.act==='invprint')printInv();
   else if(d.act==='invreset'){if(!t.dataset.sure){t.dataset.sure='1';t.textContent='Wirklich neu beginnen?';return}inv={placeId:inv.placeId,found:[],extra:[],unknown:[]};saveInv();renderMode()}
@@ -2523,6 +2564,7 @@ document.addEventListener('click',e=>{
   else if(d.act==='ocrserial')startOcr(v=>{const i=$('#f-serial');if(i){i.value=v;i.dispatchEvent(new Event('input',{bubbles:true}))}});
   else if(d.act==='ocrsns')startOcr(v=>{const a=$('#f-sns');if(a){a.value=(a.value.trim()?a.value.replace(/\s+$/,'')+'\n':'')+v;multiUpd()}},true);
   else if(d.act==='camclose')closeCam();
+  else if(d.act==='buildall')buildAllStructures(t);
   else if(d.act==='torch')toggleTorch(t);
   else if(d.act==='formscan')startCamera(fillFromCode);
   else if(d.act==='nfc')readNFC();
@@ -2577,6 +2619,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
   if(f.id==='pwf'){const a=$('#pw1').value,b=$('#pw2').value;if(a.length<8)return toast('Mindestens 8 Zeichen.');if(a!==b)return toast('Die beiden Passwörter sind verschieden.');const {error}=await sb.auth.updateUser({password:a});if(error)return toast(error.message||dbErr(error));closePanel();return toast('Passwort geändert')}
   if(f.id==='storef'){const v=parseInt($('#storein').value,10);if(!(v>0&&v<=30))return toast('Bitte 1 bis 30 Jahre eingeben.');const {error}=await sb.from(T_SET).upsert({key:'max_storage_years',value:v});if(error)return toast(dbErr(error));storeY=v;toast('Max. Lagerdauer: '+v+' Jahre');return}
   if(f.id==='tplf'){const v=[...new Set($('#tplin').value.split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean))];const {error}=await sb.from(T_SET).upsert({key:'site_template',value:v});if(error)return toast(dbErr(error));siteTpl=v;toast(v.length?'Standard-Ordner: '+v.join(', '):'Keine Standard-Ordner');render();return}
+  if(f.id==='addchild'&&lockKids(f.dataset.parent))return toast('In diesem festen Ordner sind keine eigenen Unterordner möglich.');
   if(f.id==='addtop'||f.id==='addchild'){const inp=f.querySelector('input'),n=inp.value.trim();if(!n)return;const before=new Set(places.map(x=>x.id)),ok=await createPlaces(n,f.dataset.parent||null);if(ok&&f.id==='addtop'&&siteTpl.length){let k=0;for(const x of places.filter(x=>!x.parent_id&&!before.has(x.id))){const r=await addTplFolders(x.id);if(r>0)k++}if(k)toast((k===1?'Standort':k+' Standorte')+' mit Standard-Ordnern angelegt: '+siteTpl.join(', '))}if(ok){inp.value='';render();if(f.id==='addchild'){showPlace(f.dataset.parent);$('#addchildname')?.focus()}else $('#addtopname')?.focus()}return}
   if(f.id==='addperson'){const inp=$('#addpersonname'),n=inp.value.trim();if(!n)return;const pl=$('#addpersonplace')?.value||null,ex=people.find(p=>low(p.name)===low(n));if(ex){if(pl&&await setPersonPlace(ex.id,pl)){inp.value='';toast('„'+ex.name+'“ gehört jetzt zu '+pathText(pl));render();return}return toast('Diese Person gibt es schon.')}const p=await ensurePerson(n,pl);if(p){inp.value='';render()}return}
   if(f.id==='renplace'){renamePlace(f.dataset.id,$('#renplacename').value);return}

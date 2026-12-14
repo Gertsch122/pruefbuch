@@ -360,3 +360,13 @@ Zusätzlich gibt es auf der Seite **Scannen** den Button **„Seriennummer lesen
 - Die erkannten Vorschläge antippen oder im Feld korrigieren, dann auf **„Übernehmen“** tippen.
 - Die Erkennung läuft im Handy (Tesseract.js, Dateien in `vendor/ocr/`). Beim ersten Mal werden ca. 7 MB geladen, danach liegen sie im Zwischenspeicher.
 - Gedruckte Etiketten werden gut erkannt. Eingeprägte oder gelaserte Nummern auf Metall sind schwieriger: Licht einschalten, das Produkt leicht schräg halten und das Ergebnis kontrollieren.
+
+## Feste Ordnerstruktur je Standort
+
+Jeder Standort hat dieselbe Struktur. Name und Lage dieser Ordner sind nicht änderbar:
+
+- **Module**: darunter 1 bis N, in jedem Modul die Personen-Ordner A1–A30 (Modul 1), B1–B30 (Modul 2), C1–C30 (Modul 3) und D1–D30 (Modul 4)
+  - Anzahl Module: HQ und Wien 4; Linz, Graz und Innsbruck 3; Salzburg, Klagenfurt/Krumpendorf und Gisingen 2
+- **Einsatzfahrzeuge**, **Lager**, **Seiltechnikturm**: Darunter darf der Hauptadmin eigene Unterordner anlegen, zum Beispiel Fahrzeuge oder Regale.
+
+Unter Verwaltung legt der Hauptadmin die fehlenden Ordner mit **„Ordnerstruktur an allen Standorten anlegen“** an. Vorhandene Ordner bleiben erhalten. Ordner, die nicht zur Struktur gehören, sind im Standort unten unter „Ordner bearbeiten“ aufgelistet und können dort gelöscht werden.

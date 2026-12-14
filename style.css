@@ -709,3 +709,10 @@ tr[hidden]{display:none!important}
 /* Ordneransicht: Bearbeitungsbereich unten abgesetzt */
 .edzone{margin-top:26px;padding-top:14px;border-top:2px dashed var(--line)}
 .edzone>.h3s{margin-top:0}
+.structbox{margin:0 0 14px;padding:14px;border:2px solid var(--y);border-radius:12px;background:var(--bg)}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px;margin:6px 0 4px}
+.pcell{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px;border:2px solid var(--line);border-radius:10px;background:var(--bg);color:inherit;font:inherit;cursor:pointer}
+.pcell b{font-size:16px}
+.pcell span{font-size:12px;color:var(--mut)}
+.pcell.has{border-color:var(--y)}
+.pcell.has span{color:inherit;font-weight:700}
