@@ -37,7 +37,7 @@ function applyEdit(){editMode=role==='owner';document.body.classList.toggle('edi
 const T_PL='pb_places', T_PE='pb_people', T_ROLES='pb_roles', T_SET='pb_settings', T_MV='pb_moves', T_UP='pb_user_places';
 
 /* ---------- Datenzuordnung ---------- */
-const fromRow=r=>({id:r.id,name:r.name,maker:r.maker||'',model:r.model||'',serial:r.serial,tag:r.tag,batch:r.batch||'',category:r.category||'Sonstiges',location:r.location||'',assignee:r.assignee||'',firstUse:r.first_use||'',expiry:r.expiry||'',interval:r.interval_months||12,notes:r.notes||'',retired:!!r.retired,made:r.made||'',life:r.life_years??null,lifeFrom:r.life_from==='use'?'use':'made',manual:r.manual_url||'',placeId:r.place_id||null,personId:r.person_id||null,transferId:r.transfer_id||null,image:r.image_url||'',qty:r.qty??null,catalogId:r.catalog_id||null,setId:r.set_id||null,
+const fromRow=r=>({id:r.id,name:r.name,maker:r.maker||'',model:r.model||'',serial:r.serial,tag:r.tag,batch:r.batch||'',category:r.category||'Sonstiges',location:r.location||'',assignee:r.assignee||'',firstUse:r.first_use||'',expiry:r.expiry||'',interval:r.interval_months||12,notes:r.notes||'',retired:!!r.retired,made:r.made||'',life:r.life_years??null,lifeFrom:r.life_from==='use'?'use':'made',manual:r.manual_url||'',placeId:r.place_id||null,personId:r.person_id||null,transferId:r.transfer_id||null,image:r.image_url||'',qty:r.qty??null,catalogId:r.catalog_id||null,setId:r.set_id||null,createdAt:r.created_at||new Date().toISOString(),createdBy:r.created_by||null,
   inspections:(r[T_INSP]||[]).map(x=>({id:x.id,date:x.date,result:x.result,by:x.inspector,notes:x.notes||'',checks:x.checks||{}}))});
 const toRow=it=>({id:it.id,name:it.name,maker:it.maker||'',model:it.model||'',serial:it.serial,tag:it.tag||it.serial,batch:it.batch||'',category:it.category||'Sonstiges',place_id:it.placeId||null,person_id:it.personId||null,first_use:it.firstUse||null,expiry:it.expiry||null,interval_months:+it.interval||12,notes:it.notes||'',retired:!!it.retired,made:it.made||null,life_years:it.life??null,life_from:it.lifeFrom==='use'?'use':'made',manual_url:it.manual||'',image_url:it.image||'',qty:it.qty??null,catalog_id:it.catalogId||null,set_id:it.setId||null});
 const LIFE_COLS=['made','life_years','manual_url'];let lifeOk=true,qtyOk=true,lfOk=true;
@@ -327,7 +327,7 @@ function invRows(v){
   }).join('');
 }
 /* ---------- Ordneransicht (Test): Ordnerbaum zum Aufklappen, Ordnerseite mit Produktkarten ---------- */
-let invMode='list';try{invMode=localStorage.getItem('pb.invmode')==='ordner'?'ordner':'list'}catch(e){}
+let invMode='list';try{const m=localStorage.getItem('pb.invmode');invMode=m==='ordner'||m==='neu'?m:'list'}catch(e){}
 let ordCur=null,ordQ='',ordIQ='',ordSt='',ordSel=false;const ordTree=new Set();
 const FOLDER_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2h8.4A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>';
 function ordStats(id){const t=subtree(id),its=items.filter(i=>!i.retired&&!i.personId&&i.placeId&&t.has(i.placeId));
@@ -352,7 +352,8 @@ function ordListHtml(){
   return `<div class="ocount"><span>${its.length} Produkt${its.length===1?'':'e'}</span><button class="linkbtn" data-act="ordsel">${ordSel?'Fertig':'Mehrfachauswahl'}</button></div>`+(its.length?its.map(ordCard).join(''):'<div class="empty">Keine Produkte.</div>')}
 function renderOrd(listOnly){
   const box=$('#ordview');if(!box)return;const sec=box.closest('section');
-  sec.classList.toggle('ordmode',invMode==='ordner');document.querySelectorAll('[data-invmode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.invmode===invMode));
+  sec.classList.toggle('ordmode',invMode!=='list');document.querySelectorAll('[data-invmode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.invmode===invMode));
+  if(invMode==='neu'){box.innerHTML=recentHtml();fillThumbs(box);return}
   if(invMode!=='ordner'){box.innerHTML='';return}
   if(ordCur&&!placeById(ordCur))ordCur=null;
   if(listOnly&&$('#ordlist')){$('#ordlist').innerHTML=ordListHtml();fillThumbs($('#ordlist'));return}
@@ -363,6 +364,18 @@ function renderOrd(listOnly){
   <div class="otools"><input type="search" id="ordiq" placeholder="Produkt suchen" value="${esc(ordIQ)}" aria-label="Produkte in diesem Ordner suchen"><select id="ordst" aria-label="Status"><option value="">Status: alle</option>${[['ok','Einsatzbereit'],['soon','Bald fällig'],['over','Überfällig / offen'],['lock','Gesperrt / abgelaufen']].map(([k,t])=>`<option value="${k}"${ordSt===k?' selected':''}>${t}</option>`).join('')}</select></div>
   <div id="ordlist">${ordListHtml()}</div>`;
   fillThumbs(box)}
+// Zuletzt hinzugefügt: Produkte der letzten 14 Tage, nach Tag gruppiert, neueste zuerst
+function recentHtml(){
+  const from=Date.now()-14*864e5,its=items.filter(i=>i.createdAt&&new Date(i.createdAt).getTime()>=from).sort((a,b)=>a.createdAt<b.createdAt?1:-1);
+  if(!its.length)return '<p class="hint">Die letzten 2 Wochen</p><div class="empty">In den letzten 14 Tagen wurden keine Produkte hinzugefügt.</div>';
+  const dayKey=t=>ds(new Date(t)),td=ds(new Date()),yd=ds(new Date(Date.now()-864e5));
+  const who=id=>{const m=team.find(x=>x.user_id===id);return m?.name||''};
+  let out=`<p class="hint">Die letzten 2 Wochen · ${its.length} Produkt${its.length===1?'':'e'}</p>`,cur='';
+  for(const i of its){const k=dayKey(i.createdAt);
+    if(k!==cur){cur=k;const n=its.filter(x=>dayKey(x.createdAt)===k).length;out+=`<h3 class="h3s rday">${k===td?'Heute':k===yd?'Gestern':new Date(i.createdAt).toLocaleDateString('de-DE',{weekday:'long',day:'2-digit',month:'2-digit'})}<span class="meta"> · ${n}</span></h3>`}
+    const t=new Date(i.createdAt).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}),w=who(i.createdBy);
+    out+=ordCard(i).replace('<span class="pc3">',`<span class="rwhen">${t} Uhr${w?' · '+esc(w):''} · ${esc(whereText(i)||'ohne Ort')}</span><span class="pc3">`)}
+  return out}
 function ordGo(id){ordCur=id||null;ordIQ='';ordSt='';if(ordCur)chainOf(ordCur).forEach(x=>ordTree.add(x.id));renderOrd();window.scrollTo(0,0)}
 function renderInventory(){
   $('#chips').innerHTML=FILTERS.map(([k,t])=>{const n=items.filter(i=>{const g=grp(status(i).k);return k==='alle'?g!=='ret':g===k}).length;return `<button class="chip" data-filter="${k}" aria-pressed="${filter===k}">${t} · ${n}</button>`}).join('');
@@ -516,7 +529,7 @@ function freeTags(base,n,taken){
 // viele neue Produkte mit einer Anfrage speichern (gleiche Spaltenregeln wie saveItem)
 async function insertItems(list){
   if(!list.length)return true;
-  items.push(...list);render();
+  list.forEach(it=>{if(!it.createdAt){it.createdAt=new Date().toISOString();it.createdBy=user?.id||null}});items.push(...list);render();
   const mk=()=>list.map(it=>{const r=stripCS(toRow(it));if(!lifeOk)LIFE_COLS.forEach(c=>delete r[c]);if(!lfOk)delete r.life_from;if(!imgOk)delete r.image_url;if(!qtyOk)delete r.qty;return r});
   let {error}=await sb.from(T_ITEMS).insert(mk());
   if(error&&imgOk&&(error.message||'').includes('image_url')){imgOk=false;({error}=await sb.from(T_ITEMS).insert(mk()))}
@@ -2310,7 +2323,7 @@ async function loadAll(){
 let reloadT;
 function scheduleReload(){clearTimeout(reloadT);reloadT=setTimeout(loadAll,300)}
 async function saveItem(it){
-  const i=items.findIndex(x=>x.id===it.id),isNew=i<0;if(isNew)items.push(it);else items[i]=it;render();
+  const i=items.findIndex(x=>x.id===it.id),isNew=i<0;if(!it.createdAt){it.createdAt=isNew?new Date().toISOString():items[i].createdAt;it.createdBy=isNew?user?.id||null:items[i].createdBy}if(isNew)items.push(it);else items[i]=it;render();
   // bestehende Produkte nur aktualisieren: „Schreiben“ darf ändern, aber nicht anlegen
   const send=row=>isNew?sb.from(T_ITEMS).insert(row):sb.from(T_ITEMS).update((({id,...r})=>r)(row)).eq('id',it.id);
   let row=stripCS(toRow(it));if(!lifeOk)LIFE_COLS.forEach(c=>delete row[c]);if(!lfOk)delete row.life_from;if(!imgOk)delete row.image_url;

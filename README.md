@@ -377,3 +377,7 @@ Im Inventar oben zwischen **Produkte** (Tabelle wie bisher) und **Ordner** umsch
 
 - **Ordner**: alle Ordner als Baum. Mit dem Pfeil aufklappen, mit „Ordner suchen“ direkt finden. Jeder Ordner zeigt, wie viele Unterordner und Produkte er hat. Ein roter Punkt bedeutet: Darin ist etwas überfällig oder gesperrt, ein gelber: bald fällig.
 - **Ordner antippen**: oben die Unterordner (bei Modulen die Personen als Kacheln), darunter die Produkte als Karten mit Bild, Status, letzter Prüfung, nächster Fälligkeit und Ablauf. Suche und Statusfilter gelten nur für diesen Ordner. „Mehrfachauswahl“ blendet Häkchen ein und zeigt die bekannte Leiste für Sammelaktionen. „⋯“ öffnet die Ordner-Details (Etikett, Inventur, Bearbeiten).
+
+## Zuletzt hinzugefügt
+
+Im Inventar zeigt **„Neu (14 Tage)“** alle Produkte, die in den letzten zwei Wochen angelegt wurden. Die neuesten stehen oben, nach Tag gruppiert („Heute“, „Gestern“, Wochentag). Bei jedem Produkt stehen Uhrzeit, wer es angelegt hat und wo es liegt.
