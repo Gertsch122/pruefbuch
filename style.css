@@ -706,3 +706,6 @@ tr[hidden]{display:none!important}
 .ocrres .inrow input{flex:1;min-width:0;font-family:ui-monospace,Menlo,monospace;font-size:16px}
 .inrow{display:flex;gap:6px;align-items:center}
 .inrow input{flex:1;min-width:0}
+/* Ordneransicht: Bearbeitungsbereich unten abgesetzt */
+.edzone{margin-top:26px;padding-top:14px;border-top:2px dashed var(--line)}
+.edzone>.h3s{margin-top:0}
