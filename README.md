@@ -349,3 +349,12 @@ eines Sets in den Ausgabe-Korb gelegt oder umgelagert, kommt der Rest des Sets a
 `supabase/alles-loeschen.sql` löscht alle Produkte samt Prüfungen, Verlauf, Ausgaben und Verleihen. Standorte, Personen,
 Benutzer, Einstellungen und Katalog bleiben. Vorher eine Sicherung herunterladen.
 
+
+## Seriennummer mit der Kamera lesen (Texterkennung)
+
+Auf der Seite **Scannen** gibt es den Button **„Seriennummer lesen (Text)“**, oben im Suchfeld den Button **„Text“**. Beim Anlegen steht neben der Seriennummer ein Button **„Kamera“**. Bei mehreren gleichen Produkten gibt es **„Nummern mit der Kamera lesen“**. Damit liest man die Nummern nacheinander ein, eine pro Zeile.
+
+- Die Nummer waagrecht in den gelben Streifen halten und auf **„Text lesen“** tippen.
+- Die erkannten Vorschläge antippen oder im Feld korrigieren, dann auf **„Übernehmen“** tippen.
+- Die Erkennung läuft im Handy (Tesseract.js, Dateien in `vendor/ocr/`). Beim ersten Mal werden ca. 7 MB geladen, danach liegen sie im Zwischenspeicher.
+- Gedruckte Etiketten werden gut erkannt. Eingeprägte oder gelaserte Nummern auf Metall sind schwieriger: Licht einschalten, das Produkt leicht schräg halten und das Ergebnis kontrollieren.

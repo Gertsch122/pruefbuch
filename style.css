@@ -695,3 +695,13 @@ tr[hidden]{display:none!important}
 .setb{color:var(--ink);font-weight:600}
 .setnote .nm{display:block;width:100%;text-align:left;margin-top:6px}
 .setacts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+/* Texterkennung */
+.ov.ocr .cam::after{inset:35% 8%}
+.ocrres{flex-basis:100%;width:100%;margin-top:8px}
+.ocrres .meta{margin:4px 0;text-align:center}
+.ocrc{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:6px 0}
+.ocrc .btn{font-family:ui-monospace,Menlo,monospace}
+.ocrres .inrow{display:flex;gap:6px}
+.ocrres .inrow input{flex:1;min-width:0;font-family:ui-monospace,Menlo,monospace;font-size:16px}
+.inrow{display:flex;gap:6px;align-items:center}
+.inrow input{flex:1;min-width:0}

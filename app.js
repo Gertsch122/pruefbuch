@@ -629,8 +629,68 @@ async function startCamera(cb,multi){
   };
   tick();
 }
+/* ---------- Texterkennung: Seriennummer mit der Kamera lesen (Tesseract, läuft im Handy) ---------- */
+let ocrWorker=null,ocrBusy=false,ocrCb=null,ocrMulti=false;
+function loadScript(src){return new Promise((res,rej)=>{if([...document.scripts].some(x=>x.src.endsWith(src)))return res();const t=document.createElement('script');t.src=src;t.onload=res;t.onerror=()=>rej(new Error('Laden fehlgeschlagen'));document.head.appendChild(t)})}
+async function ocrInit(){
+  if(ocrWorker)return ocrWorker;
+  await loadScript('vendor/ocr/tesseract.min.js');
+  const base=new URL('vendor/ocr/',location.href).href;
+  ocrWorker=await Tesseract.createWorker('eng',1,{workerPath:base+'worker.min.js',corePath:base,langPath:base+'lang',gzip:true,workerBlobURL:false});
+  await ocrWorker.setParameters({tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-./',tessedit_pageseg_mode:'11',preserve_interword_spaces:'0'});
+  return ocrWorker;
+}
+// Ausschnitt im Rahmen holen, vergrößern, in Graustufen mit kräftigem Kontrast
+function ocrFrame(v,invert){
+  const W=v.videoWidth,H=v.videoHeight,cw=v.clientWidth||W,ch=v.clientHeight||H,k0=Math.max(cw/W,ch/H),ox=(W*k0-cw)/2,oy=(H*k0-ch)/2;
+  const sx=Math.max(0,Math.round((cw*0.05+ox)/k0)),sy=Math.max(0,Math.round((ch*0.32+oy)/k0)),sw=Math.min(W-sx,Math.round(cw*0.90/k0)),sh=Math.min(H-sy,Math.round(ch*0.36/k0));
+  const k=Math.min(3,Math.max(1,1800/sw)),c=document.createElement('canvas');c.width=Math.round(sw*k);c.height=Math.round(sh*k);
+  const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(v,sx,sy,sw,sh,0,0,c.width,c.height);
+  const d=x.getImageData(0,0,c.width,c.height),a=d.data;let lo=255,hi=0;const g=new Uint8Array(a.length/4);
+  for(let i=0,j=0;i<a.length;i+=4,j++){const y=(a[i]*0.3+a[i+1]*0.59+a[i+2]*0.11)|0;g[j]=y;if(y<lo)lo=y;if(y>hi)hi=y}
+  const span=Math.max(1,hi-lo);
+  for(let i=0,j=0;i<a.length;i+=4,j++){let y=(g[j]-lo)*255/span;if(invert)y=255-y;a[i]=a[i+1]=a[i+2]=y}
+  x.putImageData(d,0,0);return c;
+}
+// Kandidaten: Wörter mit mindestens einer Ziffer, längere zuerst; dazu ganze Zeilen
+function ocrCands(res){
+  const out=[],add=(t,c)=>{t=String(t||'').replace(/^[-./]+|[-./]+$/g,'').trim();if(t.length>=3&&/\d/.test(t)&&!out.some(o=>o.t===t))out.push({t,c:c||0})};
+  const words=res?.data?.words||(res?.data?.blocks||[]).flatMap(b=>(b.paragraphs||[]).flatMap(p=>(p.lines||[]).flatMap(l=>l.words||[])));
+  (words||[]).forEach(w=>add(w.text,w.confidence));
+  const txt=String(res?.data?.text||''),pre=/^(S\/?N|SER(IAL)?(NO)?|NO|LOT|NR)[.:]?/i;
+  txt.split(/\n/).forEach(l=>{const t=l.replace(/\s+/g,'');if(t.length<=24){const u=t.replace(pre,'');if(u!==t)add(u,70);add(t,50)}});
+  txt.split(/\s+/).forEach(t=>add(t,40));
+  return out.sort((a,b)=>(b.c>=60)-(a.c>=60)||b.t.length-a.t.length).slice(0,8);
+}
+async function startOcr(cb,multi){
+  ocrCb=cb;ocrMulti=!!multi;
+  if(!navigator.mediaDevices?.getUserMedia)return toast('Kamera wird von diesem Browser nicht unterstützt.');
+  $('#camov').classList.add('on','ocr');$('#camov h3').textContent='Seriennummer lesen';$('#camctl').innerHTML='';$('#camhint').textContent='Kamera wird gestartet …';
+  ocrInit().catch(()=>{});
+  try{camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false})}
+  catch(e){closeCam();return toast('Kein Kamerazugriff. Bitte im Browser erlauben.')}
+  if(!$('#camov').classList.contains('on')){stopCamera();return}
+  const v=$('#vid');v.srcObject=camStream;await v.play().catch(()=>{});
+  const track=camStream.getVideoTracks()[0],caps=track.getCapabilities?track.getCapabilities():{};torchOn=false;
+  $('#camctl').innerHTML=`<button type="button" class="btn pri" data-act="ocrshot">Text lesen</button>${caps.torch?'<button type="button" class="btn sm" data-act="torch" aria-pressed="false">Licht an</button>':''}${caps.zoom&&caps.zoom.max>caps.zoom.min?`<label class="zoom">Zoom<input type="range" id="zoom" min="${caps.zoom.min}" max="${caps.zoom.max}" step="${caps.zoom.step||0.1}" value="${track.getSettings().zoom||caps.zoom.min}"></label>`:''}<div id="ocrres" class="ocrres"></div>`;
+  $('#camhint').textContent='Seriennummer waagrecht in den gelben Streifen, ruhig halten, dann „Text lesen“. Bei Metall leicht schräg halten, damit nichts spiegelt.';
+}
+async function ocrShot(btn){
+  if(ocrBusy)return;const v=$('#vid');if(!v||!v.videoWidth)return;
+  ocrBusy=true;btn.disabled=true;const box=$('#ocrres');box.innerHTML='<p class="meta">Wird gelesen …'+(ocrWorker?'':' (beim ersten Mal wird die Texterkennung geladen, ca. 7 MB)')+'</p>';
+  try{
+    const w=await ocrInit();let c=ocrCands(await w.recognize(ocrFrame(v,false)));
+    if(!c.length)c=ocrCands(await w.recognize(ocrFrame(v,true))); // helle Schrift auf dunklem Grund
+    box.innerHTML=c.length?`<p class="meta">Erkannt – richtige Nummer antippen oder unten korrigieren:</p><div class="ocrc">${c.map(x=>`<button type="button" class="btn sm" data-ocrpick="${esc(x.t)}">${esc(x.t)}</button>`).join('')}</div><span class="inrow"><input id="ocrtxt" value="${esc(c[0].t)}" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Erkannter Text"><button type="button" class="btn sm y" data-act="ocrok">Übernehmen</button></span>`
+      :'<p class="meta">Keine Nummer erkannt. Näher heran, mehr Licht oder Handy etwas schräg halten und nochmal „Text lesen“.</p>';
+  }catch(e){box.innerHTML='<p class="meta">Texterkennung konnte nicht geladen werden. Bitte Internetverbindung prüfen.</p>'}
+  ocrBusy=false;btn.disabled=false;
+}
+function ocrTake(t){t=String(t||'').trim();if(!t)return;const cb=ocrCb;
+  if(ocrMulti){$('#ocrres').innerHTML='<p class="meta">✓ '+esc(t)+' übernommen · nächste Nummer lesen oder schließen</p>';cb&&cb(t)}
+  else{closeCam();cb&&cb(t)}}
 function stopCamera(){camLoop++;if(camStream){camStream.getTracks().forEach(t=>t.stop());camStream=null}}
-function closeCam(){stopCamera();$('#camov').classList.remove('on');const v=$('#vid');if(v)v.srcObject=null}
+function closeCam(){stopCamera();$('#camov').classList.remove('on','ocr');{const h=$('#camov h3');if(h)h.textContent='Kamera-Scan'}const v=$('#vid');if(v)v.srcObject=null}
 async function toggleTorch(b){const t=camStream?.getVideoTracks()[0];if(!t)return;torchOn=!torchOn;try{await t.applyConstraints({advanced:[{torch:torchOn}]});b.setAttribute('aria-pressed',torchOn);b.textContent=torchOn?'Licht aus':'Licht an'}catch(e){torchOn=!torchOn;toast('Licht lässt sich nicht einschalten.')}}
 
 /* NFC (nur Chrome auf Android; iPhone öffnet Chips mit Prüfbuch-Link direkt) */
@@ -845,7 +905,7 @@ function editForm(it,code,tpl,cat){
   if(n&&cat&&!tpl)Object.assign(it,{catalogId:cat.id,name:cat.name,maker:cat.maker||'',model:cat.model||'',category:cat.category||'Sonstiges',interval:cat.interval_months||12,life:cat.life_years??null,lifeFrom:cat.life_from==='use'?'use':'made',manual:cat.manual_url||'',image:cat.image_url||''});
   const F=(k,l,t='text',w='')=>`<label class="l ${w}">${l}${SUG.includes(k)?`<span class="sugw"><input id="f-${k}" type="text" value="${esc(it[k])}" data-sug="${k}" autocomplete="off"${k==='category'?' placeholder="z. B. Karabiner"':''}></span>`:`<input id="f-${k}" type="${t}" value="${esc(it[k])}"${t==='number'?' min="1" max="60"':''}>`}</label>`;
   openPanel(`<div class="ph"><h3>${n?'Neue Ausrüstung':'Bearbeiten'}</h3><button class="btn sm" data-act="close">Abbrechen</button></div><form class="pb" id="editf" data-id="${esc(it.id)}" data-new="${n}" data-cat="${esc(cat?cat.id:'')}">
-  <div class="f">${cat?catCard(cat)+['name','category','maker','model'].map(k=>`<input type="hidden" id="f-${k}" value="${esc(it[k])}">`).join(''):F('name','Bezeichnung *','text','w')+F('category','Kategorie')+F('maker','Hersteller')+F('model','Modell / Artikelnummer')}${F('serial',isBulk(it)?'Seriennummer':'Seriennummer *')}${qtyOk?qtyBlock(it,n):''}${n?multiBlock():''}<label class="l">Etikett-Code (QR/Data-Matrix/NFC)<span class="inrow"><input id="f-tag" type="text" value="${esc(it.tag)}"><button type="button" class="btn sm" data-act="formscan">Scannen</button></span></label>${F('batch','Charge')}${locBlock(it)}${F('firstUse','Erstnutzung','date')}<label class="l">Produktionsdatum (Monat / Jahr)<input id="f-made" type="month" value="${esc((it.made||'').slice(0,7))}" placeholder="MM/JJJJ"><small class="hint" id="f-madehint">${n&&pc.mfg&&it.made===pc.mfg?'Aus '+esc(pc.mfgSrc)+' gelesen, bitte prüfen':'Steht meist auf dem Etikett'}</small></label>
+  <div class="f">${cat?catCard(cat)+['name','category','maker','model'].map(k=>`<input type="hidden" id="f-${k}" value="${esc(it[k])}">`).join(''):F('name','Bezeichnung *','text','w')+F('category','Kategorie')+F('maker','Hersteller')+F('model','Modell / Artikelnummer')}${F('serial',isBulk(it)?'Seriennummer':'Seriennummer *').replace(/(<input id="f-serial"[^>]*>)/,'<span class="inrow">$1<button type="button" class="btn sm" data-act="ocrserial" title="Seriennummer mit der Kamera lesen">Kamera</button></span>')}${qtyOk?qtyBlock(it,n):''}${n?multiBlock():''}<label class="l">Etikett-Code (QR/Data-Matrix/NFC)<span class="inrow"><input id="f-tag" type="text" value="${esc(it.tag)}"><button type="button" class="btn sm" data-act="formscan">Scannen</button></span></label>${F('batch','Charge')}${locBlock(it)}${F('firstUse','Erstnutzung','date')}<label class="l">Produktionsdatum (Monat / Jahr)<input id="f-made" type="month" value="${esc((it.made||'').slice(0,7))}" placeholder="MM/JJJJ"><small class="hint" id="f-madehint">${n&&pc.mfg&&it.made===pc.mfg?'Aus '+esc(pc.mfgSrc)+' gelesen, bitte prüfen':'Steht meist auf dem Etikett'}</small></label>
   <label class="l">Lebensdauer zählt ab<select id="f-lfrom"><option value="made" ${it.lifeFrom!=='use'?'selected':''}>Herstellung</option><option value="use" ${it.lifeFrom==='use'?'selected':''}>Erstnutzung (max. ${storeY} J. Lagerung)</option></select>${lfOk?'':'<small class="hint">Wird erst gespeichert, wenn lebensdauer-erstnutzung.sql ausgeführt ist.</small>'}</label>
   <label class="l">Lebensdauer (Jahre)<span class="sugw"><input id="f-life" type="text" inputmode="text" value="${esc(lifeStr(it.life))}" data-sug="life" autocomplete="off" placeholder="z. B. 10 oder unbegrenzt"></span></label>
   <label class="l">Lebensdauer bis<input id="f-expiry" type="date" value="${esc(it.expiry)}"><small class="hint" id="f-exphint">&nbsp;</small></label>${F('interval','Prüfintervall (Monate)','number')}
@@ -865,7 +925,7 @@ function editForm(it,code,tpl,cat){
 }
 function multiBlock(){
   return `<div class="l multibox" id="f-multiw"><label class="l" style="margin:0">Anzahl gleiche Produkte<input id="f-cnt" type="number" min="1" max="500" step="1" inputmode="numeric" value="1"></label><small class="hint">Bei mehr als 1 wird jedes Stück ein eigenes Produkt: einzeln verschiebbar, ausgebbar und prüfbar. Die Seriennummer oben gilt für alle.</small>
-  <label class="l" id="f-snw" hidden style="margin-top:6px">Nur wenn die Seriennummern verschieden sind: eine pro Zeile<textarea id="f-sns" rows="4" placeholder="Leer lassen: alle bekommen die Seriennummer von oben"></textarea><small class="hint" id="f-snhint"></small></label></div>`;
+  <label class="l" id="f-snw" hidden style="margin-top:6px">Nur wenn die Seriennummern verschieden sind: eine pro Zeile<textarea id="f-sns" rows="4" placeholder="Leer lassen: alle bekommen die Seriennummer von oben"></textarea><button type="button" class="btn sm" data-act="ocrsns" style="margin-top:6px">Nummern mit der Kamera lesen</button><small class="hint" id="f-snhint"></small></label></div>`;
 }
 function multiUpd(){const c=parseInt($('#f-cnt')?.value,10)||1,w=$('#f-snw');if(!w)return;w.hidden=c<2;
   const L=($('#f-sns').value||'').split(/\n/).map(x=>x.trim()).filter(Boolean).length,h=$('#f-snhint');
@@ -2427,6 +2487,12 @@ document.addEventListener('click',e=>{
   else if(d.catedit)catForm(catById(d.catedit));
   else if(d.catdel)catDelete(d.catdel);
   else if(d.act==='camera')startCamera(null,scanMode!=='find');
+  else if(d.act==='ocrscan')startOcr(t=>{$('#sc')&&($('#sc').value=t);doScan(t)},scanMode!=='find');
+  else if(d.act==='ocrshot')ocrShot(t);
+  else if(d.ocrpick!==undefined){const i=$('#ocrtxt');if(i){i.value=d.ocrpick;i.focus()}}
+  else if(d.act==='ocrok')ocrTake($('#ocrtxt')?.value);
+  else if(d.act==='ocrserial')startOcr(v=>{const i=$('#f-serial');if(i){i.value=v;i.dispatchEvent(new Event('input',{bubbles:true}))}});
+  else if(d.act==='ocrsns')startOcr(v=>{const a=$('#f-sns');if(a){a.value=(a.value.trim()?a.value.replace(/\s+$/,'')+'\n':'')+v;multiUpd()}},true);
   else if(d.act==='camclose')closeCam();
   else if(d.act==='torch')toggleTorch(t);
   else if(d.act==='formscan')startCamera(fillFromCode);
