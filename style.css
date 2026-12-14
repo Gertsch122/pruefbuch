@@ -764,3 +764,9 @@ tr[hidden]{display:none!important}
 /* Produkte im Ordner: Statusfarbe als Hinterlegung */
 .srow{border-left:5px solid var(--sc);padding-left:10px;background:color-mix(in srgb,var(--sc) 10%,transparent)}
 .s-ok{--sc:var(--ok)}.s-soon{--sc:var(--soon)}.s-over,.s-lock{--sc:var(--bad)}.s-ret{--sc:var(--ret)}
+/* Scan-Ergebnis: Marke, Type, Seriennummer hervorgehoben */
+.idbox{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin:0 0 16px;padding:14px;border:2px solid var(--ink);border-radius:12px;background:var(--card)}
+.idbox span{display:block;font-size:13px;color:var(--mut)}
+.idbox b{display:block;font-size:20px;line-height:1.25;overflow-wrap:anywhere}
+.idbox .wide{grid-column:1/-1;padding-top:10px;border-top:1px solid var(--line)}
+.idbox .snbig{font-family:ui-monospace,Menlo,monospace;font-size:26px;letter-spacing:.03em}
