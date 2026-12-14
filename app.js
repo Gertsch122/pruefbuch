@@ -2750,3 +2750,29 @@ if(!cfg.supabaseUrl||!cfg.supabaseAnonKey||!window.supabase){
   setTimeout(check,1500);
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')check()});
 })();
+
+/* ---------- iPhone: Menüleiste unten fest halten ----------
+   Safari auf dem iPhone verschiebt nach dem Schließen der Tastatur oder einer
+   Auswahlliste (z. B. Ort bei der Inventur) den sichtbaren Bereich gegenüber dem
+   Seitenlayout. Fest positionierte Leisten wandern dann beim Scrollen mit und
+   stehen mitten im Bild. Wir stoßen Safari nach dem Schließen kurz an und
+   gleichen eine verbleibende Verschiebung über visualViewport aus. */
+(function(){
+  const vv=window.visualViewport,root=document.documentElement;if(!vv)return;
+  const typing=()=>{const a=document.activeElement;return !!a&&a.matches('input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=button]),textarea,select,[contenteditable]')};
+  let raf=0;
+  function upd(){raf=0;
+    let off=0;
+    // nicht bei Zoom mit zwei Fingern und nicht, solange die Tastatur offen ist
+    if(vv.scale<=1.01&&!typing())off=Math.round(window.innerHeight-(vv.offsetTop+vv.height));
+    if(Math.abs(off)<2||Math.abs(off)>window.innerHeight/2)off=0;
+    root.style.setProperty('--vvb',off+'px');
+  }
+  const q=()=>{if(!raf)raf=requestAnimationFrame(upd)};
+  vv.addEventListener('resize',q);vv.addEventListener('scroll',q);addEventListener('scroll',q,{passive:true});
+  // nach Tastatur/Auswahlliste: Safari neu ausrichten lassen
+  function nudge(){setTimeout(()=>{if(typing())return;const y=window.scrollY;window.scrollTo(window.scrollX,y+1);window.scrollTo(window.scrollX,y);q()},250)}
+  document.addEventListener('focusout',e=>{if(e.target.matches&&e.target.matches('input,textarea,select'))nudge()});
+  document.addEventListener('change',e=>{if(e.target.matches&&e.target.matches('select'))nudge()});
+  q();
+})();
