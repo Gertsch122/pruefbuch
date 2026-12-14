@@ -247,7 +247,7 @@ Die Checkliste ist nur eine aufklappbare Anleitung, sie muss nicht abgehakt werd
 
 ## Bearbeiten-Schalter und Startseite
 
-Oben „✎ Bearbeiten“: Nur wenn er an ist, sieht man Ordner anlegen, umbenennen, verschieben, Farben und die Verwaltung.
+Der Bearbeitungsmodus hängt fest an der Rolle: Nur der Hauptadmin (Inhaber) sieht Ordner anlegen, umbenennen, verschieben, Farben, Produktkatalog und die übrigen Bearbeitungsfunktionen. Alle anderen Rollen (Standortverantwortliche, Ausgabeberechtigte, Einsatzkräfte, Nur Lesen) arbeiten immer im Anwendermodus. Umschalten gibt es nicht mehr.
 Sonst ist die App reine Benutzung. Die Startseite zeigt eine Begrüßung und die Standorte als Kacheln.
 Neue Standorte bekommen automatisch die Standard-Ordner (Verwaltung → Orte → „Standard-Ordner“; vorbelegt:
 Module, Einsatzfahrzeuge, Seiltechnikturm, Lager). Bei bestehenden Standorten: Standort öffnen → „Standard-Ordner ergänzen“.
@@ -326,7 +326,7 @@ Lieferungen bestätigen dürfen (auch mit „Schreiben“). Im Inventar zeigt de
 
 ## Produktkatalog
 
-Bearbeiten einschalten → Verwaltung → Produktkatalog: einmal pro Produkt Bezeichnung, Marke, Typ, Kategorie, Bild,
+Als Hauptadmin: Verwaltung → Produktkatalog: einmal pro Produkt Bezeichnung, Marke, Typ, Kategorie, Bild,
 Lebensdauer und Prüfintervall festlegen. „+ Ausrüstung“ zeigt dann den Katalog mit Bildern; nach der Auswahl werden nur
 noch Seriennummer(n), Produktionsdatum, NFC-/Etikett-Code und Ort eingetragen. Ohne Bearbeiten-Modus kann nur aus dem
 Katalog gewählt werden. Ändert ein Admin den Katalog (z. B. das Bild), gilt das für alle Produkte davon.

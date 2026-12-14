@@ -31,8 +31,9 @@ const lvl=()=>LV[role]||0;
 const isAdm=()=>lvl()>=3&&role!=='issuer'; // Gesamtadmin oder Standortverantwortlicher (nicht Ausgabeberechtigte)
 let invites=[],invOk=false,lastInvite=null;
 // Bearbeiten-Ansicht (nur Admins): Ordner anlegen, Farben, Umbenennen, Löschen … nur sichtbar, wenn eingeschaltet
-let editMode=false;try{editMode=localStorage.getItem('pb.edit')==='1'}catch(e){}
-function applyEdit(){document.body.classList.toggle('edit',editMode&&isAdm());document.body.classList.toggle('iss',role==='issuer');const b=$('#edbtn');if(b){b.setAttribute('aria-pressed',editMode);b.textContent=editMode?'✓ Bearbeiten an':'✎ Bearbeiten'}}
+// Fest nach Rolle: nur der Hauptadmin (owner) arbeitet im Bearbeitungsmodus, alle anderen im Anwendermodus. Kein Umschalten.
+let editMode=false;
+function applyEdit(){editMode=role==='owner';document.body.classList.toggle('edit',editMode);document.body.classList.toggle('iss',role==='issuer');const b=$('#edbtn');if(b){b.setAttribute('aria-pressed',editMode);b.textContent=editMode?'✓ Bearbeiten an':'✎ Bearbeiten'}}
 const T_PL='pb_places', T_PE='pb_people', T_ROLES='pb_roles', T_SET='pb_settings', T_MV='pb_moves', T_UP='pb_user_places';
 
 /* ---------- Datenzuordnung ---------- */
@@ -2524,7 +2525,6 @@ document.addEventListener('click',e=>{
   else if(d.act==='formscan')startCamera(fillFromCode);
   else if(d.act==='nfc')readNFC();
   else if(d.act==='logout'){sb.auth.signOut()}
-  else if(d.act==='edtoggle'){editMode=!editMode;try{localStorage.setItem('pb.edit',editMode?'1':'0')}catch(e){}applyEdit();toast(editMode?'Bearbeiten an: Ordner, Personen, Farben und Rechte änderbar':'Bearbeiten aus: nur Benutzung');if(!editMode&&location.hash==='#verwaltung')location.hash='#uebersicht';}
   else if(d.act==='bulkclear'){sel.clear();renderInventory()}
   else if(d.act==='bulkset'){const f=$('#bf').value;let v=f==='place'?ppValue('b'):$('#bv').value.trim();
     if(f==='place'&&!v)return toast('Bitte einen Ort wählen.');
