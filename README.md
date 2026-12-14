@@ -352,7 +352,9 @@ Benutzer, Einstellungen und Katalog bleiben. Vorher eine Sicherung herunterladen
 
 ## Seriennummer mit der Kamera lesen (Texterkennung)
 
-Auf der Seite **Scannen** gibt es den Button **„Seriennummer lesen (Text)“**, oben im Suchfeld den Button **„Text“**. Beim Anlegen steht neben der Seriennummer ein Button **„Kamera“**. Bei mehreren gleichen Produkten gibt es **„Nummern mit der Kamera lesen“**. Damit liest man die Nummern nacheinander ein, eine pro Zeile.
+**Automatisch:** Der normale **Kamera**-Button sucht gleichzeitig nach Barcodes/QR-Codes und nach Text. Wird dieselbe Nummer zweimal hintereinander gelesen, gilt sie als gescannt. Bis dahin erscheinen die erkannten Nummern unter dem Bild zum Antippen.
+
+Zusätzlich gibt es auf der Seite **Scannen** den Button **„Seriennummer lesen (Text)“**, oben im Suchfeld den Button **„Text“**. Beim Anlegen steht neben der Seriennummer ein Button **„Kamera“**. Bei mehreren gleichen Produkten gibt es **„Nummern mit der Kamera lesen“**. Damit liest man die Nummern nacheinander ein, eine pro Zeile.
 
 - Die Nummer waagrecht in den gelben Streifen halten und auf **„Text lesen“** tippen.
 - Die erkannten Vorschläge antippen oder im Feld korrigieren, dann auf **„Übernehmen“** tippen.

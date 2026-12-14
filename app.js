@@ -608,8 +608,8 @@ async function startCamera(cb,multi){
   let ctl='';
   if(caps.torch)ctl+=`<button type="button" class="btn sm" data-act="torch" aria-pressed="false">Licht an</button>`;
   if(caps.zoom&&caps.zoom.max>caps.zoom.min)ctl+=`<label class="zoom">Zoom<input type="range" id="zoom" min="${caps.zoom.min}" max="${caps.zoom.max}" step="${caps.zoom.step||0.1}" value="${track.getSettings().zoom||caps.zoom.min}"></label>`;
-  $('#camctl').innerHTML=ctl;
-  $('#camhint').textContent=(camMulti?'Mehrere Codes nacheinander scannen. ':'')+'Code in den gelben Rahmen halten, etwa 10 bis 15 cm Abstand. Bei glänzendem Metall leicht schräg halten, damit nichts spiegelt.';
+  ctl+='<div id="camtxt" class="ocrres"></div>';$('#camctl').innerHTML=ctl;
+  $('#camhint').textContent=(camMulti?'Mehrere Codes nacheinander scannen. ':'')+'Barcode, QR-Code oder Seriennummer in den gelben Rahmen halten, etwa 10 bis 15 cm Abstand. Bei glänzendem Metall leicht schräg halten, damit nichts spiegelt.';
   const c=document.createElement('canvas'),x=c.getContext('2d',{willReadFrequently:true});
   const id=++camLoop;let n=0;
   const tick=async()=>{
@@ -628,6 +628,31 @@ async function startCamera(cb,multi){
     setTimeout(tick,60);
   };
   tick();
+  setTimeout(()=>camText(id),1200); // kein Barcode gefunden? Dann zusätzlich Text lesen
+}
+// Text (Seriennummer) im Kamerabild lesen, parallel zur Barcode-Suche.
+// Wird dieselbe Nummer zweimal hintereinander erkannt, gilt sie als gescannt; sonst Vorschläge zum Antippen.
+let camTxtPrev='',camTxtT=0;
+function camHit(code){
+  if(!code||!camStream)return;
+  if(!camMulti){const cb=camCb;closeCam();cb(code);return}
+  if(code!==camLast||Date.now()-camLastT>2500){camLast=code;camLastT=Date.now();camCb(code);$('#camhint').textContent='Erfasst: '+code+' · nächsten Code scannen oder schließen'}
+}
+async function camText(id){
+  if(id!==camLoop||!camStream)return;
+  const v=$('#vid');let w;
+  try{w=await ocrInit()}catch(e){return}
+  if(id!==camLoop||!camStream)return;
+  if(v.readyState>=2&&v.videoWidth){
+    let c=[];
+    try{c=ocrCands(await w.recognize(ocrFrame(v,false,[0.04,0.2,0.92,0.6])))}catch(e){}
+    if(id!==camLoop||!camStream)return;
+    const box=$('#camtxt'),best=c[0]?.t||'';
+    if(box)box.innerHTML=c.length?`<p class="meta">Text erkannt – antippen zum Übernehmen:</p><div class="ocrc">${c.slice(0,5).map(x=>`<button type="button" class="btn sm" data-camtxt="${esc(x.t)}">${esc(x.t)}</button>`).join('')}</div>`:'';
+    if(best&&best.length>=4&&best===camTxtPrev&&Date.now()-camTxtT<6000){camTxtPrev='';camHit(best);if(!camStream||id!==camLoop)return;if(box)box.innerHTML=''}
+    else{camTxtPrev=best;camTxtT=Date.now()}
+  }
+  setTimeout(()=>camText(id),camMulti?900:500);
 }
 /* ---------- Texterkennung: Seriennummer mit der Kamera lesen (Tesseract, läuft im Handy) ---------- */
 let ocrWorker=null,ocrBusy=false,ocrCb=null,ocrMulti=false;
@@ -641,9 +666,9 @@ async function ocrInit(){
   return ocrWorker;
 }
 // Ausschnitt im Rahmen holen, vergrößern, in Graustufen mit kräftigem Kontrast
-function ocrFrame(v,invert){
+function ocrFrame(v,invert,r=[0.05,0.32,0.90,0.36]){
   const W=v.videoWidth,H=v.videoHeight,cw=v.clientWidth||W,ch=v.clientHeight||H,k0=Math.max(cw/W,ch/H),ox=(W*k0-cw)/2,oy=(H*k0-ch)/2;
-  const sx=Math.max(0,Math.round((cw*0.05+ox)/k0)),sy=Math.max(0,Math.round((ch*0.32+oy)/k0)),sw=Math.min(W-sx,Math.round(cw*0.90/k0)),sh=Math.min(H-sy,Math.round(ch*0.36/k0));
+  const sx=Math.max(0,Math.round((cw*r[0]+ox)/k0)),sy=Math.max(0,Math.round((ch*r[1]+oy)/k0)),sw=Math.min(W-sx,Math.round(cw*r[2]/k0)),sh=Math.min(H-sy,Math.round(ch*r[3]/k0));
   const k=Math.min(3,Math.max(1,1800/sw)),c=document.createElement('canvas');c.width=Math.round(sw*k);c.height=Math.round(sh*k);
   const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(v,sx,sy,sw,sh,0,0,c.width,c.height);
   const d=x.getImageData(0,0,c.width,c.height),a=d.data;let lo=255,hi=0;const g=new Uint8Array(a.length/4);
@@ -2489,6 +2514,7 @@ document.addEventListener('click',e=>{
   else if(d.act==='camera')startCamera(null,scanMode!=='find');
   else if(d.act==='ocrscan')startOcr(t=>{$('#sc')&&($('#sc').value=t);doScan(t)},scanMode!=='find');
   else if(d.act==='ocrshot')ocrShot(t);
+  else if(d.camtxt!==undefined)camHit(d.camtxt);
   else if(d.ocrpick!==undefined){const i=$('#ocrtxt');if(i){i.value=d.ocrpick;i.focus()}}
   else if(d.act==='ocrok')ocrTake($('#ocrtxt')?.value);
   else if(d.act==='ocrserial')startOcr(v=>{const i=$('#f-serial');if(i){i.value=v;i.dispatchEvent(new Event('input',{bubbles:true}))}});
