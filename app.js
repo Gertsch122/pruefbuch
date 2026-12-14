@@ -12,7 +12,6 @@ const fmt=s=>{const d=typeof s==='string'?pd(s):s;return d?d.toLocaleDateString(
 const uuid=()=>crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
 const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 
-const CATS=['Auffanggurt','Verbindungsmittel','Höhensicherungsgerät','Karabiner','Helm','Seil','Abseil-/Rettungsgerät','Anschlageinrichtung','Sonstiges'];
 const CHECKS=['Kennzeichnung und Etikett lesbar','Gurtband/Seil ohne Schnitte, Abrieb, Verfärbung','Nähte vollständig, keine losen Fäden','Metallteile ohne Verformung, Risse, Korrosion','Verschlüsse und Mechanik funktionieren','Falldämpfer/Sturzindikator nicht ausgelöst'];
 const RES={pass:'Bestanden',monitor:'Beobachten',fail:'Nicht bestanden'};
 const T_ITEMS='pb_items', T_INSP='pb_inspections';
@@ -292,10 +291,15 @@ function visible(){
     if(filter==='alle'?g==='ret':g!==filter)return false;
     if(placeF==='__none'){if(i.placeId||i.personId)return false}else if(PS){const h=homeOf(i);if(!h||!PS.has(h))return false}
     if(personF==='__unsorted'){if(!isUnsorted(i))return false}else if(personF==='__lent'){if(!isLent(i))return false}else if(personF==='__transit'){if(!isTransit(i))return false}else if(personF==='__any'){if(!i.personId)return false}else if(personF&&i.personId!==personF)return false;
+    if(catF&&low(i.category)!==low(catF))return false;
     return !q||[i.name,i.serial,i.tag,i.batch,whereText(i),lentText(i),i.category,i.maker,i.model].join(' ').toLowerCase().includes(q)})
    .sort((a,b)=>a.name.localeCompare(b.name,'de'));
 }
 /* ---------- Gleiche Produkte zusammenfassen (eine Zeile mit Anzahl, aufklappbar) ---------- */
+// Feste Kategorien (Suchfilter: wie viele Helme, Gurte … vorhanden sind)
+const CATS=['Helme','Gurte','Abseilgeräte','Karabiner','Expressschlingen','Bandschlingen','Klemmgeräte','Seile, Leinen und Reepschnüre','Verbindungsmittel','Rucksäcke','Seilsäcke, Seiltaschen','Seilklemmen','Seilrollen mit und ohne Rücklaufsperre','Eisgeräte, Eispickel','Eisschrauben','Steigeisen','Anschlageinrichtungen','Verteilerplatten'];
+const catOptions=cur=>{const list=CATS.slice();if(cur&&!list.some(c=>low(c)===low(cur)))list.push(cur);return `<option value="">– Kategorie wählen –</option>`+list.map(c=>`<option${low(c)===low(cur||'')?' selected':''}>${esc(c)}</option>`).join('')};
+let catF='';
 const gKey=i=>i.catalogId||('n:'+low([i.name,i.maker,i.model].join('|')));
 const RANK={lock:0,exp:1,over:2,new:3,soon:4,ok:5,ret:6};
 const worst=list=>list.map(status).sort((a,b)=>(RANK[a.k]??9)-(RANK[b.k]??9))[0];
@@ -383,6 +387,8 @@ function renderInventory(){
     if(placeF&&placeF!=='__none'&&!placeById(placeF))placeF='';if(personF&&personF!=='__any'&&personF!=='__lent'&&personF!=='__transit'&&personF!=='__unsorted'&&!personById(personF))personF='';
     fp.innerHTML=`<option value="">Alle Orte</option>${placeOptions(placeF,null,!hideOthers)}<option value="__none"${placeF==='__none'?' selected':''}>– ohne Ort –</option>`;
     fq.innerHTML=`<option value="">Alle Personen</option><option value="__any"${personF==='__any'?' selected':''}>Nur persönlich zugewiesen</option><option value="__lent"${personF==='__lent'?' selected':''}>– verliehen –</option><option value="__transit"${personF==='__transit'?' selected':''}>– unterwegs –</option><option value="__unsorted"${personF==='__unsorted'?' selected':''}>– noch einzuräumen –</option>${[...people].sort((a,b)=>a.name.localeCompare(b.name,'de')).map(p=>`<option value="${esc(p.id)}"${p.id===personF?' selected':''}>${esc(p.name)}</option>`).join('')}`;
+    {const fc=$('#fcat');if(fc){const act=items.filter(i=>!i.retired),cnt=c=>act.filter(i=>low(i.category)===low(c)).reduce((n,i)=>n+(isBulk(i)?+i.qty||0:1),0),extra=[...new Set(act.map(i=>i.category).filter(c=>c&&!CATS.some(x=>low(x)===low(c))))];
+      fc.innerHTML=`<option value="">Alle Kategorien</option>`+[...CATS,...extra].map(c=>{const n=cnt(c);return `<option value="${esc(c)}"${low(c)===low(catF)?' selected':''}>${esc(c)} (${n})</option>`}).join('')}}
     fq.hidden=!people.length&&!items.some(i=>i.transferId)&&!personF.startsWith('__');}
   {const bf=$('#bf'),want=(lvl()>=3?'place,person,':'')+'batch,expiry,interval';
     if([...bf.options].map(o=>o.value).join(',')!==want){const T={place:'Ort',person:'Person',batch:'Charge',expiry:'Lebensdauer bis',interval:'Prüfintervall (Monate)'};bf.innerHTML=want.split(',').map(k=>`<option value="${k}">${T[k]}</option>`).join('');bulkField()}}
@@ -489,7 +495,7 @@ function scanResult(it,raw){
   const r=$('#scanres'),s=status(it),bulk=isBulk(it);
   const others=bulk?items.filter(i=>i.id!==it.id&&isBulk(i)&&low(i.tag)===low(it.tag)):[];
   r.innerHTML=`<p class="sub" style="margin:0 0 6px;overflow-wrap:anywhere">Gefunden für <b>${esc(raw)}</b></p>${symHtml(it.image,'symscan')}<h3 style="font-size:28px">${esc(it.name)}</h3><p style="margin:8px 0 14px">${pill(s)}</p>
-  <div class="idbox"><div><span>Marke</span><b>${esc(it.maker||'–')}</b></div><div><span>Type</span><b>${esc(it.model||'–')}</b></div>${it.serial||!bulk?`<div class="wide"><span>Seriennummer</span><b class="snbig">${esc(it.serial||'–')}</b></div>`:''}</div>
+  <div class="idbox"><div><span>Marke</span><b>${esc(it.maker||'–')}</b></div><div><span>Type</span><b>${esc(it.model||it.name||'–')}</b></div>${it.serial||!bulk?`<div class="wide"><span>Seriennummer</span><b class="snbig">${esc(it.serial||'–')}</b></div>`:''}</div>
   <div class="facts" style="margin:0 0 18px">${bulk?`<div><span>Bestand</span><b class="qbig">${it.qty} Stück</b></div>`:''}<div><span>${it.personId?'Bei Person':'Ort'}</span><b>${esc(whereText(it).replace(/^Person: /,'')||'–')}</b></div><div><span>Letzte Prüfung</span><b>${last(it)?fmt(last(it).date):'–'}</b></div><div><span>Nächste Prüfung</span><b>${s.due?fmt(s.due):'–'}</b></div></div>
   ${bulk?qtyForm(it):''}
   ${others.length?`<p class="meta" style="margin:0 0 14px">Auch an anderen Orten: ${others.map(o=>`<button class="linkbtn" data-bulkpick="${esc(o.id)}">${esc(whereText(o)||'ohne Ort')}: ${o.qty} Stück${o.transferId?' ('+esc(lentText(o))+')':''}</button>`).join(' · ')}</p>`:''}
@@ -987,10 +993,49 @@ function symBlock(it){
 function openPanel(html){$('#panel').innerHTML=html;$('#ov').classList.add('on');if(isNeu())compactActs($('#panel'));document.body.style.overflow='hidden';const f=$('#panel').querySelector('input,button');f&&f.focus()}
 function closePanel(){$('#ov').classList.remove('on');document.body.style.overflow='';openId=null;rcptCtx=null}
 function qrSvg(text){try{if(typeof qrcode!=='function')return '';const q=qrcode(0,'M');q.addData(text);q.make();return q.createSvgTag({cellSize:4,margin:0,scalable:true})}catch(e){return ''}}
+/* ---------- Code scannen und Massenscan: Seriennummern vorhandenen Produkten zuweisen (keine neuen Produkte) ---------- */
+// gleiche Produkte (gleicher Katalogeintrag bzw. Name/Marke/Typ), die noch keine eigene Seriennummer haben (leer oder mehrfach vergeben)
+function massTargets(it){
+  if(!it||isBulk(it))return [];
+  const g=items.filter(i=>!i.retired&&!isBulk(i)&&gKey(i)===gKey(it)),cnt=new Map();
+  g.forEach(i=>{const k=low((i.serial||'').trim());if(k)cnt.set(k,(cnt.get(k)||0)+1)});
+  const need=i=>!(i.serial||'').trim()||cnt.get(low(i.serial.trim()))>1;
+  return g.filter(need).sort((a,b)=>(a.id===it.id?-1:b.id===it.id?1:0)||String(a.tag).localeCompare(String(b.tag),'de',{numeric:true}))}
+function codeTaken(code,exceptId){const m=findCodes(code).filter(i=>i.id!==exceptId);return m.find(i=>(i.serial||'').trim()&&findCodes(code).length===1)||m.find(i=>low(i.tag)===low(parseCode(code).raw))||null}
+async function assignSerial(it,code){
+  const pc=parseCode(code),sn=(pc.serial||pc.raw||'').trim();if(!sn)return false;
+  const other=items.find(i=>i.id!==it.id&&!isBulk(i)&&gKey(i)===gKey(it)&&low((i.serial||'').trim())===low(sn)&&massTargets(it).every(x=>x.id!==i.id));
+  if(other){toast('Seriennummer '+sn+' ist schon vergeben ('+(whereText(other)||other.name)+').');return false}
+  const n={...it,serial:sn};if(!n.tag)n.tag=pc.raw;if(!n.made&&pc.mfg)n.made=pc.mfg;if(!n.batch&&pc.batch)n.batch=pc.batch;
+  await saveItem(n);return true}
+function codeScan(id){
+  const it=items.find(i=>i.id===id);if(!it)return;
+  startCamera(async code=>{const cur=items.find(i=>i.id===id);if(!cur)return;const pc=parseCode(code);
+    const hit=findCodes(code).find(i=>i.id!==id&&low(i.tag)===low(pc.raw));if(hit){toast('Dieser Code gehört schon zu „'+hit.name+'“.');return showItem(id)}
+    const sn=(pc.serial||pc.raw).trim(),n={...cur};
+    if(!(cur.serial||'').trim()||massTargets(cur).some(x=>x.id===id)||confirm('Seriennummer „'+cur.serial+'“ durch „'+sn+'“ ersetzen?'))n.serial=sn;
+    if(!n.tag||n.tag===cur.serial||/-\d{2,3}$/.test(n.tag))n.tag=pc.raw;if(!n.made&&pc.mfg)n.made=pc.mfg;if(!n.batch&&pc.batch)n.batch=pc.batch;
+    await saveItem(n);toast('✓ Gespeichert: '+n.serial);showItem(id)});
+}
+let massQ=[],massDone=new Set(),massTotal=0;
+function massScan(ids){
+  massQ=ids.slice();massDone=new Set();massTotal=ids.length;if(!massQ.length)return toast('Alle haben schon eine Seriennummer.');
+  const hint=()=>{const nx=items.find(i=>i.id===massQ[0]);$('#camhint').textContent=`Massenscan: ${massDone.size} von ${massTotal} zugewiesen. `+(nx?`Jetzt Seriennummer für „${nx.name}“${nx.tag?' ('+nx.tag+')':''} scannen.`:'')};
+  startCamera(async code=>{
+    const pc=parseCode(code),sn=low((pc.serial||pc.raw).trim());
+    if([...massDone].some(id=>low((items.find(i=>i.id===id)?.serial||'').trim())===sn))return; // gerade eben zugewiesen: gleiche Nummer nochmal im Bild
+    const id=massQ[0],it=items.find(i=>i.id===id);if(!it){massQ.shift();return hint()}
+    if(await assignSerial(it,code)){massQ.shift();massDone.add(id);if(navigator.vibrate)navigator.vibrate(80);toast('✓ '+massDone.size+'/'+massTotal+': '+(pc.serial||pc.raw));
+      if(!massQ.length){closeCam();toast('Fertig: '+massDone.size+' Seriennummern zugewiesen.');render();if(openId)showItem(openId);return}}
+    hint()},true);
+  setTimeout(hint,400);
+}
 function showItem(id){
   const it=items.find(i=>i.id===id);if(!it)return closePanel();openId=id;
   const s=status(it), h=(it.inspections||[]).slice().sort((a,b)=>a.date<b.date?1:-1);
+  const ms=massTargets(it);
   openPanel(`<div class="ph"><h3>${esc(it.name)}</h3><button class="btn sm" data-act="close" aria-label="Schließen">Schließen</button></div><div class="pb">
+  ${canEditItem(it)?`<div class="topacts"><button class="btn pri need2" data-edit="${esc(it.id)}">✎ Bearbeiten</button><button class="btn need2" data-codescan="${esc(it.id)}">Code / Seriennr. scannen</button>${ms.length>1?`<button class="btn y need2" data-massscan="${esc(it.id)}">Massenscan: ${ms.length} ohne Seriennr.</button>`:''}</div>`:''}
   ${it.image?`<div class="symshow">${symHtml(it.image,'symbig')}</div>`:''}
   <div class="tag"><div class="qr">${qrSvg(appLink(it))}</div><div><b>${esc(it.category)}</b><code>${esc(it.tag||it.serial)}</code><p style="margin:8px 0 0">${s.due?'Nächste Prüfung '+fmt(s.due):esc(s.t)}</p></div></div>
   <p style="margin:16px 0 0">${pill(s)}${isTransit(it)?' <span class="pill p-new">Unterwegs</span>':it.transferId?' <span class="pill p-lent">Verliehen</span>':''}</p>
@@ -999,7 +1044,7 @@ function showItem(id){
   <div class="facts">${[['Hersteller',it.maker],['Modell',it.model],['Seriennummer',it.serial],['Charge',it.batch],[it.personId?'Bei Person':'Ort',whereText(it).replace(/^Person: /,'')],['Erstnutzung',fmt(it.firstUse)],['Herstellung',it.made?fmtMon(it.made):''],['Lebensdauer',lifeText(it.life)],['Lebensdauer bis',it.expiry?fmt(it.expiry):it.life===0?'unbegrenzt':''],['Prüfintervall',(it.interval||12)+' Monate'],['Letzte Prüfung',last(it)?fmt(last(it).date):'–']].map(([k,v])=>`<div><span>${k}</span><b>${esc(v||'–')}</b></div>`).join('')}</div>
   ${it.notes?`<p style="margin:-6px 0 20px">${esc(it.notes)}</p>`:''}
   ${canEditItem(it)?'':`<p class="note">Nur ansehen: Dieses Produkt liegt in ${esc(whereText(it)||'einem anderen Standort')}. Ändern können es die Verantwortlichen dort.</p>`}
-  <div class="acts${canEditItem(it)?'':' ro'}">${it.retired?'':`<button class="btn pri need2" data-insp="${esc(it.id)}">Prüfung durchführen</button>`}<button class="btn need2" data-edit="${esc(it.id)}">Bearbeiten</button>${it.image?'':`<button class="btn need2" data-symfor="${esc(it.id)}">Symbolbild suchen</button>`}${it.placeId&&!it.personId?`<button class="btn" data-place="${esc(it.placeId)}">Ort anzeigen</button>`:''}${it.personId?`<button class="btn" data-person="${esc(it.personId)}">Person anzeigen</button>`:''}${safeUrl(it.manual)?`<a class="btn" href="${esc(it.manual)}" target="_blank" rel="noopener">Gebrauchsanleitung</a>`:''}${it.retired||it.transferId?'':`<button class="btn need3" data-tobasket="${esc(it.id)}">Ausgeben / Zuweisen</button>`}<button class="btn need3" data-dup="${esc(it.id)}">Weiteres gleiches Produkt</button><button class="btn" data-copy="${esc(appLink(it))}" data-copymsg="Link kopiert">Link kopieren</button>${'NDEFReader' in window?`<button class="btn need2" data-nfcw="${esc(it.id)}">NFC-Chip beschreiben</button>`:''}<button class="btn" data-act="printitem" data-id="${esc(it.id)}">Etikett drucken</button><button class="btn need3" data-retire="${esc(it.id)}">${it.retired?'Reaktivieren':'Ausmustern'}</button></div>${canEditItem(it)?`<div class="delzone need3 ed"><button class="btn danger sm" data-delask="${esc(it.id)}">Produkt endgültig löschen</button></div>`:''}
+  <div class="acts${canEditItem(it)?'':' ro'}">${it.retired?'':`<button class="btn pri need2" data-insp="${esc(it.id)}">Prüfung durchführen</button>`}${it.image?'':`<button class="btn need2" data-symfor="${esc(it.id)}">Symbolbild suchen</button>`}${it.placeId&&!it.personId?`<button class="btn" data-place="${esc(it.placeId)}">Ort anzeigen</button>`:''}${it.personId?`<button class="btn" data-person="${esc(it.personId)}">Person anzeigen</button>`:''}${safeUrl(it.manual)?`<a class="btn" href="${esc(it.manual)}" target="_blank" rel="noopener">Gebrauchsanleitung</a>`:''}${it.retired||it.transferId?'':`<button class="btn need3" data-tobasket="${esc(it.id)}">Ausgeben / Zuweisen</button>`}<button class="btn need3" data-dup="${esc(it.id)}">Weiteres gleiches Produkt</button><button class="btn" data-copy="${esc(appLink(it))}" data-copymsg="Link kopiert">Link kopieren</button>${'NDEFReader' in window?`<button class="btn need2" data-nfcw="${esc(it.id)}">NFC-Chip beschreiben</button>`:''}<button class="btn" data-act="printitem" data-id="${esc(it.id)}">Etikett drucken</button><button class="btn need3" data-retire="${esc(it.id)}">${it.retired?'Reaktivieren':'Ausmustern'}</button></div>${canEditItem(it)?`<div class="delzone need3 ed"><button class="btn danger sm" data-delask="${esc(it.id)}">Produkt endgültig löschen</button></div>`:''}
   ${photoSection(it)}
   <details class="nfchelp"><summary>NFC-Chip oder QR-Etikett für dieses Produkt</summary>
   <p>Der QR-Code oben und ein NFC-Chip mit diesem Link öffnen das Produkt direkt im Prüfbuch, auch mit der normalen Handykamera oder beim iPhone ohne Knopf.</p>
@@ -1017,6 +1062,7 @@ function editForm(it,code,tpl,cat){
   const n=!it,pc=parseCode(code||'');it=it||{id:uuid(),name:'',maker:'',model:pc.ref,serial:pc.serial,tag:pc.raw,batch:pc.batch,category:'',placeId:null,personId:null,firstUse:ds(today()),expiry:pc.expiry,interval:12,notes:'',retired:false,made:pc.mfg,life:null,manual:'',image:'',inspections:[]};
   if(n&&tpl)['name','maker','model','category','placeId','personId','batch','interval','life','lifeFrom','manual','image','catalogId'].forEach(k=>it[k]=tpl[k]);
   if(!cat&&it.catalogId)cat=catById(it.catalogId);
+  if(!it.firstUse&&!isBulk(it))it={...it,firstUse:ds(today())}; // Erstnutzung: heute vorbelegen, änderbar
   if(n&&cat&&!tpl)Object.assign(it,{catalogId:cat.id,name:cat.name,maker:cat.maker||'',model:cat.model||'',category:cat.category||'Sonstiges',interval:cat.interval_months||12,life:cat.life_years??null,lifeFrom:cat.life_from==='use'?'use':'made',manual:cat.manual_url||'',image:cat.image_url||''});
   const F=(k,l,t='text',w='')=>`<label class="l ${w}">${l}${SUG.includes(k)?`<span class="sugw"><input id="f-${k}" type="text" value="${esc(it[k])}" data-sug="${k}" autocomplete="off"${k==='category'?' placeholder="z. B. Karabiner"':''}></span>`:`<input id="f-${k}" type="${t}" value="${esc(it[k])}"${t==='number'?' min="1" max="60"':''}>`}</label>`;
   openPanel(`<div class="ph"><h3>${n?'Neue Ausrüstung':'Bearbeiten'}</h3><button class="btn sm" data-act="close">Abbrechen</button></div><form class="pb" id="editf" data-id="${esc(it.id)}" data-new="${n}" data-cat="${esc(cat?cat.id:'')}">
@@ -1040,11 +1086,11 @@ function editForm(it,code,tpl,cat){
 }
 function multiBlock(){
   return `<div class="l multibox" id="f-multiw"><label class="l" style="margin:0">Anzahl gleiche Produkte<input id="f-cnt" type="number" min="1" max="500" step="1" inputmode="numeric" value="1"></label><small class="hint">Bei mehr als 1 wird jedes Stück ein eigenes Produkt: einzeln verschiebbar, ausgebbar und prüfbar. Die Seriennummer oben gilt für alle.</small>
-  <label class="l" id="f-snw" hidden style="margin-top:6px">Nur wenn die Seriennummern verschieden sind: eine pro Zeile<textarea id="f-sns" rows="4" placeholder="Leer lassen: alle bekommen die Seriennummer von oben"></textarea><button type="button" class="btn sm" data-act="ocrsns" style="margin-top:6px">Nummern mit der Kamera lesen</button><small class="hint" id="f-snhint"></small></label></div>`;
+  <label class="l" id="f-snw" hidden style="margin-top:6px">Nur wenn die Seriennummern verschieden sind: eine pro Zeile<textarea id="f-sns" rows="4" placeholder="Leer lassen: alle bekommen die Seriennummer von oben. Ist auch die leer, später per Massenscan zuweisen"></textarea><button type="button" class="btn sm" data-act="ocrsns" style="margin-top:6px">Nummern mit der Kamera lesen</button><small class="hint" id="f-snhint"></small></label></div>`;
 }
 function multiUpd(){const c=parseInt($('#f-cnt')?.value,10)||1,w=$('#f-snw');if(!w)return;w.hidden=c<2;
   const L=($('#f-sns').value||'').split(/\n/).map(x=>x.trim()).filter(Boolean).length,h=$('#f-snhint');
-  h.textContent=!L?'':L===c?L+' Seriennummern, passt.':L===1?'Diese Seriennummer gilt für alle '+c+'.':L>c?L+' Seriennummern, aber Anzahl '+c+'.':L+' von '+c+' eingetragen, die restlichen bekommen die Seriennummer von oben.'}
+  h.textContent=!L?'':L===c?L+' Seriennummern, passt.':L===1?'Diese Seriennummer gilt für alle '+c+'.':L>c?L+' Seriennummern, aber Anzahl '+c+'.':L+' von '+c+' eingetragen. Die restlichen bekommen die Seriennummer von oben, ist sie leer, bleiben sie ohne Nummer (später per Massenscan zuweisen).'}
 function qtyBlock(it,n){
   const b=isBulk(it);
   if(lvl()<3)return b?`<div class="l"><span>Bestand</span><b style="font-weight:400">${it.qty} Stück</b><small class="hint">Über Zubuchen / Entnehmen ändern.</small></div>`:'';
@@ -1343,13 +1389,12 @@ function catAdmin(){
 }
 function catFilter(q,root){q=low(q.trim());root.querySelectorAll('.catbtn').forEach(b=>{b.hidden=!!q&&!low(b.textContent).includes(q)})}
 function catForm(c){
-  const x=c||{name:'',maker:'',model:'',category:'',image_url:'',life_years:null,life_from:'made',interval_months:12,manual_url:'',notes:''};
+  const x=c||{name:'',maker:'',model:'',category:'',image_url:'',life_years:10,life_from:'made',interval_months:12,manual_url:'',notes:''};
   const n=catCount(x.id);
   openPanel(`<div class="ph"><h3>${c?'Katalog: '+esc(c.name):'Neues Produkt im Katalog'}</h3><button class="btn sm" data-act="close">Abbrechen</button></div><form class="pb" id="catf" data-id="${esc(c?c.id:'')}">
-  <div class="f"><label class="l w">Bezeichnung *<span class="sugw"><input id="f-name" value="${esc(x.name)}" data-sug="name" autocomplete="off" placeholder="z. B. Adjust"></span></label>
-  <label class="l">Marke / Hersteller<span class="sugw"><input id="f-maker" value="${esc(x.maker)}" data-sug="maker" autocomplete="off" placeholder="z. B. Petzl"></span></label>
-  <label class="l">Typ / Artikelnummer<span class="sugw"><input id="f-model" value="${esc(x.model)}" data-sug="model" autocomplete="off" placeholder="z. B. L052AA00"></span></label>
-  <label class="l">Kategorie<span class="sugw"><input id="f-category" value="${esc(x.category)}" data-sug="category" autocomplete="off" placeholder="z. B. Verbindungsmittel"></span></label>
+  <div class="f"><label class="l">Marke / Hersteller<span class="sugw"><input id="f-maker" value="${esc(x.maker)}" data-sug="maker" autocomplete="off" placeholder="z. B. Petzl"></span></label>
+  <label class="l">Bezeichnung / Type *<span class="sugw"><input id="f-name" value="${esc(x.name)}" data-sug="name" autocomplete="off" placeholder="z. B. Adjust"></span></label><input type="hidden" id="f-model" value="${esc(x.model)}">
+  <label class="l w">Kategorie<select id="f-category">${catOptions(x.category)}</select><small class="hint">Für den Suchfilter: zeigt, wie viele Helme, Gurte, Bandschlingen … vorhanden sind.</small></label>
   <label class="l">Prüfintervall (Monate)<input id="f-interval" type="number" min="1" max="60" value="${esc(x.interval_months||12)}"></label>
   <label class="l">Lebensdauer (Jahre)<input id="f-life" value="${esc(lifeStr(x.life_years))}" placeholder="z. B. 10 oder unbegrenzt" autocomplete="off"></label>
   <label class="l">Lebensdauer zählt ab<select id="f-lfrom"><option value="made" ${x.life_from!=='use'?'selected':''}>Produktionsdatum</option><option value="use" ${x.life_from==='use'?'selected':''}>Erstnutzung (max. ${storeY} J. Lagerung)</option></select></label>
@@ -1359,11 +1404,12 @@ function catForm(c){
   <p id="ferr" style="color:var(--bad)" hidden></p>
   <div class="acts" style="margin-top:18px"><button class="btn pri">Speichern</button>${c?`<button type="button" class="btn danger" data-catdel="${esc(c.id)}">Aus dem Katalog löschen</button>`:''}</div>
   ${c&&n?`<p class="hint">${n} Produkt${n===1?'':'e'} im Bestand. Änderungen an Bezeichnung, Marke, Typ, Kategorie, Bild und Anleitung gelten auch für sie.</p>`:''}</form>`);
-  fillThumbs($('#panel'));$('#f-name').focus();
+  fillThumbs($('#panel'));$('#f-maker').focus();
 }
 async function catSave(f){
   const g=k=>($('#f-'+k)?.value||'').trim(),err=t=>{const p=$('#ferr');p.hidden=false;p.textContent=t};
-  if(!g('name'))return err('Bitte eine Bezeichnung eingeben.');
+  if(!g('name'))return err('Bitte Bezeichnung / Type eingeben.');
+  if(!g('category'))return err('Bitte eine Kategorie wählen.');
   const iv=parseInt(g('interval'),10)||12;if(iv<1||iv>60)return err('Prüfintervall: 1 bis 60 Monate.');
   const L=parseLife(g('life'));if(Number.isNaN(L))return err('Lebensdauer: Anzahl Jahre (1–50) oder „unbegrenzt“.');
   let mu=g('manual');if(mu&&!/^https?:\/\//i.test(mu))mu='https://'+mu;if(mu&&!safeUrl(mu))return err('Link ist ungültig.');
@@ -2478,6 +2524,9 @@ document.addEventListener('click',e=>{
   if(d.tab){setAuthMode(d.tab)}
   else if(t.id==='forgotBtn'){setAuthMode(authMode==='forgot'?'login':'forgot')}
   else if(d.open)showItem(d.open);
+  else if(d.codescan)codeScan(d.codescan);
+  else if(d.massscan){const it=items.find(i=>i.id===d.massscan);massScan(massTargets(it).map(i=>i.id))}
+  else if(d.act==='bulkmass'){const ids=[...sel].map(id=>items.find(i=>i.id===id)).filter(i=>i&&!isBulk(i)&&!i.retired),dups=new Map();ids.forEach(i=>{const k=low((i.serial||'').trim());if(k)dups.set(k,(dups.get(k)||0)+1)});massScan(ids.filter(i=>!(i.serial||'').trim()||dups.get(low(i.serial.trim()))>1).map(i=>i.id))}
   else if(d.invmode){invMode=d.invmode;try{localStorage.setItem('pb.invmode',invMode)}catch(e){}if(invMode==='list')ordSel=false;renderOrd();renderInventory()}
   else if(d.ocur!==undefined)ordGo(d.ocur);
   else if(d.otog){ordTree.has(d.otog)?ordTree.delete(d.otog):ordTree.add(d.otog);renderOrd(true)}
@@ -2721,8 +2770,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
     if(sns.length>cnt)return err(sns.length+' Seriennummern eingetragen, aber nur Anzahl '+cnt+'. Bitte die Anzahl erhöhen.');
     // gleiche Seriennummer für alle ist erlaubt (eine Serie). Liste füllt von oben, der Rest bekommt die Nummer von oben.
     const snOf=k=>k<sns.length?sns[k]:(g('serial')||(sns.length===1?sns[0]:''));
-    if(cnt>1&&sns.length>1&&sns.length<cnt&&!g('serial'))return err('Nur '+sns.length+' von '+cnt+' Seriennummern eingetragen. Die restlichen bekommen die Seriennummer von oben, bitte dort eine eintragen.');
-    if(!g('name')||(!isQ&&!g('serial')&&!sns.length))return err(isQ?'Bezeichnung ist ein Pflichtfeld.':'Bezeichnung und Seriennummer sind Pflichtfelder.');
+    if(!g('name')||(!isQ&&cnt===1&&!g('serial')))return err(isQ?'Bezeichnung ist ein Pflichtfeld.':'Bezeichnung und Seriennummer sind Pflichtfelder.');
     const tag=g('tag')||g('serial')||sns[0]||(isQ||cnt>1?g('model')||(cnt>1?g('name'):''):'');
     if(!tag)return err('Bitte einen Etikett-Code scannen oder eingeben (bei Mengenartikeln z. B. den Code auf dem Karton).');
     let qn=null;if(isQ){qn=$('#f-qty')?parseInt($('#f-qty').value||'0',10):old0?.qty??0;if(!(qn>=0))return err('Bestand: ganze Zahl ab 0.')}
@@ -2800,7 +2848,8 @@ document.addEventListener('change',e=>{const t=e.target;if(t.id==='f-name'||t.id
   else if(t.id==='f-expiry'&&$('#editf')){$('#editf').dataset.expauto=t.value?'':'1';recalcExpiry()}
   else if(t.id==='bf')bulkField();
   else if(t.id==='fplace'){placeF=t.value;sel.clear();renderInventory()}
-  else if(t.id==='fperson'){personF=t.value;sel.clear();renderInventory()}});
+  else if(t.id==='fperson'){personF=t.value;sel.clear();renderInventory()}
+  else if(t.id==='fcat'){catF=t.value;sel.clear();renderInventory()}});
 document.addEventListener('input',e=>{if(e.target.id==='zoom'){const t=camStream?.getVideoTracks()[0];t&&t.applyConstraints({advanced:[{zoom:+e.target.value}]}).catch(()=>{})}});
 function fillFromCode(code){
   if(!$('#editf'))return doScan(code);

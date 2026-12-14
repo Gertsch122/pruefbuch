@@ -772,3 +772,6 @@ tr[hidden]{display:none!important}
 .idbox .snbig{font-family:ui-monospace,Menlo,monospace;font-size:26px;letter-spacing:.03em}
 .rday{margin:16px 0 8px;font-size:17px}
 .rwhen{grid-column:1/-1;font-size:12px;color:var(--mut)}
+/* Produktseite: Bearbeiten / Scannen ganz oben */
+.topacts{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.topacts .btn{flex:1 1 auto}

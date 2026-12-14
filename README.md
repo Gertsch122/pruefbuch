@@ -381,3 +381,10 @@ Im Inventar oben zwischen **Produkte** (Tabelle wie bisher) und **Ordner** umsch
 ## Zuletzt hinzugefügt
 
 Im Inventar zeigt **„Neu (14 Tage)“** alle Produkte, die in den letzten zwei Wochen angelegt wurden. Die neuesten stehen oben, nach Tag gruppiert („Heute“, „Gestern“, Wochentag). Bei jedem Produkt stehen Uhrzeit, wer es angelegt hat und wo es liegt.
+
+## Katalog, Kategorien, Produktseite, Massenscan
+
+- **Neues Produkt im Katalog:** Marke/Hersteller, Bezeichnung/Type, Kategorie (feste Liste: Helme, Gurte, Abseilgeräte, Karabiner, Expressschlingen, Bandschlingen, Klemmgeräte, Seile/Leinen/Reepschnüre, Verbindungsmittel, Rucksäcke, Seilsäcke/Seiltaschen, Seilklemmen, Seilrollen, Eisgeräte/Eispickel, Eisschrauben, Steigeisen, Anschlageinrichtungen, Verteilerplatten), Prüfintervall (vorbelegt 12 Monate), Lebensdauer (vorbelegt 10 Jahre), Lebensdauer ab Produktionsdatum oder Erstnutzung (max. 5 Jahre Lagerung), Gebrauchsanleitung, Symbolbild, Notizen.
+- **Inventar:** Kategorie-Filter mit Stückzahl je Kategorie.
+- **Produktseite:** ganz oben „Bearbeiten“ und „Code / Seriennr. scannen“. Die Erstnutzung ist mit dem heutigen Datum vorbelegt und änderbar.
+- **Massenscan:** Mehrere gleiche Produkte können ohne Seriennummer angelegt werden. Auf der Produktseite startet „Massenscan: N ohne Seriennr.“ die Kamera (oder im Inventar mehrere auswählen → „Seriennummern scannen“). Jeder Scan (Barcode, QR oder Text) gibt dem nächsten Produkt seine Seriennummer. Es werden keine neuen Produkte angelegt.
