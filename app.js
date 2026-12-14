@@ -121,7 +121,7 @@ async function moveOrder(id,dir){
   const keep=(placeOrder||[]).filter(x=>!sib.some(s0=>s0.id===x)),tops=placeOrder?null:kids(null).map(x=>x.id);
   const nv=[...(tops&&p.parent_id?tops:[]),...keep,...sib.map(x=>x.id)].filter((x,k,a)=>a.indexOf(x)===k);
   const {error}=await sb.from(T_SET).upsert({key:'place_order',value:nv});if(error)return toast(dbErr(error));
-  placeOrder=nv;ordOpen=true;render();if($('#ov').classList.contains('on')&&$('#panel [data-ord]'))showPlace(id);
+  placeOrder=nv;ordTree=true;render();if($('#ov').classList.contains('on')&&$('#panel [data-ord]'))showPlace(id);
 }
 function chainOf(id){const c=[];let p=placeById(id),n=0;while(p&&n++<40){c.unshift(p);p=placeById(p.parent_id)}return c}
 const pathText=id=>chainOf(id).map(p=>p.name).join(' › ');
@@ -326,6 +326,44 @@ function invRows(v){
     return `<tr class="grow${n===g.items.length?' sel':''}"><td data-l="Auswahl"><input type="checkbox" data-gsel="${esc(g.k)}" ${n===g.items.length?'checked':''} ${n&&n<g.items.length?'data-ind="1"':''} aria-label="Alle ${g.items.length} auswählen"></td><td data-l="Ausrüstung"><span class="nmimg">${symHtml(i.image,'ithumb')}<span><button class="nm" data-gtog="${esc(g.k)}" aria-expanded="${open}"><span class="gar">${open?'▾':'▸'}</span> ${esc(i.name)} <b class="gcnt">${pcs(g.items.length)}</b></button><small>${esc(grpMeta(g.items))}${n?' · '+n+' ausgewählt':''}</small></span></span></td><td data-l="Kategorie">${esc(i.category)}</td><td data-l="Ort / Person"><span>${esc(whereText(i)||'–')}</span></td><td data-l="Nächste Prüfung" class="nowrap">${due?fmt(due):'–'}</td><td data-l="Status">${pill(s)}</td></tr>`+g.items.map(x=>invRow(x,'gsubrow',!open)).join('');
   }).join('');
 }
+/* ---------- Ordneransicht (Test): Ordnerbaum zum Aufklappen, Ordnerseite mit Produktkarten ---------- */
+let invMode='list';try{invMode=localStorage.getItem('pb.invmode')==='ordner'?'ordner':'list'}catch(e){}
+let ordCur=null,ordQ='',ordIQ='',ordSt='',ordSel=false;const ordTree=new Set();
+const FOLDER_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2h8.4A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>';
+function ordStats(id){const t=subtree(id),its=items.filter(i=>!i.retired&&!i.personId&&i.placeId&&t.has(i.placeId));
+  return {n:its.length,bad:its.filter(i=>['over','lock','exp'].includes(status(i).k)).length,soon:its.filter(i=>status(i).k==='soon').length}}
+function ordRow(p,d,tree){
+  const ks=kids(p.id).filter(x=>placeShown(x.id)),st=ordStats(p.id),open=ordTree.has(p.id);
+  return `<div class="orow" style="--d:${d};--c:${placeColor(p.id)}">${tree&&ks.length?`<button class="otog" data-otog="${esc(p.id)}" aria-expanded="${open}" aria-label="${open?'Zuklappen':'Aufklappen'}"></button>`:'<span class="otog sp"></span>'}<button class="onm" data-ocur="${esc(p.id)}"><span class="oic">${FOLDER_SVG}</span><span><b>${fixedKind(p.id)==='modnum'?'Modul ':''}${esc(p.name)}${st.bad?'<i class="odot" title="Überfällig oder gesperrt"></i>':st.soon?'<i class="odot soon" title="Bald fällig"></i>':''}</b><span class="meta">${ks.length?ks.length+' Unterordner · ':''}${st.n} Produkt${st.n===1?'':'e'}</span></span></button></div>`
+   +(tree&&open&&ks.length?ks.map(k=>ordRow(k,d+1,true)).join(''):'')}
+function ordCard(i){const s=status(i),l=last(i);
+  return `<div class="pcard${sel.has(i.id)?' sel':''}">${ordSel?`<input type="checkbox" data-sel="${esc(i.id)}" ${sel.has(i.id)?'checked':''} aria-label="Auswählen">`:''}<button class="pcb" data-open="${esc(i.id)}"><span class="pct">${symHtml(i.image,'pthumb')}</span><span class="pcm"><b>${esc(i.name)}</b><span class="meta">${esc([i.maker,i.model].filter(Boolean).join(' · '))}</span><span class="meta mono">${esc(sn(i))}</span></span>${pill(s)}
+  <span class="pc3"><span><em>Prüfung</em>${l?fmt(l.date):'–'}</span><span><em>Nächste Fälligkeit</em>${s.due?fmt(s.due):'–'}</span><span><em>Ablauf</em>${i.expiry?fmt(i.expiry):'–'}</span></span></button></div>`}
+function ordItems(){let its=itemsAt(ordCur).filter(i=>!i.retired);
+  if(ordSt)its=its.filter(i=>grp(status(i).k)===ordSt);
+  const q=low(ordIQ.trim());if(q)its=its.filter(i=>low([i.name,i.maker,i.model,i.serial,i.tag,i.batch,i.category].join(' ')).includes(q));
+  return its.sort((a,b)=>a.name.localeCompare(b.name,'de')||String(a.serial).localeCompare(String(b.serial),'de',{numeric:true}))}
+function ordListHtml(){
+  if(!ordCur){const q=low(ordQ.trim());
+    if(q){const hits=places.filter(p=>placeShown(p.id)&&low(p.name).includes(q)).slice(0,80);
+      return hits.length?hits.map(p=>ordRow(p,0,false).replace('<span class="meta">',`<span class="meta">${esc(pathText(p.id))} · `)).join(''):'<div class="empty">Kein Ordner gefunden.</div>'}
+    return kids(null).filter(p=>placeShown(p.id)).map(p=>ordRow(p,0,true)).join('')||'<div class="empty">Noch keine Ordner.</div>'}
+  const its=ordItems();
+  return `<div class="ocount"><span>${its.length} Produkt${its.length===1?'':'e'}</span><button class="linkbtn" data-act="ordsel">${ordSel?'Fertig':'Mehrfachauswahl'}</button></div>`+(its.length?its.map(ordCard).join(''):'<div class="empty">Keine Produkte.</div>')}
+function renderOrd(listOnly){
+  const box=$('#ordview');if(!box)return;const sec=box.closest('section');
+  sec.classList.toggle('ordmode',invMode==='ordner');document.querySelectorAll('[data-invmode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.invmode===invMode));
+  if(invMode!=='ordner'){box.innerHTML='';return}
+  if(ordCur&&!placeById(ordCur))ordCur=null;
+  if(listOnly&&$('#ordlist')){$('#ordlist').innerHTML=ordListHtml();fillThumbs($('#ordlist'));return}
+  if(!ordCur){box.innerHTML=`<input type="search" id="ordq" class="osearch" placeholder="Ordner suchen" value="${esc(ordQ)}" aria-label="Ordner suchen"><div id="ordlist" class="olist">${ordListHtml()}</div>`;return}
+  const p=placeById(ordCur),ks=kids(ordCur).filter(x=>placeShown(x.id)),fk=fixedKind(ordCur);
+  box.innerHTML=`<div class="ohead" style="--c:${placeColor(ordCur)}"><button class="oback" data-ocur="${esc(p.parent_id||'')}" aria-label="Zurück">‹</button><div><h3>${fk==='modnum'?'Modul ':''}${esc(p.name)}</h3>${p.parent_id?`<span class="meta">${esc(pathText(ordCur))}</span>`:''}</div><button class="btn sm" data-place="${esc(ordCur)}" title="Ordner-Details, Etikett, Inventur, Bearbeiten">⋯</button></div>
+  ${ks.length?(ks.every(k=>fixedKind(k.id)==='person')?`<div class="pgrid">${ks.map(k=>{const n=itemsAt(k.id).length;return `<button class="pcell${n?' has':''}" data-ocur="${esc(k.id)}"><b>${esc(k.name)}</b><span>${n||'–'}</span></button>`}).join('')}</div>`:`<div class="olist">${ks.map(k=>ordRow(k,0,false)).join('')}</div>`):''}
+  <div class="otools"><input type="search" id="ordiq" placeholder="Produkt suchen" value="${esc(ordIQ)}" aria-label="Produkte in diesem Ordner suchen"><select id="ordst" aria-label="Status"><option value="">Status: alle</option>${[['ok','Einsatzbereit'],['soon','Bald fällig'],['over','Überfällig / offen'],['lock','Gesperrt / abgelaufen']].map(([k,t])=>`<option value="${k}"${ordSt===k?' selected':''}>${t}</option>`).join('')}</select></div>
+  <div id="ordlist">${ordListHtml()}</div>`;
+  fillThumbs(box)}
+function ordGo(id){ordCur=id||null;ordIQ='';ordSt='';if(ordCur)chainOf(ordCur).forEach(x=>ordTree.add(x.id));renderOrd();window.scrollTo(0,0)}
 function renderInventory(){
   $('#chips').innerHTML=FILTERS.map(([k,t])=>{const n=items.filter(i=>{const g=grp(status(i).k);return k==='alle'?g!=='ret':g===k}).length;return `<button class="chip" data-filter="${k}" aria-pressed="${filter===k}">${t} · ${n}</button>`}).join('');
   {const fp=$('#fplace'),fq=$('#fperson');
@@ -346,6 +384,7 @@ function renderInventory(){
   $('#tbl').querySelectorAll('[data-ind]').forEach(x=>x.indeterminate=true);
   if(v.some(i=>i.image&&i.image.startsWith('sb:')))fillThumbs($('#tbl'));
   renderTree();
+  renderOrd();
 }
 
 /* ---------- Codes auswerten ---------- */
@@ -2426,6 +2465,10 @@ document.addEventListener('click',e=>{
   if(d.tab){setAuthMode(d.tab)}
   else if(t.id==='forgotBtn'){setAuthMode(authMode==='forgot'?'login':'forgot')}
   else if(d.open)showItem(d.open);
+  else if(d.invmode){invMode=d.invmode;try{localStorage.setItem('pb.invmode',invMode)}catch(e){}if(invMode==='list')ordSel=false;renderOrd();renderInventory()}
+  else if(d.ocur!==undefined)ordGo(d.ocur);
+  else if(d.otog){ordTree.has(d.otog)?ordTree.delete(d.otog):ordTree.add(d.otog);renderOrd(true)}
+  else if(d.act==='ordsel'){ordSel=!ordSel;if(!ordSel){sel.clear()}renderInventory()}
   else if(d.tile)tileGo(d.tile);
   else if(d.tog){if(d.tog==='__all1')places.forEach(p=>treeOpen.add(p.id));else if(d.tog==='__all0')treeOpen.clear();else if(treeOpen.has(d.tog))treeOpen.delete(d.tog);else treeOpen.add(d.tog);saveOpen();if($('#ptree'))$('#ptree').innerHTML=adminTree()||'<p class="sub">Kein Ordner gefunden.</p>';renderTree()}
   else if(d.setcol)setPlaceColor(d.id,d.setcol);
@@ -2716,6 +2759,9 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
 });
 $('#q').addEventListener('input',e=>{query=e.target.value;renderInventory()});
 document.addEventListener('input',e=>{const t=e.target;
+  if(t.id==='ordq'){ordQ=t.value;renderOrd(true);return}
+  if(t.id==='ordiq'){ordIQ=t.value;renderOrd(true);return}
+  if(t.id==='ordst'){ordSt=t.value;renderOrd(true);return}
   if(t.id==='tk-n')takeHint();
   else if(t.id==='f-person')syncPPlace();
   else if(t.id==='f-cnt'||t.id==='f-sns')multiUpd();

@@ -370,3 +370,10 @@ Jeder Standort hat dieselbe Struktur. Name und Lage dieser Ordner sind nicht än
 - **Einsatzfahrzeuge**, **Lager**, **Seiltechnikturm**: Darunter darf der Hauptadmin eigene Unterordner anlegen, zum Beispiel Fahrzeuge oder Regale.
 
 Unter Verwaltung legt der Hauptadmin die fehlenden Ordner mit **„Ordnerstruktur an allen Standorten anlegen“** an. Vorhandene Ordner bleiben erhalten. Ordner, die nicht zur Struktur gehören, sind im Standort unten unter „Ordner bearbeiten“ aufgelistet und können dort gelöscht werden.
+
+## Ordneransicht (Test)
+
+Im Inventar oben zwischen **Produkte** (Tabelle wie bisher) und **Ordner** umschalten:
+
+- **Ordner**: alle Ordner als Baum. Mit dem Pfeil aufklappen, mit „Ordner suchen“ direkt finden. Jeder Ordner zeigt, wie viele Unterordner und Produkte er hat. Ein roter Punkt bedeutet: Darin ist etwas überfällig oder gesperrt, ein gelber: bald fällig.
+- **Ordner antippen**: oben die Unterordner (bei Modulen die Personen als Kacheln), darunter die Produkte als Karten mit Bild, Status, letzter Prüfung, nächster Fälligkeit und Ablauf. Suche und Statusfilter gelten nur für diesen Ordner. „Mehrfachauswahl“ blendet Häkchen ein und zeigt die bekannte Leiste für Sammelaktionen. „⋯“ öffnet die Ordner-Details (Etikett, Inventur, Bearbeiten).
