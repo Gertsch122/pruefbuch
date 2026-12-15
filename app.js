@@ -233,7 +233,7 @@ const PAL_N={'#2f6fed':'Blau','#16a34a':'Grün','#f97316':'Orange','#9333ea':'Li
 const colorOk=()=>!places.length||'color' in places[0];
 function placeColor(id,n=0){const p=placeById(id);if(!p||n>40)return PAL[0];if(p.color)return p.color;
   const i=kids(p.parent_id).findIndex(x=>x.id===id);if(!p.parent_id)return PAL0[Math.max(0,i)%PAL0.length];
-  const pi=Math.max(0,PAL0.indexOf(placeColor(p.parent_id,n+1)));return PAL0[(pi+1+Math.max(0,i))%PAL0.length]}
+  return placeColor(p.parent_id,n+1)} // Unterordner (Module, Kost, K1–K10 …) haben standardmäßig die Farbe ihres Standorts
 let treeOpen=new Set();try{treeOpen=new Set(JSON.parse(localStorage.getItem('pb.open')||'[]'))}catch(e){}
 const saveOpen=()=>{try{localStorage.setItem('pb.open',JSON.stringify([...treeOpen]))}catch(e){}};
 let treeQ='';
