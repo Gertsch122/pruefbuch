@@ -79,7 +79,7 @@ const pRank=p=>{if(fixedTop(p))return ORDER0.indexOf(low(p.name.trim()))-100;if(
 const kids=pid=>places.filter(p=>(p.parent_id||null)===(pid||null)).sort((a,b)=>pRank(a)-pRank(b)||sRank(a)-sRank(b)||a.name.localeCompare(b.name,'de',{numeric:true}));
 /* ---------- Feste Ordnerstruktur je Standort (gleich überall, nicht änderbar) ----------
    Standort › Module › 1…N › A1–A30 (Modul 1), B1–B30 (Modul 2), C…, D… · dazu Einsatzfahrzeuge, Lager, Seiltechnikturm */
-const KOST='Cost',KOSTN=10; // eigener Bereich je Standort (nach Module) mit den Plätzen K1–K10
+const KOST='Kost',KOSTN=10; // eigener Bereich je Standort (nach Module) mit den Plätzen K1–K10
 const STR2=['Module',KOST,'Einsatzfahrzeuge','Lager','Seiltechnikturm'],STRL='ABCD',STRP=30;
 const MODS={hq:4,haiku:4,wien:4,linz:3,graz:3,innsbruck:3,salzburg:2,klagenfurt:2,krumpendorf:2,gisingen:2,giesingen:2};
 const modCount=site=>MODS[low((site?.name||'').trim())]||0;
@@ -104,8 +104,8 @@ async function buildStructure(siteId){
     const rows=names.filter(n=>!have.has(low(n))).map(name=>({id:uuid(),parent_id:pid,name}));
     if(rows.length){const {error}=await sb.from(T_PL).insert(rows);if(error)throw error;places.push(...rows);made+=rows.length;rows.forEach(r=>have.set(low(r.name),r))}
     return names.map(n=>have.get(low(n)))};
-  {const old=places.find(x=>x.parent_id===siteId&&low(x.name.trim())==='kost'),has=places.some(x=>x.parent_id===siteId&&low(x.name.trim())===low(KOST));
-   if(old&&!has){const {error}=await sb.from(T_PL).update({name:KOST}).eq('id',old.id);if(error)throw error;old.name=KOST;made++}} // früherer Name „Kost“
+  {const old=places.find(x=>x.parent_id===siteId&&low(x.name.trim())==='cost'),has=places.some(x=>x.parent_id===siteId&&low(x.name.trim())===low(KOST));
+   if(old&&!has){const {error}=await sb.from(T_PL).update({name:KOST}).eq('id',old.id);if(error)throw error;old.name=KOST;made++}} // kurzzeitig „Cost“ geschrieben: auf „Kost“ umbenennen
   const [mod,kost]=await ensure(siteId,STR2);
   await ensure(kost.id,Array.from({length:KOSTN},(_,k)=>'K'+(k+1)));
   const nums=await ensure(mod.id,Array.from({length:N},(_,i)=>String(i+1)));
@@ -120,7 +120,7 @@ const structMissing=site=>{const N=modCount(site);if(!N)return false;const k=kid
   if(STR2.some(n=>!k.some(x=>low(x.name.trim())===low(n)))||!mod)return true;
   const ko=k.find(x=>low(x.name.trim())===low(KOST));if(!ko||kids(ko.id).filter(x=>fixedKind(x.id)==='person').length<KOSTN)return true;
   for(let i=1;i<=N;i++){const m=kids(mod.id).find(x=>x.name.trim()===String(i));if(!m||kids(m.id).length<STRP)return true}return false};
-// Plätze (A1–D30 in den Modulen, K1–K10 in Cost) eines Standorts, gruppiert für Auswahllisten
+// Plätze (A1–D30 in den Modulen, K1–K10 in Kost) eines Standorts, gruppiert für Auswahllisten
 function slotGroups(siteId){
   const site=placeById(siteId);if(!site)return [];const k=kids(siteId),out=[];
   const mod=k.find(x=>low(x.name.trim())==='module');
@@ -165,6 +165,35 @@ const hideFor=uid=>{const v=hideSet.u[uid];return v==='own'?true:v==='all'?false
 const placeShown=id=>!hideOthers||placeVisible(id);
 // Darf ich an diesem Produkt etwas ändern? (eigener Standort, ohne Ort, oder gerade zu mir unterwegs)
 const canEditItem=it=>!limited()||!it.placeId||placeAllowed(it.placeId)||(!!it.transferId&&placeAllowed(xfers.find(t=>t.id===it.transferId)?.to_place));
+/* ---------- Ortsauswahl als aufklappbarer Ordnerbaum (statt langer Auswahlliste) ----------
+   placePick(id, gewählt, {empty, extra:[[wert,text]], exclude:Set, all, attrs}) liefert ein verstecktes Feld + Knopf.
+   Beim Auswählen bekommt das Feld den Wert und löst „change“ aus, wie ein normales <select>. */
+const pkOpt={},pkOpen=new Set();let pkCur=null,pkQ='';
+function pkLabel(id){const o=pkOpt[id]||{},v=$('#'+id)?.value||'';const ex=(o.extra||[]).find(x=>x[0]===v);return ex?ex[1]:v&&placeById(v)?pathText(v):o.empty||'– wählen –'}
+function placePick(id,sel,o={}){pkOpt[id]=o;const v=sel||'';
+  const ex=(o.extra||[]).find(x=>x[0]===v),lab=ex?ex[1]:v&&placeById(v)?pathText(v):o.empty||'– wählen –';
+  return `<span class="ppk"><input type="hidden" id="${id}" value="${esc(v)}" ${o.attrs||''}><button type="button" class="ppkbtn" data-ppk="${id}"><span>${esc(lab)}</span></button></span>`}
+function pkRows(pid,d){const o=pkOpt[pkCur]||{},cur=$('#'+pkCur)?.value||'';
+  return kids(pid).filter(p=>!(o.exclude&&o.exclude.has(p.id))&&(o.all||placeVisible(p.id))).map(p=>{const ks=kids(p.id).filter(x=>!(o.exclude&&o.exclude.has(x.id))),open=pkOpen.has(p.id);
+    return `<div class="pkrow${p.id===cur?' on':''}" style="--d:${d};--c:${placeColor(p.id)}">${ks.length?`<button type="button" class="otog" data-pktog="${esc(p.id)}" aria-expanded="${open}" aria-label="${open?'Zuklappen':'Aufklappen'}"></button>`:'<span class="otog sp"></span>'}<button type="button" class="pkv" data-pkv="${esc(p.id)}"><i class="dot"></i>${fixedKind(p.id)==='modnum'?'Modul ':''}${esc(p.name)}${ks.length?`<span class="meta"> · ${ks.length}</span>`:''}</button></div>`+(open?pkRows(p.id,d+1):'')}).join('')}
+function pkList(){const o=pkOpt[pkCur]||{},q=low(pkQ.trim());
+  const top=[['',o.empty||'– wählen –'],...(o.extra||[])].filter(x=>x[1]&&(x[0]!==''||o.empty!==null));
+  if(q){const hits=places.filter(p=>!(o.exclude&&o.exclude.has(p.id))&&(o.all||placeVisible(p.id))&&low(p.name).includes(q)).slice(0,100);
+    return hits.length?hits.map(p=>`<div class="pkrow" style="--d:0;--c:${placeColor(p.id)}"><span class="otog sp"></span><button type="button" class="pkv" data-pkv="${esc(p.id)}"><i class="dot"></i>${esc(pathText(p.id))}</button></div>`).join(''):'<div class="empty">Kein Ordner gefunden.</div>'}
+  return top.map(([v,t])=>`<div class="pkrow pkx"><span class="otog sp"></span><button type="button" class="pkv" data-pkv="${esc(v)}" data-pkx="1">${esc(t)}</button></div>`).join('')+pkRows(null,0)}
+function pkOpenPicker(id){pkCur=id;pkQ='';pkOpen.clear();const v=$('#'+id)?.value;if(v&&placeById(v))chainOf(v).slice(0,-1).forEach(x=>pkOpen.add(x.id));
+  let ov=$('#pkov');if(!ov){ov=document.createElement('div');ov.id='pkov';ov.className='pkov';document.body.appendChild(ov)}
+  ov.innerHTML=`<div class="pkbox" role="dialog" aria-modal="true" aria-label="Ort wählen"><div class="pkhead"><b>Ort wählen</b><button type="button" class="btn sm" data-pkclose="1">Schließen</button></div><input type="search" id="pkq" placeholder="Ordner suchen …" aria-label="Ordner suchen"><div id="pklist" class="pklist">${pkList()}</div></div>`;
+  ov.classList.add('on');const on=ov.querySelector('.pkrow.on');if(on)on.scrollIntoView({block:'center'})}
+function pkClose(){const ov=$('#pkov');if(ov)ov.classList.remove('on');pkCur=null}
+function pkChoose(v){const id=pkCur,inp=$('#'+id);if(!inp)return pkClose();inp.value=v;const b=document.querySelector(`[data-ppk="${id}"] span`);if(b)b.textContent=pkLabel(id);pkClose();inp.dispatchEvent(new Event('change',{bubbles:true}))}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-ppk],[data-pktog],[data-pkv],[data-pkclose],#pkov');if(!t)return;
+  if(t.dataset.ppk){e.preventDefault();e.stopPropagation();return pkOpenPicker(t.dataset.ppk)}
+  if(t.dataset.pktog){e.stopPropagation();pkOpen.has(t.dataset.pktog)?pkOpen.delete(t.dataset.pktog):pkOpen.add(t.dataset.pktog);$('#pklist').innerHTML=pkList();return}
+  if(t.dataset.pkv!==undefined){e.stopPropagation();return pkChoose(t.dataset.pkv)}
+  if(t.dataset.pkclose||t.id==='pkov'&&e.target===t){e.stopPropagation();return pkClose()}},true);
+document.addEventListener('input',e=>{if(e.target.id==='pkq'){pkQ=e.target.value;$('#pklist').innerHTML=pkList()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#pkov.on')){e.stopPropagation();pkClose()}},true);
 function placeOptions(sel,exclude,all){ // eingerückte Liste aller Orte für <select>
   const out=[];const walk=(pid,d)=>kids(pid).forEach(p=>{if(exclude&&exclude.has(p.id))return;if(!all&&!placeVisible(p.id))return;out.push(`<option value="${esc(p.id)}"${p.id===sel?' selected':''}>${'\u00a0\u00a0\u00a0'.repeat(d)}${esc(p.name)}</option>`);walk(p.id,d+1)});
   walk(null,0);return out.join('')}
@@ -1276,7 +1305,7 @@ function syncPPlace(){const n=$('#f-person')?.value.trim(),s0=$('#f-pplace');if(
 const peopleAt=id=>{const S=subtree(id);return people.filter(p=>p.place_id&&S.has(p.place_id))};
 // Standort einer Person: nur die Hauptstandorte (oberste Ebene); ein früher gewählter tieferer Ort bleibt sichtbar
 const siteOptions=sel=>{const tops=kids(null),cur=sel&&placeById(sel);return tops.map(p=>`<option value="${esc(p.id)}"${p.id===sel?' selected':''}>${esc(p.name)}</option>`).join('')+(cur&&cur.parent_id?`<option value="${esc(sel)}" selected>${esc(pathText(sel))}</option>`:'')};
-const personPlaceSel=(sid,sel)=>`<select id="${sid}"><option value="">– kein Standort –</option>${siteOptions(sel||'')}</select>`;
+const personPlaceSel=(sid,sel,attrs)=>placePick(sid,sel||'',{empty:'– kein Standort –',all:true,attrs});
 async function setPersonPlace(pid,place){
   const p=personById(pid);if(!p)return false;place=place||null;if((p.place_id||null)===place)return true;
   const {error}=await sb.from(T_PE).update({place_id:place}).eq('id',pid);
@@ -1561,8 +1590,8 @@ function showPlace(id){
   <div class="ed">${colorBox(id)}</div>
   ${adm&&placeAllowed(id)&&!fixedKind(id)?`<details class="mgmt ed"><summary>Ort bearbeiten</summary>
     <form class="inrow" id="renplace" data-id="${esc(id)}"><input id="renplacename" value="${esc(p.name)}" aria-label="Neuer Name"><button class="btn sm pri">Umbenennen</button></form>
-    <label class="l">Verschieben unter<span class="inrow"><select id="mvplace"><option value="">– oberste Ebene (${esc(levelName(0))}) –</option>${placeOptions(p.parent_id,st)}</select><button class="btn sm" data-act="mvplace" data-id="${esc(id)}">Verschieben</button></span></label>
-    <label class="l">Zusammenführen mit (Produkte und Unterorte wandern dorthin, dieser Ort wird gelöscht)<span class="inrow"><select id="mgplace"><option value="">– Ziel wählen –</option>${placeOptions('',st)}</select><button class="btn sm" data-act="mgplace" data-id="${esc(id)}">Zusammenführen</button></span></label>
+    <label class="l">Verschieben unter<span class="inrow">${placePick('mvplace',p.parent_id||'',{empty:'– oberste Ebene ('+levelName(0)+') –',exclude:st})}<button class="btn sm" data-act="mvplace" data-id="${esc(id)}">Verschieben</button></span></label>
+    <label class="l">Zusammenführen mit (Produkte und Unterorte wandern dorthin, dieser Ort wird gelöscht)<span class="inrow">${placePick('mgplace','',{empty:'– Ziel wählen –',exclude:st})}<button class="btn sm" data-act="mgplace" data-id="${esc(id)}">Zusammenführen</button></span></label>
     ${canDelPlace(id)?`<button class="btn danger sm" data-act="delplace" data-id="${esc(id)}">Ort löschen …</button>`:''}
   </details>`:''}
   ${adm&&placeAllowed(id)?'</section>':''}
@@ -1572,7 +1601,7 @@ function showPerson(id){
   const p=personById(id);if(!p)return;openId=null;const its=itemsOf(id),adm=lvl()>=3;
   openPanel(`<div class="ph"><h3>${esc(p.name)}</h3><button class="btn sm" data-act="close">Schließen</button></div><div class="pb">
   <p class="sub" style="margin:0 0 10px">${p.place_id&&placeById(p.place_id)?`<button class="linkbtn" data-place="${esc(p.place_id)}">${esc(pathText(p.place_id))}</button> · `:''}Persönlich zugewiesen · ${its.length} Produkt${its.length===1?'':'e'}</p>
-  ${adm?`<label class="l" style="margin:0 0 14px">Standort der Person${personPlaceSel('pplace',p.place_id).replace('<select ','<select data-pid="'+esc(id)+'" ')}</label>`:''}
+  ${adm?`<label class="l" style="margin:0 0 14px">Standort der Person${personPlaceSel('pplace',p.place_id,'data-pid="'+esc(id)+'"')}</label>`:''}
   <div class="acts">${its.filter(groupable).length>1?`<button class="btn pri need2" data-ginsp="person:${esc(id)}">Alle prüfen (${its.filter(groupable).length})</button>`:''}<button class="btn${its.filter(groupable).length>1?'':' pri'}" data-act="handover" data-id="${esc(id)}" ${its.length?'':'disabled'}>Ausgabeprotokoll drucken</button>${adm?`<button class="btn" data-act="assignto" data-id="${esc(id)}">Produkte zuweisen</button>`:''}<button class="btn" data-act="listperson" data-id="${esc(id)}">Im Inventar zeigen</button>${adm?`<button class="btn" data-act="movetoperson" data-id="${esc(id)}">Produkte per Scan zuweisen</button>`:''}</div>
   ${its.length?panelRows(its,i=>`<div class="row srow s-${grp(status(i).k)}" style="grid-template-columns:minmax(0,1fr) auto"><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}<span class="meta">${esc(sn(i))}${setBadge(i)}</span></button>${pill(status(i))}</div>`,'pe:'+id):'<div class="empty">Keine Ausrüstung zugewiesen.</div>'}
   ${adm?`<details class="mgmt"><summary>Person bearbeiten</summary>
@@ -1598,7 +1627,7 @@ async function placeAction(act,id){
   else if(act==='delplace')delPlaceView(id);
   else if(act==='delplacego')delPlaceGo(id);
   else if(act==='addsub'){const n=prompt('Neuer Unterordner in „'+p.name+'“\n(mehrere mit Komma trennen, z. B. Turm, Lager – oder Fach 1-10):','');if(n&&n.trim()&&await createPlaces(n,id)){treeOpen.add(id);saveOpen();render();showPlace(id)}}
-  else if(act==='mvopen'){const m=document.querySelector('#panel details.mgmt');if(m){m.open=true;const s=$('#mvplace');s.scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>s.focus(),300)}}
+  else if(act==='mvopen'){const m=document.querySelector('#panel details.mgmt');if(m){m.open=true;const s=document.querySelector('[data-ppk="mvplace"]');s.scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>s.focus(),300)}}
   else if(act==='dupplace')dupPlaceView(id);
   else if(act==='subsite')dupPlaceView(id,'in');
   else if(act==='addtpl'){const r=await addTplFolders(id);if(r>0)toast(r+' Standard-Ordner ergänzt');render();showPlace(id)}
@@ -1710,7 +1739,7 @@ function delPlaceView(id){
   <p class="crumbs">${esc(pathText(id))}</p>
   ${busy.length?`<p class="note">Das geht gerade nicht: ${busy.length===1?'Eine Lieferung bzw. ein Verleih ist':busy.length+' Lieferungen bzw. Verleihe sind'} noch an diesen Ordner unterwegs. Erst bestätigen oder zurückbuchen, dann löschen.</p>`:`
   <p>${what?`Darin: <b>${esc(what)}</b>.`:'Der Ordner ist leer.'}${sub?' Die Unterordner werden mitgelöscht.':''}</p>
-  ${its.length?`<label class="l">Die Produkte kommen nach<select id="delto">${p.parent_id?'':'<option value="">– bitte wählen –</option>'}${placeOptions(p.parent_id||'',S)}</select></label>
+  ${its.length?`<label class="l">Die Produkte kommen nach${placePick('delto',p.parent_id||'',{empty:p.parent_id?null:'– bitte wählen –',exclude:S})}</label>
   <p class="hint" style="margin:6px 0 0">Prüfungen, Fotos und Verlauf der Produkte bleiben erhalten. Im Verlauf steht, wohin sie verschoben wurden.</p>`:''}
   <div class="acts" style="margin-top:20px"><button class="btn danger" data-act="delplacego" data-id="${esc(id)}">${what?'Ordner löschen und Produkte verschieben':'Ordner löschen'}</button><button class="btn" data-place="${esc(id)}">Abbrechen</button></div>`}
   </div>`);
@@ -1962,12 +1991,12 @@ function outBasket(){
     <div class="acts" style="margin-top:14px"><button class="btn pri" data-act="doissue" ${dis}>${nT} ausgeben${basket.target&&placeById(basket.target)?' an '+esc(placeById(basket.target).name):''}</button></div>`
   :m==='person'?`<h3>Persönlich zuweisen</h3>
     <label class="l">Person<select id="outpsel"><option value="">– bitte wählen –</option>${[...people].sort((a,b)=>a.name.localeCompare(b.name,'de')).map(p=>`<option value="${esc(p.id)}" ${basket.person===p.id?'selected':''}>${esc(p.name)}${p.place_id&&placeById(p.place_id)?' · '+esc(placeById(p.place_id).name):''}</option>`).join('')}<option value="__new" ${basket.person==='__new'?'selected':''}>+ Neue Person …</option></select></label>
-    ${basket.person==='__new'?`<label class="l">Name der neuen Person<input id="outpnew" autocomplete="off" value="${esc(basket.pnew||'')}"></label><label class="l">Standort der Person (optional)<select id="outpplace"><option value="">– kein Standort –</option>${siteOptions(basket.pplace||'')}</select></label>`:''}
+    ${basket.person==='__new'?`<label class="l">Name der neuen Person<input id="outpnew" autocomplete="off" value="${esc(basket.pnew||'')}"></label><label class="l">Standort der Person (optional)${personPlaceSel('outpplace',basket.pplace||'')}</label>`:''}
     ${its.some(isBulk)?'<p class="hint">Mengenartikel: Die gewählte Stückzahl wird als Einzelprodukte abgezogen und der Person zugewiesen.</p>':''}
     <div class="acts" style="margin-top:14px"><button class="btn pri" data-act="doassign" ${dis}>${nT} zuweisen${basket.person&&personById(basket.person)?' an '+esc(personName(basket.person)):''}</button></div>`
   :`<h3>Verleihen</h3>
     <label class="l">An Person / Firma<span class="sugw"><input id="outwho" value="${esc(basket.who)}" data-sug="borrower" autocomplete="off" placeholder="Name"></span></label>
-    <label class="l">An Standort (optional)<select id="outat"><option value="">– kein Standort –</option>${placeOptions(basket.at,null,true)}</select></label>
+    <label class="l">An Standort (optional)${placePick('outat',basket.at||'',{empty:'– kein Standort –',all:true})}</label>
     <label class="l">Rückgabe bis (optional)<input type="date" id="outdue" value="${esc(basket.due)}"></label>
     <label class="l">Notiz (optional)<input id="outnote" value="${esc(basket.note)}" placeholder="z. B. für Übung am Samstag"></label>
     <div class="acts" style="margin-top:14px"><button class="btn pri" data-act="doloan" ${dis}>${nT} verleihen</button></div>`}
@@ -2397,7 +2426,7 @@ async function loadAll(){
   {const tp=(st.data||[]).find(x=>x.key==='site_template')?.value;if(Array.isArray(tp))siteTpl=tp.filter(x=>typeof x==='string'&&x.trim())}
   {const hv=(st.data||[]).find(x=>x.key==='hide_other_places')?.value;hideSet=hv&&typeof hv==='object'&&!Array.isArray(hv)?{hide:hv.hide===true,u:hv.u&&typeof hv.u==='object'?{...hv.u}:{}}:{hide:hv===true,u:{}};hideOthers=hideFor(user.id)}
   const first=!loaded;loaded=true;if(first)route(location.hash.slice(1));render();
-  // Hauptadmin: fehlende Ordner der festen Struktur (Module, Cost K1–K10 …) automatisch ergänzen
+  // Hauptadmin: fehlende Ordner der festen Struktur (Module, Kost K1–K10 …) automatisch ergänzen
   if(role==='owner'&&!autoBuilt&&places.some(x=>!x.parent_id&&fixedTop(x)&&structMissing(x)))buildAllStructures();
   if(pendingCode){const c=pendingCode;pendingCode=null;try{sessionStorage.removeItem('pb.teil')}catch(e){}doScan(c);const it=findCode(c);if(it)showItem(it.id)}
   if(pendingPlace){const o=pendingPlace;pendingPlace=null;try{sessionStorage.removeItem('pb.ort')}catch(e){}if(placeById(o)){if(scanMode==='find')showPlace(o);else doScan(placeLink(o))}}

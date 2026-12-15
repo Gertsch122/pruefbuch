@@ -1,8 +1,8 @@
--- Prüfbuch PSA: Platz je Person (Modul-Platz A1–D30 oder Cost K1–K10 am Standort)
+-- Prüfbuch PSA: Platz je Person (Modul-Platz A1–D30 oder Kost K1–K10 am Standort)
 -- Einmal im Supabase SQL-Editor ausführen. Kann gefahrlos mehrfach ausgeführt werden.
 -- Voraussetzung: rollen-einladen.sql (Einladungen) und mengen-standorte.sql (Standorte je Person).
 
--- Platz = Ordner in der festen Standort-Struktur, z. B. „HQ › Module › 1 › A5“ oder „HQ › Cost › K3“
+-- Platz = Ordner in der festen Standort-Struktur, z. B. „HQ › Module › 1 › A5“ oder „HQ › Kost › K3“
 alter table public.pb_roles   add column if not exists slot uuid references public.pb_places(id) on delete set null;
 alter table public.pb_invites add column if not exists slot uuid references public.pb_places(id) on delete set null;
 

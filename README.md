@@ -389,9 +389,13 @@ Im Inventar zeigt **„Neu (14 Tage)“** alle Produkte, die in den letzten zwei
 - **Produktseite:** ganz oben „Bearbeiten“ und „Code / Seriennr. scannen“. Die Erstnutzung ist mit dem heutigen Datum vorbelegt und änderbar.
 - **Massenscan:** Mehrere gleiche Produkte können ohne Seriennummer angelegt werden. Auf der Produktseite startet „Massenscan: N ohne Seriennr.“ die Kamera (oder im Inventar mehrere auswählen → „Seriennummern scannen“). Jeder Scan (Barcode, QR oder Text) gibt dem nächsten Produkt seine Seriennummer. Es werden keine neuen Produkte angelegt.
 
-## Platz je Person und Cost
+## Platz je Person und Kost
 
-- Jeder Standort hat zusätzlich den festen Bereich **Cost** mit den Plätzen **K1–K10** (neben Module, Einsatzfahrzeuge, Lager, Seiltechnikturm). Anlegen: Verwaltung → „Ordnerstruktur an allen Standorten anlegen“.
+- Jeder Standort hat zusätzlich den festen Bereich **Kost** mit den Plätzen **K1–K10** (neben Module, Einsatzfahrzeuge, Lager, Seiltechnikturm). Anlegen: Verwaltung → „Ordnerstruktur an allen Standorten anlegen“.
 - **Team & Rechte:** Name und E-Mail stehen oben über die ganze Breite. Darunter: **Rechte**, **Standort** (alle oder ein Hauptstandort) und **Platz** (A1–D30 aus den Modulen oder K1–K10).
 - **Person einladen:** Standort und Platz lassen sich schon bei der Einladung festlegen. Sie gelten automatisch, sobald sich die Person registriert.
 - Für den Platz einmal **supabase/platz.sql** in Supabase ausführen.
+
+## Ortsauswahl als Ordnerbaum
+
+Wo ein Ort oder Platz gewählt wird, öffnet ein Knopf eine aufklappbare Ordnerstruktur. Das gilt für den Standort und Platz einer Person, für Ausgabe und Verleih, für „Verschieben“ und „Zusammenführen“ sowie für das Löschen eines Ortes. Alles ist zuerst zugeklappt. Mit dem Pfeil klappt man auf, ein Tipp auf den Namen wählt den Ort aus. Oben gibt es ein Suchfeld, z. B. „A12“ oder „K3“.

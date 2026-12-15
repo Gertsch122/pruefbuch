@@ -798,3 +798,23 @@ tr[hidden]{display:none!important}
 .sitebadge{position:absolute;top:10px;right:10px;font-size:12px}
 .sitebadge>*{font-size:12px;padding:2px 8px}
 .sitebadge b{font-size:12px;padding:2px 8px}
+
+/* Ortsauswahl als aufklappbarer Ordnerbaum */
+.ppk{display:block;flex:1;min-width:0}
+.ppkbtn{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;padding:10px 12px;border:1px solid var(--line,#ccd);border-radius:10px;background:var(--card,#fff);color:inherit;font:inherit;cursor:pointer;min-height:44px}
+.ppkbtn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ppkbtn::after{content:'▾';opacity:.6;flex:none}
+.pkov{position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center}
+.pkov.on{display:flex}
+.pkbox{background:var(--card,#fff);color:inherit;width:100%;max-width:560px;max-height:85vh;border-radius:16px 16px 0 0;display:flex;flex-direction:column;padding:12px 12px calc(12px + env(safe-area-inset-bottom));box-shadow:0 -6px 30px rgba(0,0,0,.25)}
+@media(min-width:700px){.pkov{align-items:center}.pkbox{border-radius:16px}}
+.pkhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.pkbox #pkq{width:100%;margin-bottom:8px}
+.pklist{overflow:auto;flex:1;-webkit-overflow-scrolling:touch}
+.pkrow{display:flex;align-items:center;gap:4px;padding-left:calc(var(--d)*18px);border-bottom:1px solid var(--line,#eee)}
+.pkrow.on .pkv{font-weight:700;background:color-mix(in srgb,var(--c,#2a6) 14%,transparent)}
+.pkrow.pkx .pkv{font-style:italic;opacity:.85}
+.pkv{flex:1;min-width:0;text-align:left;background:none;border:0;color:inherit;font:inherit;padding:11px 8px;cursor:pointer;display:flex;align-items:center;gap:8px;border-radius:8px}
+.pkv .dot{width:10px;height:10px;border-radius:50%;background:var(--c,#999);flex:none}
+.pkv .meta{opacity:.6;font-size:.9em}
+.pkrow .otog{align-self:stretch;min-height:42px}
