@@ -1274,7 +1274,9 @@ const ppErr=e=>/place_id/.test((e&&e.message)||'');
 // im Formular: bekannte Person gewählt -> deren Standort vorbelegen
 function syncPPlace(){const n=$('#f-person')?.value.trim(),s0=$('#f-pplace');if(!s0||!n)return;const p=people.find(x=>low(x.name)===low(n));if(p&&p.place_id&&placeById(p.place_id))s0.value=p.place_id}
 const peopleAt=id=>{const S=subtree(id);return people.filter(p=>p.place_id&&S.has(p.place_id))};
-const personPlaceSel=(sid,sel)=>`<select id="${sid}"><option value="">– kein Standort –</option>${placeOptions(sel||'',null,true)}</select>`;
+// Standort einer Person: nur die Hauptstandorte (oberste Ebene); ein früher gewählter tieferer Ort bleibt sichtbar
+const siteOptions=sel=>{const tops=kids(null),cur=sel&&placeById(sel);return tops.map(p=>`<option value="${esc(p.id)}"${p.id===sel?' selected':''}>${esc(p.name)}</option>`).join('')+(cur&&cur.parent_id?`<option value="${esc(sel)}" selected>${esc(pathText(sel))}</option>`:'')};
+const personPlaceSel=(sid,sel)=>`<select id="${sid}"><option value="">– kein Standort –</option>${siteOptions(sel||'')}</select>`;
 async function setPersonPlace(pid,place){
   const p=personById(pid);if(!p)return false;place=place||null;if((p.place_id||null)===place)return true;
   const {error}=await sb.from(T_PE).update({place_id:place}).eq('id',pid);
@@ -1298,7 +1300,7 @@ function locBlock(it){
   <div class="seg" role="group" aria-label="Ort oder Person"><button type="button" data-locmode="place" aria-pressed="${mode==='place'}">Lagerort</button><button type="button" data-locmode="person" aria-pressed="${mode==='person'}">Persönlich zugewiesen</button></div>
   <div class="locp" ${mode==='place'?'':'hidden'}>${ppHtml('f',it.placeId)}</div>
   <div class="locq" ${mode==='person'?'':'hidden'}><label class="l">Name der Person<span class="sugw"><input id="f-person" type="text" value="${esc(personName(it.personId))}" data-sug="person" autocomplete="off" placeholder="Name eingeben oder auswählen"></span></label><small class="hint">Neue Namen werden beim Speichern angelegt.</small>
-  <label class="l" style="margin-top:8px">Die Person gehört zu (Standort / Ordner)${personPlaceSel('f-pplace',personById(it.personId)?.place_id)}</label><small class="hint">Dort erscheint sie unter „Personen hier“.</small></div></fieldset>`;
+  <label class="l" style="margin-top:8px">Die Person gehört zum Standort${personPlaceSel('f-pplace',personById(it.personId)?.place_id)}</label><small class="hint">Dort erscheint sie unter „Personen hier“.</small></div></fieldset>`;
 }
 async function readLoc(){
   const box=$('#locbox');if(!box)return {placeId:null,personId:null};
@@ -1960,7 +1962,7 @@ function outBasket(){
     <div class="acts" style="margin-top:14px"><button class="btn pri" data-act="doissue" ${dis}>${nT} ausgeben${basket.target&&placeById(basket.target)?' an '+esc(placeById(basket.target).name):''}</button></div>`
   :m==='person'?`<h3>Persönlich zuweisen</h3>
     <label class="l">Person<select id="outpsel"><option value="">– bitte wählen –</option>${[...people].sort((a,b)=>a.name.localeCompare(b.name,'de')).map(p=>`<option value="${esc(p.id)}" ${basket.person===p.id?'selected':''}>${esc(p.name)}${p.place_id&&placeById(p.place_id)?' · '+esc(placeById(p.place_id).name):''}</option>`).join('')}<option value="__new" ${basket.person==='__new'?'selected':''}>+ Neue Person …</option></select></label>
-    ${basket.person==='__new'?`<label class="l">Name der neuen Person<input id="outpnew" autocomplete="off" value="${esc(basket.pnew||'')}"></label><label class="l">Standort der Person (optional)<select id="outpplace"><option value="">– kein Standort –</option>${placeOptions(basket.pplace||'',null,true)}</select></label>`:''}
+    ${basket.person==='__new'?`<label class="l">Name der neuen Person<input id="outpnew" autocomplete="off" value="${esc(basket.pnew||'')}"></label><label class="l">Standort der Person (optional)<select id="outpplace"><option value="">– kein Standort –</option>${siteOptions(basket.pplace||'')}</select></label>`:''}
     ${its.some(isBulk)?'<p class="hint">Mengenartikel: Die gewählte Stückzahl wird als Einzelprodukte abgezogen und der Person zugewiesen.</p>':''}
     <div class="acts" style="margin-top:14px"><button class="btn pri" data-act="doassign" ${dis}>${nT} zuweisen${basket.person&&personById(basket.person)?' an '+esc(personName(basket.person)):''}</button></div>`
   :`<h3>Verleihen</h3>
