@@ -365,7 +365,7 @@ Zusätzlich gibt es auf der Seite **Scannen** den Button **„Seriennummer lesen
 
 Jeder Standort hat dieselbe Struktur. Name und Lage dieser Ordner sind nicht änderbar:
 
-- **Beamte** (früher „Module“): darunter die Module 1 bis N und danach **Kost**
+- **Beamte** (früher „Module“): darunter „1. Modul“, „2. Modul“ … bis N und danach **Kost**
   - in jedem Modul die Personen-Ordner A1–A30 (Modul 1), B1–B30 (Modul 2), C1–C30 (Modul 3) und D1–D30 (Modul 4)
   - Anzahl Module: HQ und Wien 4; Linz, Graz und Innsbruck 3; Salzburg, Klagenfurt/Krumpendorf und Gisingen 2
   - **Kost** mit den Plätzen K1–K10 (bei HQ K1–K20)

@@ -86,6 +86,9 @@ const MODS={hq:4,haiku:4,wien:4,linz:3,graz:3,innsbruck:3,salzburg:2,klagenfurt:
 const KOSTX={hq:20,haiku:20}; // Standorte mit mehr Kost-Plätzen (HQ: K1–K20)
 const kostCount=site=>KOSTX[low((site?.name||'').trim())]||KOSTN;
 const modCount=site=>MODS[low((site?.name||'').trim())]||0;
+// Modul-Ordner heißen „1. Modul“, „2. Modul“ … (früher nur „1“, „2“ …); liefert die Nummer oder 0
+const modNo=name=>{const m=low(String(name||'').trim()).match(/^(\d{1,2})(\.? ?modul)?$/);return m?+m[1]:0};
+const modName=n=>n+'. Modul';
 const sRank=p=>{if(!p.parent_id)return 0;const q=placeById(p.parent_id);if(q&&!q.parent_id&&fixedTop(q)){const k=STR2.findIndex(n=>low(n)===low(p.name.trim()));return k<0?99:k}return 0};
 // Art eines festen Ordners: 'site' | 'top2' | 'modnum' | 'kost' | 'person' | null
 function fixedKind(id){
@@ -93,9 +96,9 @@ function fixedKind(id){
   if(d===1)return 'site';
   if(d===2)return STR2.some(n=>low(n)===nm(ch[1]))?'top2':null;
   if(nm(ch[1])!==low(BEAMTE))return null;
-  if(d===3){if(nm(ch[2])===low(KOST))return 'kost';const n=+nm(ch[2]);return /^\d+$/.test(nm(ch[2]))&&n>=1&&n<=modCount(ch[0])?'modnum':null}
+  if(d===3){if(nm(ch[2])===low(KOST))return 'kost';const n=modNo(ch[2].name);return n>=1&&n<=modCount(ch[0])?'modnum':null}
   if(d===4&&nm(ch[2])===low(KOST)){const m=nm(ch[3]).match(/^k(\d{1,2})$/);return m&&+m[1]>=1&&+m[1]<=kostCount(ch[0])?'person':null}
-  if(d===4&&fixedKind(ch[2].id)==='modnum'){const L=STRL[+nm(ch[2])-1].toLowerCase(),m=nm(ch[3]).match(/^([a-d])(\d{1,2})$/);return m&&m[1]===L&&+m[2]>=1&&+m[2]<=STRP?'person':null}
+  if(d===4&&fixedKind(ch[2].id)==='modnum'){const L=STRL[modNo(ch[2].name)-1].toLowerCase(),m=nm(ch[3]).match(/^([a-d])(\d{1,2})$/);return m&&m[1]===L&&+m[2]>=1&&+m[2]<=STRP?'person':null}
   return null}
 // In festen Ordnern dürfen keine eigenen Unterordner angelegt werden (außer unter Einsatzfahrzeuge, Lager, Seiltechnikturm)
 const kidsLabel=(id,d)=>{const k=fixedKind(id);return k==='site'?'Bereiche':k==='top2'&&low(placeById(id).name.trim())===low(BEAMTE)?'Module und Kost':k==='modnum'||k==='kost'?'Personen':levelName(d)};
@@ -113,7 +116,8 @@ async function buildStructure(siteId){
   {const old=at(siteId,OLDMOD);if(old&&!at(siteId,low(BEAMTE)))await upd(old,{name:BEAMTE})}
   const [mod]=await ensure(siteId,STR2);
   for(const n of [low(KOST),'cost']){const k=at(siteId,n);if(k&&!at(mod.id,low(KOST)))await upd(k,{parent_id:mod.id,name:KOST})}
-  const nums=await ensure(mod.id,Array.from({length:N},(_,i)=>String(i+1)));
+  for(const x of places.filter(x=>x.parent_id===mod.id)){const n=modNo(x.name);if(n>=1&&n<=N&&x.name.trim()!==modName(n)&&!at(mod.id,low(modName(n))))await upd(x,{name:modName(n)})} // „1“ → „1. Modul“
+  const nums=await ensure(mod.id,Array.from({length:N},(_,i)=>modName(i+1)));
   const [kost]=await ensure(mod.id,[KOST]);
   await ensure(kost.id,Array.from({length:kostCount(site)},(_,k)=>'K'+(k+1)));
   for(let i=0;i<N;i++)await ensure(nums[i].id,Array.from({length:STRP},(_,k)=>STRL[i]+(k+1)));
@@ -127,12 +131,12 @@ const structMissing=site=>{const N=modCount(site);if(!N)return false;const k=kid
   if(STR2.some(n=>!k.some(x=>low(x.name.trim())===low(n)))||!mod)return true;
   if(k.some(x=>[OLDMOD,low(KOST),'cost'].includes(low(x.name.trim()))))return true;
   const ko=kids(mod.id).find(x=>low(x.name.trim())===low(KOST));if(!ko||kids(ko.id).filter(x=>fixedKind(x.id)==='person').length<kostCount(site))return true;
-  for(let i=1;i<=N;i++){const m=kids(mod.id).find(x=>x.name.trim()===String(i));if(!m||kids(m.id).length<STRP)return true}return false};
+  for(let i=1;i<=N;i++){const m=kids(mod.id).find(x=>x.name.trim()===modName(i));if(!m||kids(m.id).length<STRP)return true}return false};
 // Plätze (A1–D30 in den Modulen, K1–K10 in Kost) eines Standorts, gruppiert für Auswahllisten
 function slotGroups(siteId){
   const site=placeById(siteId);if(!site)return [];const k=kids(siteId),out=[];
   const mod=k.find(x=>low(x.name.trim())===low(BEAMTE));
-  if(mod)kids(mod.id).filter(m=>fixedKind(m.id)==='modnum').forEach(m=>out.push({label:'Modul '+m.name,slots:kids(m.id).filter(x=>fixedKind(x.id)==='person')}));
+  if(mod)kids(mod.id).filter(m=>fixedKind(m.id)==='modnum').forEach(m=>out.push({label:modName(modNo(m.name)),slots:kids(m.id).filter(x=>fixedKind(x.id)==='person')}));
   const ko=mod&&kids(mod.id).find(x=>low(x.name.trim())===low(KOST));if(ko)out.push({label:KOST,slots:kids(ko.id).filter(x=>fixedKind(x.id)==='person')});
   return out.filter(g=>g.slots.length)}
 const slotSites=()=>kids(null).filter(p=>fixedTop(p)&&modCount(p));
@@ -183,7 +187,7 @@ function placePick(id,sel,o={}){pkOpt[id]=o;const v=sel||'';
   return `<span class="ppk"><input type="hidden" id="${id}" value="${esc(v)}" ${o.attrs||''}><button type="button" class="ppkbtn" data-ppk="${id}"><span>${esc(lab)}</span></button></span>`}
 function pkRows(pid,d){const o=pkOpt[pkCur]||{},cur=$('#'+pkCur)?.value||'';
   return kids(pid).filter(p=>!(o.exclude&&o.exclude.has(p.id))&&(o.all||placeVisible(p.id))).map(p=>{const ks=kids(p.id).filter(x=>!(o.exclude&&o.exclude.has(x.id))),open=pkOpen.has(p.id);
-    return `<div class="pkrow${p.id===cur?' on':''}" style="--d:${d};--c:${placeColor(p.id)}">${ks.length?`<button type="button" class="otog" data-pktog="${esc(p.id)}" aria-expanded="${open}" aria-label="${open?'Zuklappen':'Aufklappen'}"></button>`:'<span class="otog sp"></span>'}<button type="button" class="pkv" data-pkv="${esc(p.id)}"><i class="dot"></i>${fixedKind(p.id)==='modnum'?'Modul ':''}${esc(p.name)}${ks.length?`<span class="meta"> · ${ks.length}</span>`:''}</button></div>`+(open?pkRows(p.id,d+1):'')}).join('')}
+    return `<div class="pkrow${p.id===cur?' on':''}" style="--d:${d};--c:${placeColor(p.id)}">${ks.length?`<button type="button" class="otog" data-pktog="${esc(p.id)}" aria-expanded="${open}" aria-label="${open?'Zuklappen':'Aufklappen'}"></button>`:'<span class="otog sp"></span>'}<button type="button" class="pkv" data-pkv="${esc(p.id)}"><i class="dot"></i>${esc(p.name)}${ks.length?`<span class="meta"> · ${ks.length}</span>`:''}</button></div>`+(open?pkRows(p.id,d+1):'')}).join('')}
 function pkList(){const o=pkOpt[pkCur]||{},q=low(pkQ.trim());
   const top=[['',o.empty||'– wählen –'],...(o.extra||[])].filter(x=>x[1]&&(x[0]!==''||o.empty!==null));
   if(q){const hits=places.filter(p=>!(o.exclude&&o.exclude.has(p.id))&&(o.all||placeVisible(p.id))&&low(p.name).includes(q)).slice(0,100);
@@ -398,7 +402,7 @@ function ordStats(id){const t=subtree(id),its=items.filter(i=>!i.retired&&!i.per
   return {n:its.length,bad:its.filter(i=>['over','lock','exp'].includes(status(i).k)).length,soon:its.filter(i=>status(i).k==='soon').length}}
 function ordRow(p,d,tree){
   const ks=kids(p.id).filter(x=>placeShown(x.id)),st=ordStats(p.id),open=ordTree.has(p.id);
-  return `<div class="orow" style="--d:${d};--c:${placeColor(p.id)}">${tree&&ks.length?`<button class="otog" data-otog="${esc(p.id)}" aria-expanded="${open}" aria-label="${open?'Zuklappen':'Aufklappen'}"></button>`:'<span class="otog sp"></span>'}<button class="onm" data-ocur="${esc(p.id)}"><span class="oic">${FOLDER_SVG}</span><span><b>${fixedKind(p.id)==='modnum'?'Modul ':''}${esc(p.name)}${st.bad?'<i class="odot" title="Überfällig oder gesperrt"></i>':st.soon?'<i class="odot soon" title="Bald fällig"></i>':''}</b><span class="meta">${ks.length?ks.length+' Unterordner · ':''}${st.n} Produkt${st.n===1?'':'e'}</span></span></button></div>`
+  return `<div class="orow" style="--d:${d};--c:${placeColor(p.id)}">${tree&&ks.length?`<button class="otog" data-otog="${esc(p.id)}" aria-expanded="${open}" aria-label="${open?'Zuklappen':'Aufklappen'}"></button>`:'<span class="otog sp"></span>'}<button class="onm" data-ocur="${esc(p.id)}"><span class="oic">${FOLDER_SVG}</span><span><b>${esc(p.name)}${st.bad?'<i class="odot" title="Überfällig oder gesperrt"></i>':st.soon?'<i class="odot soon" title="Bald fällig"></i>':''}</b><span class="meta">${ks.length?ks.length+' Unterordner · ':''}${st.n} Produkt${st.n===1?'':'e'}</span></span></button></div>`
    +(tree&&open&&ks.length?ks.map(k=>ordRow(k,d+1,true)).join(''):'')}
 function ordCard(i){const s=status(i),l=last(i);
   return `<div class="pcard${sel.has(i.id)?' sel':''}">${ordSel?`<input type="checkbox" data-sel="${esc(i.id)}" ${sel.has(i.id)?'checked':''} aria-label="Auswählen">`:''}<button class="pcb" data-open="${esc(i.id)}"><span class="pct">${symHtml(itImg(i),'pthumb')}</span><span class="pcm"><b>${esc(i.name)}</b><span class="meta">${esc([i.maker,i.model].filter(Boolean).join(' · '))}</span><span class="meta mono">${esc(sn(i))}</span></span>${pill(s)}
@@ -423,7 +427,7 @@ function renderOrd(listOnly){
   if(listOnly&&$('#ordlist')){$('#ordlist').innerHTML=ordListHtml();fillThumbs($('#ordlist'));return}
   if(!ordCur){box.innerHTML=`<input type="search" id="ordq" class="osearch" placeholder="Ordner suchen" value="${esc(ordQ)}" aria-label="Ordner suchen"><div id="ordlist" class="olist">${ordListHtml()}</div>`;return}
   const p=placeById(ordCur),ks=kids(ordCur).filter(x=>placeShown(x.id)),fk=fixedKind(ordCur);
-  box.innerHTML=`<div class="ohead" style="--c:${placeColor(ordCur)}"><button class="oback" data-ocur="${esc(p.parent_id||'')}" aria-label="Zurück">‹</button><div><h3>${fk==='modnum'?'Modul ':''}${esc(p.name)}</h3>${p.parent_id?`<span class="meta">${esc(pathText(ordCur))}</span>`:''}</div><button class="btn sm" data-place="${esc(ordCur)}" title="Ordner-Details, Etikett, Inventur, Bearbeiten">⋯</button></div>
+  box.innerHTML=`<div class="ohead" style="--c:${placeColor(ordCur)}"><button class="oback" data-ocur="${esc(p.parent_id||'')}" aria-label="Zurück">‹</button><div><h3>${esc(p.name)}</h3>${p.parent_id?`<span class="meta">${esc(pathText(ordCur))}</span>`:''}</div><button class="btn sm" data-place="${esc(ordCur)}" title="Ordner-Details, Etikett, Inventur, Bearbeiten">⋯</button></div>
   ${ks.length?(ks.every(k=>fixedKind(k.id)==='person')?`<div class="pgrid">${ks.map(k=>{const n=itemsAt(k.id).length;return `<button class="pcell${n?' has':''}" data-ocur="${esc(k.id)}"><b>${esc(k.name)}</b><span>${n||'–'}</span></button>`}).join('')}</div>`:`<div class="olist">${ks.map(k=>ordRow(k,0,false)).join('')}</div>`):''}
   <div class="otools"><input type="search" id="ordiq" placeholder="Produkt suchen" value="${esc(ordIQ)}" aria-label="Produkte in diesem Ordner suchen"><select id="ordst" aria-label="Status"><option value="">Status: alle</option>${[['ok','Einsatzbereit'],['soon','Bald fällig'],['over','Überfällig / offen'],['lock','Gesperrt / abgelaufen']].map(([k,t])=>`<option value="${k}"${ordSt===k?' selected':''}>${t}</option>`).join('')}</select></div>
   <div id="ordlist">${ordListHtml()}</div>`;
@@ -1632,7 +1636,7 @@ function showPlace(id){
   openId=null;const ch=chainOf(id),d=ch.length,its=itemsAt(id),ks=kids(id),adm=lvl()>=3;
   const st=subtree(id);
   const fk=fixedKind(id),lvName=fk?{site:'Standort',top2:'Bereich',modnum:'Modul',kost:'Kost',person:'Person'}[fk]:levelName(d-1);
-  openPanel(`<div class="ph" style="box-shadow:inset 6px 0 0 ${placeColor(id)}"><h3>${fk==='modnum'?'Modul ':''}${esc(p.name)}</h3><button class="btn sm" data-act="close">Schließen</button></div><div class="pb">
+  openPanel(`<div class="ph" style="box-shadow:inset 6px 0 0 ${placeColor(id)}"><h3>${esc(p.name)}</h3><button class="btn sm" data-act="close">Schließen</button></div><div class="pb">
   <p class="crumbs">${ch.map((c,i)=>i<d-1?`<button class="nm" data-place="${esc(c.id)}">${esc(c.name)}</button> › `:`<b>${esc(c.name)}</b>`).join('')}<span class="meta"> · ${esc(lvName)}</span></p>
   ${ks.length?(ks.every(k=>fixedKind(k.id)==='person')?`<h3 class="h3s" style="margin-top:4px">Personen</h3><div class="pgrid">${ks.map(k=>{const n=itemsAt(k.id).length;return `<button class="pcell${n?' has':''}" data-place="${esc(k.id)}"><b>${esc(k.name)}</b><span>${n||'–'}</span></button>`}).join('')}</div>`:`<h3 class="h3s" style="margin-top:4px">${esc(kidsLabel(id,d))}</h3>${ks.map(k=>{const n=itemsAt(k.id).length;return `<div class="row crow" style="grid-template-columns:minmax(0,1fr) auto;--c:${placeColor(k.id)}"><button class="nm" data-place="${esc(k.id)}">${esc(k.name)}${awayBadge(k.id)}</button><span class="cnt">${n}</span></div>`}).join('')}`):''}
   ${putPlaceBox(id)}
@@ -2306,7 +2310,7 @@ function docForm(){const d=docSt;
    <fieldset class="loc"><legend>Wer übergibt (von)</legend>${placePick('ds-from',d.from,{empty:'– kein Ort / Platz –',all:true})}<label class="l">Name (optional)<input id="ds-fromname" value="${esc(d.fromName)}" autocomplete="off" placeholder="z. B. Max Huber"></label></fieldset>
    <fieldset class="loc"><legend>Wer bekommt (an)</legend>${placePick('ds-to',d.to,{empty:'– kein Ort / Platz –',all:true})}<label class="l">Name (optional)<input id="ds-toname" value="${esc(d.toName)}" autocomplete="off" placeholder="z. B. A12 oder Name"></label></fieldset>
   </div>
-  <small class="hint">Bei „von“ und „an“ ist jeder Standort und jeder Platz wählbar, z. B. HQ › Beamte › 1 › A12 oder Wien › Beamte › Kost › K3.</small>
+  <small class="hint">Bei „von“ und „an“ ist jeder Standort und jeder Platz wählbar, z. B. HQ › Beamte › 1. Modul › A12 oder Wien › Beamte › Kost › K3.</small>
   <div class="dsgrid"><label class="l">Übergabe am<input type="date" id="ds-day" value="${esc(d.day)}"></label><label class="l">Nummer (optional)<input id="ds-no" value="${esc(d.no)}" autocomplete="off"></label></div>
   <label class="l">Notiz (optional)<input id="ds-note" value="${esc(d.note)}" autocomplete="off" placeholder="z. B. für Übung, Nachschub"></label>
   <div id="dslist">${docListHtml()}</div>

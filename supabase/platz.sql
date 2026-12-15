@@ -2,7 +2,7 @@
 -- Einmal im Supabase SQL-Editor ausführen. Kann gefahrlos mehrfach ausgeführt werden.
 -- Voraussetzung: rollen-einladen.sql (Einladungen) und mengen-standorte.sql (Standorte je Person).
 
--- Platz = Ordner in der festen Standort-Struktur, z. B. „HQ › Beamte › 1 › A5“ oder „HQ › Beamte › Kost › K3“
+-- Platz = Ordner in der festen Standort-Struktur, z. B. „HQ › Beamte › 1. Modul › A5“ oder „HQ › Beamte › Kost › K3“
 alter table public.pb_roles   add column if not exists slot uuid references public.pb_places(id) on delete set null;
 alter table public.pb_invites add column if not exists slot uuid references public.pb_places(id) on delete set null;
 
