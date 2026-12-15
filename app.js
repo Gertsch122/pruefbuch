@@ -956,13 +956,14 @@ async function loadPhotos(){
   if(error){photosOk=false;photos=[];return}
   photosOk=true;photos=data;
 }
+const photoAt={};
 async function fillThumbs(root){
   root=root||document;
   const imgs=[...root.querySelectorAll('img[data-path]')];if(!imgs.length)return;
-  const need=[...new Set(imgs.map(i=>i.dataset.path).filter(p=>!photoUrls[p]))];
+  const now=Date.now(),need=[...new Set(imgs.map(i=>i.dataset.path).filter(p=>!photoUrls[p]||(photoAt[p]&&now-photoAt[p]>50*6e4)))];
   if(need.length){
     const {data,error}=await sb.storage.from(BUCKET).createSignedUrls(need,3600);
-    if(!error&&data)data.forEach(d=>{if(d.signedUrl)photoUrls[d.path]=d.signedUrl});
+    if(!error&&data)data.forEach(d=>{if(d.signedUrl){photoUrls[d.path]=d.signedUrl;photoAt[d.path]=now}});
   }
   imgs.forEach(i=>{const u=photoUrls[i.dataset.path];if(u&&i.src!==u)i.src=u});
 }
@@ -1443,7 +1444,7 @@ function renderAdmin(){
   }else{
     {const nIn=Math.max(6,levels.length+2);h=`<p class="sub">Orte lassen sich beliebig tief verschachteln. Hier nur die Beschriftung der Ebenen (optional). Ebenen ohne Namen heißen „Ebene 5“, „Ebene 6“ usw.</p><form id="levelsf" class="f" style="max-width:640px">${Array.from({length:nIn},(_,i)=>`<label class="l">Ebene ${i+1}<input id="lv${i}" data-lv="${i}" value="${esc(levels[i]||'')}" ${i<1?'required':''} placeholder="${i>=levels.length?'optional':''}"></label>`).join('')}<div class="acts w" style="grid-column:1/-1"><button class="btn pri">Speichern</button></div></form>`;}
   }
-  box.innerHTML=h;
+  box.innerHTML=h;fillThumbs(box);
 }
 /* Einladen: E-Mail, Rolle und Standorte vorab festlegen; beim ersten Anmelden gilt das automatisch */
 function inviteText(inv){return `Hallo${inv.name?' '+inv.name:''},\n\ndu bist zum Prüfbuch PSA eingeladen (Rolle: ${ROLE_T[inv.role]||inv.role}).\n\n1. Öffne ${APP_URL}\n2. Tippe auf „Registrieren“ und melde dich mit genau dieser E-Mail-Adresse an: ${inv.email}\n3. Bestätige die E-Mail, die du danach bekommst.\n\nDanach hast du sofort Zugang, ohne auf Freigabe zu warten.`}
