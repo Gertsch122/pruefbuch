@@ -79,7 +79,7 @@ const pRank=p=>{if(fixedTop(p))return ORDER0.indexOf(low(p.name.trim()))-100;if(
 const kids=pid=>places.filter(p=>(p.parent_id||null)===(pid||null)).sort((a,b)=>pRank(a)-pRank(b)||sRank(a)-sRank(b)||a.name.localeCompare(b.name,'de',{numeric:true}));
 /* ---------- Feste Ordnerstruktur je Standort (gleich überall, nicht änderbar) ----------
    Standort › Module › 1…N › A1–A30 (Modul 1), B1–B30 (Modul 2), C…, D… · dazu Einsatzfahrzeuge, Lager, Seiltechnikturm */
-const KOST='Kost',KOSTN=10; // eigener Bereich je Standort mit den Plätzen K1–K10
+const KOST='Cost',KOSTN=10; // eigener Bereich je Standort (nach Module) mit den Plätzen K1–K10
 const STR2=['Module',KOST,'Einsatzfahrzeuge','Lager','Seiltechnikturm'],STRL='ABCD',STRP=30;
 const MODS={hq:4,haiku:4,wien:4,linz:3,graz:3,innsbruck:3,salzburg:2,klagenfurt:2,krumpendorf:2,gisingen:2,giesingen:2};
 const modCount=site=>MODS[low((site?.name||'').trim())]||0;
@@ -104,20 +104,23 @@ async function buildStructure(siteId){
     const rows=names.filter(n=>!have.has(low(n))).map(name=>({id:uuid(),parent_id:pid,name}));
     if(rows.length){const {error}=await sb.from(T_PL).insert(rows);if(error)throw error;places.push(...rows);made+=rows.length;rows.forEach(r=>have.set(low(r.name),r))}
     return names.map(n=>have.get(low(n)))};
+  {const old=places.find(x=>x.parent_id===siteId&&low(x.name.trim())==='kost'),has=places.some(x=>x.parent_id===siteId&&low(x.name.trim())===low(KOST));
+   if(old&&!has){const {error}=await sb.from(T_PL).update({name:KOST}).eq('id',old.id);if(error)throw error;old.name=KOST;made++}} // früherer Name „Kost“
   const [mod,kost]=await ensure(siteId,STR2);
   await ensure(kost.id,Array.from({length:KOSTN},(_,k)=>'K'+(k+1)));
   const nums=await ensure(mod.id,Array.from({length:N},(_,i)=>String(i+1)));
   for(let i=0;i<N;i++)await ensure(nums[i].id,Array.from({length:STRP},(_,k)=>STRL[i]+(k+1)));
   return made}
+let autoBuilt=false;
 async function buildAllStructures(btn){
-  if(btn){btn.disabled=true;btn.textContent='Wird angelegt …'}
+  autoBuilt=true;if(btn){btn.disabled=true;btn.textContent='Wird angelegt …'}
   let n=0;try{for(const s of places.filter(x=>!x.parent_id&&fixedTop(x)&&modCount(x)))n+=await buildStructure(s.id)}catch(e){toast(dbErr(e));await loadAll();render();return}
   toast(n?n+' Ordner angelegt':'Alle Standorte haben die vollständige Struktur.');render()}
 const structMissing=site=>{const N=modCount(site);if(!N)return false;const k=kids(site.id),mod=k.find(x=>low(x.name.trim())==='module');
   if(STR2.some(n=>!k.some(x=>low(x.name.trim())===low(n)))||!mod)return true;
   const ko=k.find(x=>low(x.name.trim())===low(KOST));if(!ko||kids(ko.id).filter(x=>fixedKind(x.id)==='person').length<KOSTN)return true;
   for(let i=1;i<=N;i++){const m=kids(mod.id).find(x=>x.name.trim()===String(i));if(!m||kids(m.id).length<STRP)return true}return false};
-// Plätze (A1–D30 in den Modulen, K1–K10 in Kost) eines Standorts, gruppiert für Auswahllisten
+// Plätze (A1–D30 in den Modulen, K1–K10 in Cost) eines Standorts, gruppiert für Auswahllisten
 function slotGroups(siteId){
   const site=placeById(siteId);if(!site)return [];const k=kids(siteId),out=[];
   const mod=k.find(x=>low(x.name.trim())==='module');
@@ -209,7 +212,7 @@ function treeMatch(id){const q=low(treeQ.trim());if(!q)return true;return [...su
 function adminTree(pid=null,d=0){
   const ks=kids(pid).filter(p=>placeShown(p.id)&&treeMatch(p.id));if(!ks.length)return '';
   return `<ul class="ptree${d?'':' root'}">${ks.map(p=>{const sub=kids(p.id).filter(x=>placeShown(x.id)),open=!!treeQ.trim()||treeOpen.has(p.id),n=itemsAt(p.id).length,hit=treeQ.trim()&&low(p.name).includes(low(treeQ.trim()));
-    return `<li><div class="pnode${d?'':' top'}${hit?' hit':''}" style="--c:${placeColor(p.id)}">${sub.length?`<button class="tg" data-tog="${esc(p.id)}" aria-expanded="${open}" aria-label="${open?'Zuklappen':'Aufklappen'}"></button>`:'<span class="tg none"></span>'}<button class="nm" data-place="${esc(p.id)}">${esc(p.name)}</button>${awayBadge(p.id)}<span class="cnt">${n} Produkt${n===1?'':'e'}${sub.length&&!open?' · '+sub.length+' Ordner':''}</span>${lvl()>=3&&placeAllowed(p.id)?`<button class="padd2" data-act="addsub" data-id="${esc(p.id)}" title="Unterordner in „${esc(p.name)}“ anlegen" aria-label="Unterordner in ${esc(p.name)} anlegen">+</button>`:''}</div>${sub.length&&open?adminTree(p.id,d+1):''}</li>`}).join('')}</ul>`}
+    return `<li><div class="pnode${d?'':' top'}${hit?' hit':''}" style="--c:${placeColor(p.id)}">${sub.length?`<button class="tg" data-tog="${esc(p.id)}" aria-expanded="${open}" aria-label="${open?'Zuklappen':'Aufklappen'}"></button>`:'<span class="tg none"></span>'}<span class="pnm"><button class="nm" data-place="${esc(p.id)}">${esc(p.name)}</button><span class="pmeta">${awayBadge(p.id)}<span class="cnt">${n} Produkt${n===1?'':'e'}${sub.length&&!open?' · '+sub.length+' Ordner':''}</span></span></span>${lvl()>=3&&placeAllowed(p.id)?`<button class="padd2" data-act="addsub" data-id="${esc(p.id)}" title="Unterordner in „${esc(p.name)}“ anlegen" aria-label="Unterordner in ${esc(p.name)} anlegen">+</button>`:''}</div>${sub.length&&open?adminTree(p.id,d+1):''}</li>`}).join('')}</ul>`}
 function colorBox(id){const p=placeById(id);if(!p||lvl()<3||!placeAllowed(id))return '';
   if(!colorOk())return '<p class="hint">Farben wählen geht, sobald die aktuelle mengen-standorte.sql in Supabase ausgeführt wurde.</p>';
   return `<div class="colpick"><span>Farbe</span>${PAL.map(c=>`<button class="sw" style="--c:${c}" data-setcol="${c}" data-id="${esc(id)}" aria-pressed="${p.color===c}" title="${PAL_N[c]}" aria-label="${PAL_N[c]}"></button>`).join('')}<label class="btn sm colfree${p.color&&!PAL.includes(p.color)?' on':''}" title="Beliebige Farbe wählen"${p.color&&!PAL.includes(p.color)?` style="--c:${p.color}"`:''}><i></i>Eigene …<input type="color" data-colfree="${esc(id)}" value="${p.color||'#ffd600'}"></label><button class="btn sm${p.color?'':' on'}" data-setcol="auto" data-id="${esc(id)}" aria-pressed="${!p.color}">Automatisch</button></div>`}
@@ -266,7 +269,7 @@ function greetName(){const m=team.find(x=>x.user_id===user?.id);const n=(m?.name
 function renderSites(){
   const box=$('#sites');if(!box)return;if(!isNeu()){box.innerHTML='';return}
   const tops=kids(null).filter(p=>placeShown(p.id)),mine=new Set(limited()?myPlaceIds():[]);
-  box.innerHTML=tops.length?`<h2 class="sitesh">Standorte</h2><div class="sitegrid">${tops.map(p=>`<button class="site" data-place="${esc(p.id)}" style="--c:${placeColor(p.id)}"><b>${esc(p.name)}</b>${mine.has(p.id)?'<span>dein Standort</span>':''}${awayBadge(p.id)}</button>`).join('')}</div>`:'';
+  box.innerHTML=tops.length?`<h2 class="sitesh">Standorte</h2><div class="sitegrid">${tops.map(p=>`<button class="site" data-place="${esc(p.id)}" style="--c:${placeColor(p.id)}">${awayBadge(p.id)?`<span class="sitebadge">${awayBadge(p.id)}</span>`:''}<b>${esc(p.name)}</b>${mine.has(p.id)?'<span>dein Standort</span>':''}</button>`).join('')}</div>`:'';
 }
 function renderOverview(){
   const act=items.filter(i=>!i.retired), c={ok:0,soon:0,over:0,lock:0};
@@ -2392,6 +2395,8 @@ async function loadAll(){
   {const tp=(st.data||[]).find(x=>x.key==='site_template')?.value;if(Array.isArray(tp))siteTpl=tp.filter(x=>typeof x==='string'&&x.trim())}
   {const hv=(st.data||[]).find(x=>x.key==='hide_other_places')?.value;hideSet=hv&&typeof hv==='object'&&!Array.isArray(hv)?{hide:hv.hide===true,u:hv.u&&typeof hv.u==='object'?{...hv.u}:{}}:{hide:hv===true,u:{}};hideOthers=hideFor(user.id)}
   const first=!loaded;loaded=true;if(first)route(location.hash.slice(1));render();
+  // Hauptadmin: fehlende Ordner der festen Struktur (Module, Cost K1–K10 …) automatisch ergänzen
+  if(role==='owner'&&!autoBuilt&&places.some(x=>!x.parent_id&&fixedTop(x)&&structMissing(x)))buildAllStructures();
   if(pendingCode){const c=pendingCode;pendingCode=null;try{sessionStorage.removeItem('pb.teil')}catch(e){}doScan(c);const it=findCode(c);if(it)showItem(it.id)}
   if(pendingPlace){const o=pendingPlace;pendingPlace=null;try{sessionStorage.removeItem('pb.ort')}catch(e){}if(placeById(o)){if(scanMode==='find')showPlace(o);else doScan(placeLink(o))}}
 }
