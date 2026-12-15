@@ -2000,7 +2000,7 @@ const lentItems=()=>items.filter(isLent);
 const receiptsOf=itemId=>xitems.filter(x=>x.item_id===itemId).map(x=>xferById(x.transfer_id)).filter(t=>t&&t.kind==='receipt');
 const rowG='style="grid-template-columns:minmax(0,1fr) auto"';
 async function loadXfers(){
-  const [a,b,c,d]=await Promise.all([allRows(()=>sb.from(T_TR).select('*').order('created_at',{ascending:false}).order('id')),allRows(()=>sb.from(T_TI).select('*').order('id')),allRows(()=>sb.from(T_DOC).select('*').order('created_at').order('id')),sb.from(T_ST).select('*')]);
+  const [a,b,c,d]=await Promise.all([allRows(()=>sb.from(T_TR).select('*').order('created_at',{ascending:false}).order('id')),allRows(()=>sb.from(T_TI).select('*').order('transfer_id').order('item_id')),allRows(()=>sb.from(T_DOC).select('*').order('created_at').order('id')),sb.from(T_ST).select('*')]);
   staffOk=!d.error;staff=d.error?[]:(d.data||[]);
   if(a.error||b.error){xferOk=false;xfers=[];xitems=[];docs=[];return}
   xferOk=true;xitems=b.data||[];
