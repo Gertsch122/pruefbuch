@@ -107,8 +107,11 @@ const lockKids=id=>{const k=fixedKind(id);return k==='site'||k==='modnum'||k==='
 async function buildStructure(siteId){
   const site=placeById(siteId),N=modCount(site);if(!site||!N)return 0;let made=0;
   const ensure=async(pid,names)=>{const have=new Map(places.filter(x=>x.parent_id===pid).map(x=>[low(x.name.trim()),x]));
-    const rows=names.filter(n=>!have.has(low(n))).map(name=>({id:uuid(),parent_id:pid,name}));
-    if(rows.length){const {error}=await sb.from(T_PL).insert(rows);if(error)throw error;places.push(...rows);made+=rows.length;rows.forEach(r=>have.set(low(r.name),r))}
+    let rows=names.filter(n=>!have.has(low(n))).map(name=>({id:uuid(),parent_id:pid,name}));
+    if(rows.length){let {error}=await sb.from(T_PL).insert(rows);
+      if(error&&error.code==='23505'){const r=await sb.from(T_PL).select('*').eq('parent_id',pid);if(r.error)throw error;for(const x of r.data||[]){if(!places.some(y=>y.id===x.id))places.push(x);have.set(low(x.name.trim()),places.find(y=>y.id===x.id))}
+        rows=rows.filter(x=>!have.has(low(x.name)));error=rows.length?(await sb.from(T_PL).insert(rows)).error:null}
+      if(error)throw error;places.push(...rows);made+=rows.length;rows.forEach(r=>have.set(low(r.name),r))}
     return names.map(n=>have.get(low(n)))};
   const upd=async(x,patch)=>{const {error}=await sb.from(T_PL).update(patch).eq('id',x.id);if(error)throw error;Object.assign(x,patch);made++};
   const at=(pid,n)=>places.find(x=>x.parent_id===pid&&low(x.name.trim())===n);
@@ -439,7 +442,7 @@ let actMoves=null,actAt=0,actBusy=false;
 async function loadActivity(force){
   if(actBusy||(!force&&actMoves&&Date.now()-actAt<30000))return;actBusy=true;
   const from=new Date(Date.now()-14*864e5).toISOString();
-  const {data,error}=await sb.from(T_MV).select('*').gte('at',from).order('at',{ascending:false}).limit(3000);
+  const {data,error}=await allRows(()=>sb.from(T_MV).select('*').gte('at',from).order('at',{ascending:false}).order('id'));
   actBusy=false;actAt=Date.now();actMoves=error?[]:(data||[]);if(invMode==='neu')renderOrd();
 }
 function actKind(m){const f=m.from_text||'',t=m.to_text||'';
@@ -962,7 +965,7 @@ let photos=[], photoUrls={}, photosOk=true, pendFiles={edit:[],insp:[]};
 const itemPhotos=id=>photos.filter(p=>p.item_id===id);
 const myName=()=>user?.user_metadata?.name||user?.email||'';
 async function loadPhotos(){
-  const {data,error}=await sb.from(T_PH).select('*').order('created_at',{ascending:false});
+  const {data,error}=await allRows(()=>sb.from(T_PH).select('*').order('created_at',{ascending:false}).order('id'));
   if(error){photosOk=false;photos=[];return}
   photosOk=true;photos=data;
 }
@@ -1997,7 +2000,7 @@ const lentItems=()=>items.filter(isLent);
 const receiptsOf=itemId=>xitems.filter(x=>x.item_id===itemId).map(x=>xferById(x.transfer_id)).filter(t=>t&&t.kind==='receipt');
 const rowG='style="grid-template-columns:minmax(0,1fr) auto"';
 async function loadXfers(){
-  const [a,b,c,d]=await Promise.all([sb.from(T_TR).select('*').order('created_at',{ascending:false}),sb.from(T_TI).select('*'),sb.from(T_DOC).select('*').order('created_at'),sb.from(T_ST).select('*')]);
+  const [a,b,c,d]=await Promise.all([allRows(()=>sb.from(T_TR).select('*').order('created_at',{ascending:false}).order('id')),allRows(()=>sb.from(T_TI).select('*').order('id')),allRows(()=>sb.from(T_DOC).select('*').order('created_at').order('id')),sb.from(T_ST).select('*')]);
   staffOk=!d.error;staff=d.error?[]:(d.data||[]);
   if(a.error||b.error){xferOk=false;xfers=[];xitems=[];docs=[];return}
   xferOk=true;xitems=b.data||[];
@@ -2492,6 +2495,8 @@ function makeZip(files){ // ohne Kompression (Fotos sind schon komprimiert)
   const end=new DataView(new ArrayBuffer(22));end.setUint32(0,0x06054b50,true);end.setUint16(8,files.length,true);end.setUint16(10,files.length,true);end.setUint32(12,cdSize,true);end.setUint32(16,off,true);
   return new Blob([...parts,...cd,end.buffer],{type:'application/zip'});
 }
+// Supabase liefert je Abfrage höchstens 1000 Zeilen: alles seitenweise laden (mk() baut die Abfrage, gleichbleibend sortiert)
+async function allRows(mk,N=1000){const out=[];for(let from=0;;from+=N){const {data,error}=await mk().range(from,from+N-1);if(error)return {data:null,error};out.push(...(data||[]));if(!data||data.length<N)return {data:out,error:null}}}
 async function fetchAllRows(table){
   const out=[],N=1000;
   for(let from=0;;from+=N){const {data,error}=await sb.from(table).select('*').range(from,from+N-1);if(error)throw error;out.push(...data);if(data.length<N)return out}
@@ -2547,6 +2552,7 @@ function toast(msg,undo){$('#tmsg').textContent=msg;const b=$('#tbtn');b.hidden=
 function dbErr(e){
   if(!e)return 'Unbekannter Fehler.';
   if(/pb_items_tag_stock/.test(e.message||''))return 'Diesen Mengenartikel gibt es an diesem Ort schon. Bitte dort zubuchen oder über Umlagern buchen.';
+  if(e.code==='23505'&&/pb_places/.test(e.message||''))return 'Einen Ordner mit diesem Namen gibt es dort schon.';
   if(e.code==='23505')return 'Dieser Etikett-Code ist bereits vergeben.';
   if(/Stück da|Mengenartikel|Bestand bitte|anderer Standort|deiner Standorte/.test(e.message||''))return e.message;
   if(/Nur Admins|Nur der (Haupt|Gesamt)admin/.test(e.message||''))return e.message;
@@ -2560,7 +2566,7 @@ async function loadAll(){
   await loadRole();applyLevel();
   if(lvl()<1){showWait();return}
   $('#wait').hidden=true;$('#app').hidden=false;$('#nav').hidden=false;
-  const q=[sb.from(T_ITEMS).select('*,'+T_INSP+'(*)').order('name'),loadPhotos(),sb.from(T_PL).select('*'),sb.from(T_PE).select('*'),sb.from(T_SET).select('*'),loadXfers(),sb.from(T_UP).select('*')];
+  const q=[allRows(()=>sb.from(T_ITEMS).select('*,'+T_INSP+'(*)').order('name').order('id')),loadPhotos(),allRows(()=>sb.from(T_PL).select('*').order('id')),allRows(()=>sb.from(T_PE).select('*').order('id')),sb.from(T_SET).select('*'),loadXfers(),allRows(()=>sb.from(T_UP).select('*').order('user_id').order('place_id'))];
   q.push(isAdm()?sb.from('pb_invites').select('*').order('created_at',{ascending:false}):Promise.resolve({error:true}));
   q.push(sb.from('pb_catalog').select('*').order('name'),sb.from('pb_sets').select('*'));
   if(lvl()>=3)q.push(sb.from(T_ROLES).select('*'));
