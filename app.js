@@ -82,6 +82,8 @@ const kids=pid=>places.filter(p=>(p.parent_id||null)===(pid||null)).sort((a,b)=>
 const KOST='Kost',KOSTN=10; // eigener Bereich je Standort (nach Module) mit den Plätzen K1–K10
 const STR2=['Module',KOST,'Einsatzfahrzeuge','Lager','Seiltechnikturm'],STRL='ABCD',STRP=30;
 const MODS={hq:4,haiku:4,wien:4,linz:3,graz:3,innsbruck:3,salzburg:2,klagenfurt:2,krumpendorf:2,gisingen:2,giesingen:2};
+const KOSTX={haiku:20}; // Standorte mit mehr Kost-Plätzen (Haiku: K1–K20)
+const kostCount=site=>KOSTX[low((site?.name||'').trim())]||KOSTN;
 const modCount=site=>MODS[low((site?.name||'').trim())]||0;
 const sRank=p=>{if(!p.parent_id)return 0;const q=placeById(p.parent_id);if(q&&!q.parent_id&&fixedTop(q)){const k=STR2.findIndex(n=>low(n)===low(p.name.trim()));return k<0?99:k}return 0};
 // Art eines festen Ordners: 'site' | 'top2' | 'modnum' | 'person' | null
@@ -89,7 +91,7 @@ function fixedKind(id){
   const ch=chainOf(id),d=ch.length,nm=x=>low((x?.name||'').trim());if(!d||!fixedTop(ch[0])||!modCount(ch[0]))return null;
   if(d===1)return 'site';
   if(d===2)return STR2.some(n=>low(n)===nm(ch[1]))?'top2':null;
-  if(nm(ch[1])===low(KOST)){if(d!==3)return null;const m=nm(ch[2]).match(/^k(\d{1,2})$/);return m&&+m[1]>=1&&+m[1]<=KOSTN?'person':null}
+  if(nm(ch[1])===low(KOST)){if(d!==3)return null;const m=nm(ch[2]).match(/^k(\d{1,2})$/);return m&&+m[1]>=1&&+m[1]<=kostCount(ch[0])?'person':null}
   if(nm(ch[1])!=='module')return null;
   if(d===3){const n=+nm(ch[2]);return /^\d+$/.test(nm(ch[2]))&&n>=1&&n<=modCount(ch[0])?'modnum':null}
   if(d===4&&fixedKind(ch[2].id)==='modnum'){const L=STRL[+nm(ch[2])-1].toLowerCase(),m=nm(ch[3]).match(/^([a-d])(\d{1,2})$/);return m&&m[1]===L&&+m[2]>=1&&+m[2]<=STRP?'person':null}
@@ -107,7 +109,7 @@ async function buildStructure(siteId){
   {const old=places.find(x=>x.parent_id===siteId&&low(x.name.trim())==='cost'),has=places.some(x=>x.parent_id===siteId&&low(x.name.trim())===low(KOST));
    if(old&&!has){const {error}=await sb.from(T_PL).update({name:KOST}).eq('id',old.id);if(error)throw error;old.name=KOST;made++}} // kurzzeitig „Cost“ geschrieben: auf „Kost“ umbenennen
   const [mod,kost]=await ensure(siteId,STR2);
-  await ensure(kost.id,Array.from({length:KOSTN},(_,k)=>'K'+(k+1)));
+  await ensure(kost.id,Array.from({length:kostCount(site)},(_,k)=>'K'+(k+1)));
   const nums=await ensure(mod.id,Array.from({length:N},(_,i)=>String(i+1)));
   for(let i=0;i<N;i++)await ensure(nums[i].id,Array.from({length:STRP},(_,k)=>STRL[i]+(k+1)));
   return made}
@@ -118,7 +120,7 @@ async function buildAllStructures(btn){
   toast(n?n+' Ordner angelegt':'Alle Standorte haben die vollständige Struktur.');render()}
 const structMissing=site=>{const N=modCount(site);if(!N)return false;const k=kids(site.id),mod=k.find(x=>low(x.name.trim())==='module');
   if(STR2.some(n=>!k.some(x=>low(x.name.trim())===low(n)))||!mod)return true;
-  const ko=k.find(x=>low(x.name.trim())===low(KOST));if(!ko||kids(ko.id).filter(x=>fixedKind(x.id)==='person').length<KOSTN)return true;
+  const ko=k.find(x=>low(x.name.trim())===low(KOST));if(!ko||kids(ko.id).filter(x=>fixedKind(x.id)==='person').length<kostCount(site))return true;
   for(let i=1;i<=N;i++){const m=kids(mod.id).find(x=>x.name.trim()===String(i));if(!m||kids(m.id).length<STRP)return true}return false};
 // Plätze (A1–D30 in den Modulen, K1–K10 in Kost) eines Standorts, gruppiert für Auswahllisten
 function slotGroups(siteId){

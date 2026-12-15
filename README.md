@@ -391,7 +391,7 @@ Im Inventar zeigt **„Neu (14 Tage)“** alle Produkte, die in den letzten zwei
 
 ## Platz je Person und Kost
 
-- Jeder Standort hat zusätzlich den festen Bereich **Kost** mit den Plätzen **K1–K10** (neben Module, Einsatzfahrzeuge, Lager, Seiltechnikturm). Anlegen: Verwaltung → „Ordnerstruktur an allen Standorten anlegen“.
+- Jeder Standort hat zusätzlich den festen Bereich **Kost** mit den Plätzen **K1–K10** (bei Haiku **K1–K20**) (neben Module, Einsatzfahrzeuge, Lager, Seiltechnikturm). Anlegen: Verwaltung → „Ordnerstruktur an allen Standorten anlegen“.
 - **Team & Rechte:** Name und E-Mail stehen oben über die ganze Breite. Darunter: **Rechte**, **Standort** (alle oder ein Hauptstandort) und **Platz** (A1–D30 aus den Modulen oder K1–K10).
 - **Person einladen:** Standort und Platz lassen sich schon bei der Einladung festlegen. Sie gelten automatisch, sobald sich die Person registriert.
 - Für den Platz einmal **supabase/platz.sql** in Supabase ausführen.
