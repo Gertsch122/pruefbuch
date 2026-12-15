@@ -36,7 +36,7 @@ function applyEdit(){editMode=role==='owner';document.body.classList.toggle('edi
 const T_PL='pb_places', T_PE='pb_people', T_ROLES='pb_roles', T_SET='pb_settings', T_MV='pb_moves', T_UP='pb_user_places';
 
 /* ---------- Datenzuordnung ---------- */
-const fromRow=r=>({id:r.id,name:r.name,maker:r.maker||'',model:r.model||'',serial:r.serial,tag:r.tag,batch:r.batch||'',category:r.category||'Sonstiges',location:r.location||'',assignee:r.assignee||'',firstUse:r.first_use||'',expiry:r.expiry||'',interval:r.interval_months||12,notes:r.notes||'',retired:!!r.retired,made:r.made||'',life:r.life_years??null,lifeFrom:r.life_from==='use'?'use':'made',manual:r.manual_url||'',placeId:r.place_id||null,personId:r.person_id||null,transferId:r.transfer_id||null,image:r.image_url||'',qty:r.qty??null,catalogId:r.catalog_id||null,setId:r.set_id||null,createdAt:r.created_at||new Date().toISOString(),createdBy:r.created_by||null,
+const fromRow=r=>({id:r.id,name:r.name,maker:r.maker||'',model:r.model||'',serial:r.serial,tag:r.tag,batch:r.batch||'',category:r.category||'Sonstiges',location:r.location||'',assignee:r.assignee||'',firstUse:r.first_use||'',expiry:r.expiry||'',interval:r.interval_months||12,notes:r.notes||'',retired:!!r.retired,made:r.made||'',life:r.life_years??null,lifeFrom:r.life_from==='use'?'use':'made',manual:r.manual_url||'',placeId:r.place_id||null,personId:r.person_id||null,transferId:r.transfer_id||null,image:r.image_url||'',qty:r.qty??null,catalogId:r.catalog_id||null,setId:r.set_id||null,createdAt:r.created_at||new Date().toISOString(),createdBy:r.created_by||null,sortedAt:r.sorted_at||null,
   inspections:(r[T_INSP]||[]).map(x=>({id:x.id,date:x.date,result:x.result,by:x.inspector,notes:x.notes||'',checks:x.checks||{}}))});
 const toRow=it=>({id:it.id,name:it.name,maker:it.maker||'',model:it.model||'',serial:it.serial,tag:it.tag||it.serial,batch:it.batch||'',category:it.category||'Sonstiges',place_id:it.placeId||null,person_id:it.personId||null,first_use:it.firstUse||null,expiry:it.expiry||null,interval_months:+it.interval||12,notes:it.notes||'',retired:!!it.retired,made:it.made||null,life_years:it.life??null,life_from:it.lifeFrom==='use'?'use':'made',manual_url:it.manual||'',image_url:it.image||'',qty:it.qty??null,catalog_id:it.catalogId||null,set_id:it.setId||null});
 const LIFE_COLS=['made','life_years','manual_url'];let lifeOk=true,qtyOk=true,lfOk=true;
@@ -2375,7 +2375,7 @@ function transitCard(t){
 async function doReceive(tid,ids){
   const {data,error}=await sb.rpc('pb_issue_receive',{t:tid,ids:ids||null});
   if(error){toast(xErr(error));return false}
-  const t=xferById(tid);toast((data===1?'1 Produkt':data+' Produkte')+' angekommen und in '+(t?.to_place?pathText(t.to_place):'Ziel')+' gebucht'+(t?.to_place&&kids(t.to_place).length?'. Jetzt einräumen: Lagerort wählen.':''));await loadAll();return true;
+  const t=xferById(tid);toast((data===1?'1 Produkt':data+' Produkte')+' angekommen und in '+(t?.to_place?pathText(t.to_place):'Ziel')+' gebucht'+(t?.to_place&&kids(t.to_place).length?'. Jetzt einräumen (direkt dort oder in einen Unterordner).':''));await loadAll();return true;
 }
 async function doCancelIssue(tid,ids){
   const {data,error}=await sb.rpc('pb_issue_cancel',{t:tid,ids:ids||null});
@@ -2391,11 +2391,13 @@ function rcvScan(code){
   doReceive(t.id,[it.id]);
 }
 /* Einräumen: angekommene Produkte am Standort auf Unterorte verteilen */
-function arrivedAt(i){let best=null;for(const x of xitems){if(x.item_id!==i.id||x.outcome!=='received'||!x.back_at)continue;const t=xferById(x.transfer_id);if(!t||t.kind!=='issue')continue;if(!best||x.back_at>best.x.back_at)best={x,t}}return best?best.t.to_place:null}
-const isUnsorted=i=>!!i&&!i.retired&&!i.transferId&&!!i.placeId&&!i.personId&&kids(i.placeId).length>0&&arrivedAt(i)===i.placeId;
+function arrivedAt(i){return arrival(i)?.to??null}
+function arrival(i){let best=null;for(const x of xitems){if(x.item_id!==i.id||x.outcome!=='received'||!x.back_at)continue;const t=xferById(x.transfer_id);if(!t||t.kind!=='issue')continue;if(!best||x.back_at>best.x.back_at)best={x,t}}return best?{to:best.t.to_place,at:best.x.back_at}:null}
+const isUnsorted=i=>{if(!i||i.retired||i.transferId||!i.placeId||i.personId||!kids(i.placeId).length)return false;const a=arrival(i);return !!a&&a.to===i.placeId&&!(i.sortedAt&&new Date(i.sortedAt)>=new Date(a.at))};
 const canPutAway=i=>(lvl()>=3&&placeAllowed(i.placeId))||(lvl()>=2&&canReceive({to_place:i.placeId}));
 const unsortedItems=()=>items.filter(isUnsorted);
-function subOptions(id){const out=[];const walk=(pid,d)=>kids(pid).forEach(p=>{out.push(`<option value="${esc(p.id)}">${'\u00a0\u00a0\u00a0'.repeat(d)}${esc(p.name)}</option>`);walk(p.id,d+1)});walk(id,0);return out.join('')}
+function putOptions(id){return `<option value="${esc(id)}" selected>${esc(placeById(id)?.name||'hier')} (direkt hier)</option>`+subOptions(id,1)}
+function subOptions(id,d0=0){const out=[];const walk=(pid,d)=>kids(pid).forEach(p=>{out.push(`<option value="${esc(p.id)}">${'\u00a0\u00a0\u00a0'.repeat(d)}${esc(p.name)}</option>`);walk(p.id,d+1)});walk(id,d0);return out.join('')}
 function unsortedNote(){
   const by={};unsortedItems().filter(canPutAway).forEach(i=>(by[i.placeId]=by[i.placeId]||[]).push(i));
   return Object.entries(by).map(([pid,arr])=>`<div class="note"><b>${arr.length===1?'1 Produkt':arr.length+' Produkte'} in ${esc(pathText(pid))} angekommen, noch einzuräumen.</b><button class="btn sm pri" data-place="${esc(pid)}">Einräumen</button></div>`).join('');
@@ -2403,20 +2405,21 @@ function unsortedNote(){
 function putBox(it){
   if(!isUnsorted(it))return '';
   if(!canPutAway(it))return `<p class="meta">In ${esc(pathText(it.placeId))} angekommen, noch nicht eingeräumt.</p>`;
-  return `<div class="note putbox"><b>In ${esc(pathText(it.placeId))} angekommen – wohin genau?</b><span class="inrow"><select id="put1" aria-label="Lagerort"><option value="">– Lagerort wählen –</option>${subOptions(it.placeId)}</select><button class="btn sm pri" data-act="putone" data-id="${esc(it.id)}">Einräumen</button></span></div>`;
+  return `<div class="note putbox"><b>In ${esc(pathText(it.placeId))} angekommen – wohin genau?</b><span class="inrow"><select id="put1" aria-label="Lagerort">${putOptions(it.placeId)}</select><button class="btn sm pri" data-act="putone" data-id="${esc(it.id)}">Einräumen</button></span></div>`;
 }
 function putPlaceBox(id){
   const arr=unsortedItems().filter(i=>i.placeId===id).sort((a,b)=>a.name.localeCompare(b.name,'de'));if(!arr.length)return '';
   const can=arr.some(canPutAway);
   return `<div class="putplace"><h3 class="h3s">Angekommen, noch einzuräumen (${arr.length})</h3>
-  ${can?'<p class="sub" style="margin:0 0 8px">Produkte ankreuzen, Lagerort wählen, „Einräumen“. Bis dahin liegen sie hier direkt im Standort und sind für alle so zu sehen.</p>':`<p class="sub">Einräumen dürfen: ${esc(receiverText({to_place:id}))}</p>`}
+  ${can?'<p class="sub" style="margin:0 0 8px">Produkte ankreuzen und „Einräumen“: Sie bleiben dann direkt hier. Oder unten einen Unterordner wählen.</p>':`<p class="sub">Einräumen dürfen: ${esc(receiverText({to_place:id}))}</p>`}
   ${arr.map(i=>`<label class="row putrow" style="grid-template-columns:auto minmax(0,1fr)">${can&&canPutAway(i)?`<input type="checkbox" class="putchk" value="${esc(i.id)}" checked>`:'<span></span>'}<span><b>${esc(i.name)}</b> <span class="meta">${esc(sn(i))}</span></span></label>`).join('')}
-  ${can?`<span class="inrow" style="margin-top:10px"><select id="putto" aria-label="Lagerort"><option value="">– Lagerort wählen –</option>${subOptions(id)}</select><button class="btn sm pri" data-act="putaway" data-id="${esc(id)}">Einräumen</button></span>`:''}</div>`;
+  ${can?`<span class="inrow" style="margin-top:10px"><select id="putto" aria-label="Lagerort">${putOptions(id)}</select><button class="btn sm pri" data-act="putaway" data-id="${esc(id)}">Einräumen</button></span>`:''}</div>`;
 }
 async function doPutAway(ids,target,back){
   if(!ids.length)return toast('Bitte Produkte ankreuzen.');if(!target)return toast('Bitte einen Lagerort wählen.');
   const {data,error}=await sb.rpc('pb_put_away',{ids,target});
-  if(error){if(/pb_put_away/.test(error.message||'')&&/not find|does not exist|schema cache/i.test(error.message||''))return toast('Noch nicht eingerichtet: bitte mengen-standorte.sql in Supabase erneut ausführen.');return toast(xErr(error))}
+  if(error){if(/sorted_at/.test(error.message||''))return toast('Noch nicht eingerichtet: bitte einraeumen.sql in Supabase ausführen.');if(/pb_put_away/.test(error.message||'')&&/not find|does not exist|schema cache/i.test(error.message||''))return toast('Noch nicht eingerichtet: bitte mengen-standorte.sql in Supabase erneut ausführen.');return toast(xErr(error))}
+  if(!data&&ids.every(id=>items.find(i=>i.id===id)?.placeId===target))return toast('Direkt hier einräumen geht erst nach einem Schritt in Supabase: bitte einraeumen.sql ausführen.');
   toast((data===1?'1 Produkt':data+' Produkte')+' eingeräumt in '+pathText(target));await loadAll();if(back)back();
 }
 /* Zuständige je Standort (im Ort-Panel) */

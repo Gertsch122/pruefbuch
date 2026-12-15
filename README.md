@@ -415,3 +415,8 @@ Unter Ausgabe gibt es oben den Knopf „Ausgabeschein erstellen“. Auch „Ausg
 - Mehrere gleiche Produkte mit derselben Aktivität stehen in einer Zeile. Ein Tipp darauf öffnet die Liste.
 - Die Produktliste ist nach den Kategorien des Produktkatalogs sortiert, mit Zwischenüberschriften.
 - Hat ein Produkt kein eigenes Bild, wird das Bild aus dem Produktkatalog gezeigt. Das gilt auch in Ordnern und bei Personen.
+
+## Einräumen direkt in den Standort
+
+Beim Einräumen angekommener Produkte ist der Ort selbst schon vorausgewählt, z. B. „Alpinlager (direkt hier)“. Ein Tipp auf „Einräumen“ genügt. Wer es genauer will, wählt darunter einen Unterordner.
+Dafür einmal `supabase/einraeumen.sql` im Supabase SQL Editor ausführen (neue Spalte `sorted_at`, angepasstes `pb_put_away`).
