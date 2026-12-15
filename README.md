@@ -365,8 +365,11 @@ Zusätzlich gibt es auf der Seite **Scannen** den Button **„Seriennummer lesen
 
 Jeder Standort hat dieselbe Struktur. Name und Lage dieser Ordner sind nicht änderbar:
 
-- **Module**: darunter 1 bis N, in jedem Modul die Personen-Ordner A1–A30 (Modul 1), B1–B30 (Modul 2), C1–C30 (Modul 3) und D1–D30 (Modul 4)
+- **Beamte** (früher „Module“): darunter die Module 1 bis N und danach **Kost**
+  - in jedem Modul die Personen-Ordner A1–A30 (Modul 1), B1–B30 (Modul 2), C1–C30 (Modul 3) und D1–D30 (Modul 4)
   - Anzahl Module: HQ und Wien 4; Linz, Graz und Innsbruck 3; Salzburg, Klagenfurt/Krumpendorf und Gisingen 2
+  - **Kost** mit den Plätzen K1–K10 (bei HQ K1–K20)
+  - Bestehende Standorte stellt die App beim Öffnen durch den Hauptadmin selbst um: „Module“ wird zu „Beamte“, und „Kost“ wandert in „Beamte“. Die Ordner bleiben dieselben, also bleiben Produkte und Plätze erhalten.
 - **Einsatzfahrzeuge**, **Lager**, **Seiltechnikturm**: Darunter darf der Hauptadmin eigene Unterordner anlegen, zum Beispiel Fahrzeuge oder Regale.
 
 Unter Verwaltung legt der Hauptadmin die fehlenden Ordner mit **„Ordnerstruktur an allen Standorten anlegen“** an. Vorhandene Ordner bleiben erhalten. Ordner, die nicht zur Struktur gehören, sind im Standort unten unter „Ordner bearbeiten“ aufgelistet und können dort gelöscht werden.
@@ -391,7 +394,7 @@ Im Inventar zeigt **„Neu (14 Tage)“** alle Produkte, die in den letzten zwei
 
 ## Platz je Person und Kost
 
-- Jeder Standort hat zusätzlich den festen Bereich **Kost** mit den Plätzen **K1–K10** (bei HQ **K1–K20**) (neben Module, Einsatzfahrzeuge, Lager, Seiltechnikturm). Anlegen: Verwaltung → „Ordnerstruktur an allen Standorten anlegen“.
+- Jeder Standort hat unter **Beamte** nach den Modulen den Ordner **Kost** mit den Plätzen **K1–K10** (bei HQ **K1–K20**). Anlegen: Verwaltung → „Ordnerstruktur an allen Standorten anlegen“.
 - **Team & Rechte:** Name und E-Mail stehen oben über die ganze Breite. Darunter: **Rechte**, **Standort** (alle oder ein Hauptstandort) und **Platz** (A1–D30 aus den Modulen oder K1–K10).
 - **Person einladen:** Standort und Platz lassen sich schon bei der Einladung festlegen. Sie gelten automatisch, sobald sich die Person registriert.
 - Für den Platz einmal **supabase/platz.sql** in Supabase ausführen.

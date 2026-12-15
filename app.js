@@ -67,7 +67,7 @@ const maxDepth=()=>30; // beliebig viele Ebenen (Sicherheitsgrenze wie in der Da
 const levelName=i=>String(levels[i]||'').trim()||('Ebene '+(i+1));
 const placeById=id=>places.find(p=>p.id===id)||null;
 // Reihenfolge der Standorte (Einstellung „place_order“: Liste von Ort-IDs). Ohne Einstellung: HQ, Wien, Graz, Linz, Innsbruck, dann alphabetisch
-let siteTpl=['Module','Einsatzfahrzeuge','Seiltechnikturm','Lager']; // Standard-Ordner für jeden neuen Standort (Einstellung „site_template“)
+let siteTpl=['Beamte','Einsatzfahrzeuge','Seiltechnikturm','Lager']; // Standard-Ordner für jeden neuen Standort (Einstellung „site_template“)
 async function addTplFolders(pid){ // fehlende Standard-Ordner im Standort ergänzen (Ebene für Ebene, wie createPlaces)
   const have=new Set(kids(pid).map(x=>low(x.name))),rows=siteTpl.filter(n=>!have.has(low(n))).map(name=>({id:uuid(),parent_id:pid,name}));
   if(!rows.length)return 0;const {error}=await sb.from(T_PL).insert(rows);if(error){toast(dbErr(error));return -1}
@@ -78,27 +78,28 @@ const fixedTop=p=>!!p&&!p.parent_id&&ORDER0.includes(low(p.name.trim()));
 const pRank=p=>{if(fixedTop(p))return ORDER0.indexOf(low(p.name.trim()))-100;if(placeOrder){const k=placeOrder.indexOf(p.id);return k<0?1e6:k}return 1e6};
 const kids=pid=>places.filter(p=>(p.parent_id||null)===(pid||null)).sort((a,b)=>pRank(a)-pRank(b)||sRank(a)-sRank(b)||a.name.localeCompare(b.name,'de',{numeric:true}));
 /* ---------- Feste Ordnerstruktur je Standort (gleich überall, nicht änderbar) ----------
-   Standort › Module › 1…N › A1–A30 (Modul 1), B1–B30 (Modul 2), C…, D… · dazu Einsatzfahrzeuge, Lager, Seiltechnikturm */
-const KOST='Kost',KOSTN=10; // eigener Bereich je Standort (nach Module) mit den Plätzen K1–K10
-const STR2=['Module',KOST,'Einsatzfahrzeuge','Lager','Seiltechnikturm'],STRL='ABCD',STRP=30;
+   Standort › Beamte › 1…N › A1–A30 (Modul 1), B1–B30 (Modul 2), C…, D… und Beamte › Kost › K1–K10 · dazu Einsatzfahrzeuge, Lager, Seiltechnikturm */
+const KOST='Kost',KOSTN=10; // Ordner unter Beamte (nach den Nummern) mit den Plätzen K1–K10
+const BEAMTE='Beamte',OLDMOD='module'; // früher hieß „Beamte“ „Module“ und Kost lag direkt im Standort
+const STR2=[BEAMTE,'Einsatzfahrzeuge','Lager','Seiltechnikturm'],STRL='ABCD',STRP=30;
 const MODS={hq:4,haiku:4,wien:4,linz:3,graz:3,innsbruck:3,salzburg:2,klagenfurt:2,krumpendorf:2,gisingen:2,giesingen:2};
 const KOSTX={hq:20,haiku:20}; // Standorte mit mehr Kost-Plätzen (HQ: K1–K20)
 const kostCount=site=>KOSTX[low((site?.name||'').trim())]||KOSTN;
 const modCount=site=>MODS[low((site?.name||'').trim())]||0;
 const sRank=p=>{if(!p.parent_id)return 0;const q=placeById(p.parent_id);if(q&&!q.parent_id&&fixedTop(q)){const k=STR2.findIndex(n=>low(n)===low(p.name.trim()));return k<0?99:k}return 0};
-// Art eines festen Ordners: 'site' | 'top2' | 'modnum' | 'person' | null
+// Art eines festen Ordners: 'site' | 'top2' | 'modnum' | 'kost' | 'person' | null
 function fixedKind(id){
   const ch=chainOf(id),d=ch.length,nm=x=>low((x?.name||'').trim());if(!d||!fixedTop(ch[0])||!modCount(ch[0]))return null;
   if(d===1)return 'site';
   if(d===2)return STR2.some(n=>low(n)===nm(ch[1]))?'top2':null;
-  if(nm(ch[1])===low(KOST)){if(d!==3)return null;const m=nm(ch[2]).match(/^k(\d{1,2})$/);return m&&+m[1]>=1&&+m[1]<=kostCount(ch[0])?'person':null}
-  if(nm(ch[1])!=='module')return null;
-  if(d===3){const n=+nm(ch[2]);return /^\d+$/.test(nm(ch[2]))&&n>=1&&n<=modCount(ch[0])?'modnum':null}
+  if(nm(ch[1])!==low(BEAMTE))return null;
+  if(d===3){if(nm(ch[2])===low(KOST))return 'kost';const n=+nm(ch[2]);return /^\d+$/.test(nm(ch[2]))&&n>=1&&n<=modCount(ch[0])?'modnum':null}
+  if(d===4&&nm(ch[2])===low(KOST)){const m=nm(ch[3]).match(/^k(\d{1,2})$/);return m&&+m[1]>=1&&+m[1]<=kostCount(ch[0])?'person':null}
   if(d===4&&fixedKind(ch[2].id)==='modnum'){const L=STRL[+nm(ch[2])-1].toLowerCase(),m=nm(ch[3]).match(/^([a-d])(\d{1,2})$/);return m&&m[1]===L&&+m[2]>=1&&+m[2]<=STRP?'person':null}
   return null}
 // In festen Ordnern dürfen keine eigenen Unterordner angelegt werden (außer unter Einsatzfahrzeuge, Lager, Seiltechnikturm)
-const kidsLabel=(id,d)=>{const k=fixedKind(id);return k==='site'?'Bereiche':k==='top2'&&low(placeById(id).name.trim())==='module'?'Module':k==='modnum'||(k==='top2'&&low(placeById(id).name.trim())===low(KOST))?'Personen':levelName(d)};
-const lockKids=id=>{const k=fixedKind(id);return k==='site'||k==='modnum'||k==='person'||(k==='top2'&&['module',low(KOST)].includes(low(placeById(id).name.trim())))};
+const kidsLabel=(id,d)=>{const k=fixedKind(id);return k==='site'?'Bereiche':k==='top2'&&low(placeById(id).name.trim())===low(BEAMTE)?'Module und Kost':k==='modnum'||k==='kost'?'Personen':levelName(d)};
+const lockKids=id=>{const k=fixedKind(id);return k==='site'||k==='modnum'||k==='kost'||k==='person'||(k==='top2'&&low(placeById(id).name.trim())===low(BEAMTE))};
 // fehlende Ordner der festen Struktur anlegen (Ebene für Ebene); liefert Anzahl neuer Ordner
 async function buildStructure(siteId){
   const site=placeById(siteId),N=modCount(site);if(!site||!N)return 0;let made=0;
@@ -106,11 +107,15 @@ async function buildStructure(siteId){
     const rows=names.filter(n=>!have.has(low(n))).map(name=>({id:uuid(),parent_id:pid,name}));
     if(rows.length){const {error}=await sb.from(T_PL).insert(rows);if(error)throw error;places.push(...rows);made+=rows.length;rows.forEach(r=>have.set(low(r.name),r))}
     return names.map(n=>have.get(low(n)))};
-  {const old=places.find(x=>x.parent_id===siteId&&low(x.name.trim())==='cost'),has=places.some(x=>x.parent_id===siteId&&low(x.name.trim())===low(KOST));
-   if(old&&!has){const {error}=await sb.from(T_PL).update({name:KOST}).eq('id',old.id);if(error)throw error;old.name=KOST;made++}} // kurzzeitig „Cost“ geschrieben: auf „Kost“ umbenennen
-  const [mod,kost]=await ensure(siteId,STR2);
-  await ensure(kost.id,Array.from({length:kostCount(site)},(_,k)=>'K'+(k+1)));
+  const upd=async(x,patch)=>{const {error}=await sb.from(T_PL).update(patch).eq('id',x.id);if(error)throw error;Object.assign(x,patch);made++};
+  const at=(pid,n)=>places.find(x=>x.parent_id===pid&&low(x.name.trim())===n);
+  // Umbau der alten Struktur: „Module“ → „Beamte“, „Kost“/„Cost“ vom Standort in „Beamte“ verschieben (Ordner, Produkte und Plätze bleiben erhalten)
+  {const old=at(siteId,OLDMOD);if(old&&!at(siteId,low(BEAMTE)))await upd(old,{name:BEAMTE})}
+  const [mod]=await ensure(siteId,STR2);
+  for(const n of [low(KOST),'cost']){const k=at(siteId,n);if(k&&!at(mod.id,low(KOST)))await upd(k,{parent_id:mod.id,name:KOST})}
   const nums=await ensure(mod.id,Array.from({length:N},(_,i)=>String(i+1)));
+  const [kost]=await ensure(mod.id,[KOST]);
+  await ensure(kost.id,Array.from({length:kostCount(site)},(_,k)=>'K'+(k+1)));
   for(let i=0;i<N;i++)await ensure(nums[i].id,Array.from({length:STRP},(_,k)=>STRL[i]+(k+1)));
   return made}
 let autoBuilt=false;
@@ -118,16 +123,17 @@ async function buildAllStructures(btn){
   autoBuilt=true;if(btn){btn.disabled=true;btn.textContent='Wird angelegt …'}
   let n=0;try{for(const s of places.filter(x=>!x.parent_id&&fixedTop(x)&&modCount(x)))n+=await buildStructure(s.id)}catch(e){toast(dbErr(e));await loadAll();render();return}
   toast(n?n+' Ordner angelegt':'Alle Standorte haben die vollständige Struktur.');render()}
-const structMissing=site=>{const N=modCount(site);if(!N)return false;const k=kids(site.id),mod=k.find(x=>low(x.name.trim())==='module');
+const structMissing=site=>{const N=modCount(site);if(!N)return false;const k=kids(site.id),mod=k.find(x=>low(x.name.trim())===low(BEAMTE));
   if(STR2.some(n=>!k.some(x=>low(x.name.trim())===low(n)))||!mod)return true;
-  const ko=k.find(x=>low(x.name.trim())===low(KOST));if(!ko||kids(ko.id).filter(x=>fixedKind(x.id)==='person').length<kostCount(site))return true;
+  if(k.some(x=>[OLDMOD,low(KOST),'cost'].includes(low(x.name.trim()))))return true;
+  const ko=kids(mod.id).find(x=>low(x.name.trim())===low(KOST));if(!ko||kids(ko.id).filter(x=>fixedKind(x.id)==='person').length<kostCount(site))return true;
   for(let i=1;i<=N;i++){const m=kids(mod.id).find(x=>x.name.trim()===String(i));if(!m||kids(m.id).length<STRP)return true}return false};
 // Plätze (A1–D30 in den Modulen, K1–K10 in Kost) eines Standorts, gruppiert für Auswahllisten
 function slotGroups(siteId){
   const site=placeById(siteId);if(!site)return [];const k=kids(siteId),out=[];
-  const mod=k.find(x=>low(x.name.trim())==='module');
+  const mod=k.find(x=>low(x.name.trim())===low(BEAMTE));
   if(mod)kids(mod.id).filter(m=>fixedKind(m.id)==='modnum').forEach(m=>out.push({label:'Modul '+m.name,slots:kids(m.id).filter(x=>fixedKind(x.id)==='person')}));
-  const ko=k.find(x=>low(x.name.trim())===low(KOST));if(ko)out.push({label:KOST,slots:kids(ko.id).filter(x=>fixedKind(x.id)==='person')});
+  const ko=mod&&kids(mod.id).find(x=>low(x.name.trim())===low(KOST));if(ko)out.push({label:KOST,slots:kids(ko.id).filter(x=>fixedKind(x.id)==='person')});
   return out.filter(g=>g.slots.length)}
 const slotSites=()=>kids(null).filter(p=>fixedTop(p)&&modCount(p));
 const slotName=id=>{const p=placeById(id);if(!p)return '';const ch=chainOf(id);return ch[0].name+' · '+p.name};
@@ -235,7 +241,7 @@ const PAL_N={'#2f6fed':'Blau','#16a34a':'Grün','#f97316':'Orange','#9333ea':'Li
 const colorOk=()=>!places.length||'color' in places[0];
 function placeColor(id,n=0){const p=placeById(id);if(!p||n>40)return PAL[0];if(p.color)return p.color;
   const i=kids(p.parent_id).findIndex(x=>x.id===id);if(!p.parent_id)return PAL0[Math.max(0,i)%PAL0.length];
-  return placeColor(p.parent_id,n+1)} // Unterordner (Module, Kost, K1–K10 …) haben standardmäßig die Farbe ihres Standorts
+  return placeColor(p.parent_id,n+1)} // Unterordner (Beamte, Kost, K1–K10 …) haben standardmäßig die Farbe ihres Standorts
 let treeOpen=new Set();try{treeOpen=new Set(JSON.parse(localStorage.getItem('pb.open')||'[]'))}catch(e){}
 const saveOpen=()=>{try{localStorage.setItem('pb.open',JSON.stringify([...treeOpen]))}catch(e){}};
 let treeQ='';
@@ -1414,8 +1420,8 @@ function renderAdmin(){
 
     h=`<p class="sub">Ebenen: ${levels.map((x,i)=>esc(levelName(i))).join(' › ')} › … – beliebig tief. Auf einen Ort tippen zum Anlegen von Unterordnern, Umbenennen, Verschieben, Löschen oder für das QR-Etikett.</p>
     ${limited()?`<p class="sub">Du verwaltest: <b>${esc(myPlacesText())}</b></p>`:`<form class="inrow addrow" id="addtop"><input id="addtopname" placeholder="Neuer ${esc(levelName(0))} (mehrere mit Komma)" aria-label="Name"><button class="btn pri sm">+ ${esc(levelName(0))}</button></form>`}
-    ${role==='owner'&&places.some(x=>!x.parent_id&&fixedTop(x)&&structMissing(x))?`<div class="structbox"><b>Feste Ordnerstruktur</b><p class="hint" style="margin:6px 0 10px">Module (mit Personen A1–A30, B1–B30 …), Einsatzfahrzeuge, Lager und Seiltechnikturm an jedem Standort anlegen. Vorhandenes bleibt erhalten.</p><button class="btn pri" data-act="buildall">Ordnerstruktur an allen Standorten anlegen</button></div>`:''}
-    ${!limited()?`<details class="mgmt"><summary>Standard-Ordner für neue ${esc(levelName(0))}e</summary><form class="inrow" id="tplf"><input id="tplin" value="${esc(siteTpl.join(', '))}" aria-label="Standard-Ordner" placeholder="z. B. Module, Einsatzfahrzeuge, Lager"><button class="btn sm pri">Speichern</button></form><p class="hint">Mit Komma trennen. Werden bei jedem neuen ${esc(levelName(0))} automatisch angelegt. Bei bestehenden: ${esc(levelName(0))} öffnen → „Standard-Ordner ergänzen“.</p></details><details class="mgmt"><summary>Max. Lagerdauer vor Erstnutzung</summary><form class="inrow" id="storef"><input id="storein" type="number" min="1" max="30" value="${storeY}" aria-label="Jahre" style="max-width:90px"><span>Jahre</span><button class="btn sm pri">Speichern</button></form><p class="hint">Gilt für Produkte mit „Lebensdauer zählt ab Erstnutzung“: Liegt ein Produkt länger ungenutzt im Lager, zählt die Lebensdauer ab Herstellung + diese Jahre.</p></details>`:''}
+    ${role==='owner'&&places.some(x=>!x.parent_id&&fixedTop(x)&&structMissing(x))?`<div class="structbox"><b>Feste Ordnerstruktur</b><p class="hint" style="margin:6px 0 10px">Beamte (mit den Modulen 1–4 und den Personen A1–A30, B1–B30 … sowie Kost mit K1–K10), Einsatzfahrzeuge, Lager und Seiltechnikturm an jedem Standort anlegen. Vorhandenes bleibt erhalten.</p><button class="btn pri" data-act="buildall">Ordnerstruktur an allen Standorten anlegen</button></div>`:''}
+    ${!limited()?`<details class="mgmt"><summary>Standard-Ordner für neue ${esc(levelName(0))}e</summary><form class="inrow" id="tplf"><input id="tplin" value="${esc(siteTpl.join(', '))}" aria-label="Standard-Ordner" placeholder="z. B. Beamte, Einsatzfahrzeuge, Lager"><button class="btn sm pri">Speichern</button></form><p class="hint">Mit Komma trennen. Werden bei jedem neuen ${esc(levelName(0))} automatisch angelegt. Bei bestehenden: ${esc(levelName(0))} öffnen → „Standard-Ordner ergänzen“.</p></details><details class="mgmt"><summary>Max. Lagerdauer vor Erstnutzung</summary><form class="inrow" id="storef"><input id="storein" type="number" min="1" max="30" value="${storeY}" aria-label="Jahre" style="max-width:90px"><span>Jahre</span><button class="btn sm pri">Speichern</button></form><p class="hint">Gilt für Produkte mit „Lebensdauer zählt ab Erstnutzung“: Liegt ein Produkt länger ungenutzt im Lager, zählt die Lebensdauer ab Herstellung + diese Jahre.</p></details>`:''}
     ${!limited()&&kids(null).filter(x=>!fixedTop(x)).length>1?`<details class="mgmt ordbox"${ordOpen?' open':''}><summary>Reihenfolge der ${esc(levelName(0))}e</summary>${kids(null).filter(x=>!fixedTop(x)).map((x,k,a)=>`<div class="row ordrow" style="grid-template-columns:minmax(0,1fr) auto auto"><span><b>${k+1}.</b> ${esc(x.name)}</span><button class="btn sm" data-ord="${esc(x.id)}" data-dir="-1" ${k?'':'disabled'} aria-label="nach oben">▲</button><button class="btn sm" data-ord="${esc(x.id)}" data-dir="1" ${k<a.length-1?'':'disabled'} aria-label="nach unten">▼</button></div>`).join('')}<p class="hint">Gilt für alle: Inventar, Verwaltung und alle Auswahllisten.</p></details>`:''}
     ${places.length?`<div class="treebar"><input type="search" id="treeq" placeholder="Ordner suchen …" value="${esc(treeQ)}" aria-label="Ordner suchen"><button class="btn sm" data-tog="__all1">Alle aufklappen</button><button class="btn sm" data-tog="__all0">Alle einklappen</button></div>`:''}
     <div id="ptree">${adminTree()||(places.length?'<p class="sub">Kein Ordner gefunden.</p>':'<div class="empty">Noch keine Orte angelegt.</div>')}</div>
@@ -1625,7 +1631,7 @@ function showPlace(id){
   const p=placeById(id);if(!p)return toast('Diesen Ort gibt es nicht (mehr).');
   openId=null;const ch=chainOf(id),d=ch.length,its=itemsAt(id),ks=kids(id),adm=lvl()>=3;
   const st=subtree(id);
-  const fk=fixedKind(id),lvName=fk?{site:'Standort',top2:'Bereich',modnum:'Modul',person:'Person'}[fk]:levelName(d-1);
+  const fk=fixedKind(id),lvName=fk?{site:'Standort',top2:'Bereich',modnum:'Modul',kost:'Kost',person:'Person'}[fk]:levelName(d-1);
   openPanel(`<div class="ph" style="box-shadow:inset 6px 0 0 ${placeColor(id)}"><h3>${fk==='modnum'?'Modul ':''}${esc(p.name)}</h3><button class="btn sm" data-act="close">Schließen</button></div><div class="pb">
   <p class="crumbs">${ch.map((c,i)=>i<d-1?`<button class="nm" data-place="${esc(c.id)}">${esc(c.name)}</button> › `:`<b>${esc(c.name)}</b>`).join('')}<span class="meta"> · ${esc(lvName)}</span></p>
   ${ks.length?(ks.every(k=>fixedKind(k.id)==='person')?`<h3 class="h3s" style="margin-top:4px">Personen</h3><div class="pgrid">${ks.map(k=>{const n=itemsAt(k.id).length;return `<button class="pcell${n?' has':''}" data-place="${esc(k.id)}"><b>${esc(k.name)}</b><span>${n||'–'}</span></button>`}).join('')}</div>`:`<h3 class="h3s" style="margin-top:4px">${esc(kidsLabel(id,d))}</h3>${ks.map(k=>{const n=itemsAt(k.id).length;return `<div class="row crow" style="grid-template-columns:minmax(0,1fr) auto;--c:${placeColor(k.id)}"><button class="nm" data-place="${esc(k.id)}">${esc(k.name)}${awayBadge(k.id)}</button><span class="cnt">${n}</span></div>`}).join('')}`):''}
@@ -2300,7 +2306,7 @@ function docForm(){const d=docSt;
    <fieldset class="loc"><legend>Wer übergibt (von)</legend>${placePick('ds-from',d.from,{empty:'– kein Ort / Platz –',all:true})}<label class="l">Name (optional)<input id="ds-fromname" value="${esc(d.fromName)}" autocomplete="off" placeholder="z. B. Max Huber"></label></fieldset>
    <fieldset class="loc"><legend>Wer bekommt (an)</legend>${placePick('ds-to',d.to,{empty:'– kein Ort / Platz –',all:true})}<label class="l">Name (optional)<input id="ds-toname" value="${esc(d.toName)}" autocomplete="off" placeholder="z. B. A12 oder Name"></label></fieldset>
   </div>
-  <small class="hint">Bei „von“ und „an“ ist jeder Standort und jeder Platz wählbar, z. B. HQ › Module › 1 › A12 oder Wien › Kost › K3.</small>
+  <small class="hint">Bei „von“ und „an“ ist jeder Standort und jeder Platz wählbar, z. B. HQ › Beamte › 1 › A12 oder Wien › Beamte › Kost › K3.</small>
   <div class="dsgrid"><label class="l">Übergabe am<input type="date" id="ds-day" value="${esc(d.day)}"></label><label class="l">Nummer (optional)<input id="ds-no" value="${esc(d.no)}" autocomplete="off"></label></div>
   <label class="l">Notiz (optional)<input id="ds-note" value="${esc(d.note)}" autocomplete="off" placeholder="z. B. für Übung, Nachschub"></label>
   <div id="dslist">${docListHtml()}</div>
@@ -2570,7 +2576,7 @@ async function loadAll(){
   {const hv=(st.data||[]).find(x=>x.key==='hide_other_places')?.value;hideSet=hv&&typeof hv==='object'&&!Array.isArray(hv)?{hide:hv.hide===true,u:hv.u&&typeof hv.u==='object'?{...hv.u}:{}}:{hide:hv===true,u:{}};hideOthers=hideFor(user.id)}
   const first=!loaded;loaded=true;if(first)route(location.hash.slice(1));render();
   if(invMode==='neu'&&actMoves)loadActivity(true); // Aktivitäten aktuell halten
-  // Hauptadmin: fehlende Ordner der festen Struktur (Module, Kost K1–K10 …) automatisch ergänzen
+  // Hauptadmin: fehlende Ordner der festen Struktur (Beamte, Kost K1–K10 …) automatisch ergänzen
   if(role==='owner'&&!autoBuilt&&places.some(x=>!x.parent_id&&fixedTop(x)&&structMissing(x)))buildAllStructures();
   if(pendingCode){const c=pendingCode;pendingCode=null;try{sessionStorage.removeItem('pb.teil')}catch(e){}doScan(c);const it=findCode(c);if(it)showItem(it.id)}
   if(pendingPlace){const o=pendingPlace;pendingPlace=null;try{sessionStorage.removeItem('pb.ort')}catch(e){}if(placeById(o)){if(scanMode==='find')showPlace(o);else doScan(placeLink(o))}}
