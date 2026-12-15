@@ -342,8 +342,13 @@ function visible(){
     if(personF==='__unsorted'){if(!isUnsorted(i))return false}else if(personF==='__lent'){if(!isLent(i))return false}else if(personF==='__transit'){if(!isTransit(i))return false}else if(personF==='__any'){if(!i.personId)return false}else if(personF&&i.personId!==personF)return false;
     if(catF&&low(i.category)!==low(catF))return false;
     return !q||[i.name,i.serial,i.tag,i.batch,whereText(i),lentText(i),i.category,i.maker,i.model].join(' ').toLowerCase().includes(q)})
-   .sort((a,b)=>a.name.localeCompare(b.name,'de'));
+   .sort(catSort);
 }
+// Sortierung nach den Kategorien des Produktkatalogs (Reihenfolge der Liste), dann nach Name und Seriennummer
+const catRank=c=>{const i=CATS.findIndex(x=>low(x)===low(c||''));return i<0?CATS.length:i};
+const catSort=(a,b)=>catRank(a.category)-catRank(b.category)||low(a.category||'').localeCompare(low(b.category||''),'de')||a.name.localeCompare(b.name,'de')||String(a.serial||'').localeCompare(String(b.serial||''),'de',{numeric:true});
+function invRowsByCat(v){const out=[];let cur=null,chunk=[];const flush=()=>{if(!chunk.length)return;const n=chunk.reduce((k,i)=>k+(isBulk(i)?+i.qty||0:1),0);out.push(`<tr class="cathead"><td colspan="6">${esc(chunk[0].category||'Sonstiges')}<span class="meta"> · ${n}</span></td></tr>`+invRows(chunk));chunk=[]};
+  for(const i of v){const k=low(i.category||'');if(k!==cur){flush();cur=k}chunk.push(i)}flush();return out.join('')}
 /* ---------- Gleiche Produkte zusammenfassen (eine Zeile mit Anzahl, aufklappbar) ---------- */
 // Feste Kategorien (Suchfilter: wie viele Helme, Gurte … vorhanden sind)
 const CATS=['Helme','Gurte','Abseilgeräte','Karabiner','Expressschlingen','Bandschlingen','Klemmgeräte','Seile, Leinen und Reepschnüre','Verbindungsmittel','Rucksäcke','Seilsäcke, Seiltaschen','Seilklemmen','Seilrollen mit und ohne Rücklaufsperre','Eisgeräte, Eispickel','Eisschrauben','Steigeisen','Anschlageinrichtungen','Verteilerplatten'];
@@ -366,17 +371,17 @@ function panelRows(list,rowFn,scope){
   return groupList(list.slice().sort((a,b)=>a.name.localeCompare(b.name,'de')||String(a.serial).localeCompare(String(b.serial),'de',{numeric:true}))).map(g=>{
     if(g.items.length<2)return rowFn(g.items[0]);
     const i=g.items[0],k=scope+'|'+g.k;
-    return `<details class="grp" data-gk="${esc(k)}"${openG.has(k)?' open':''}><summary class="row grow srow s-${grp(worst(g.items).k)}"><span class="nm"><span class="nmimg">${symHtml(i.image,'ithumb')}<span>${esc(i.name)}<span class="meta">${esc(grpMeta(g.items))}</span></span></span></span><span class="gright"><b class="gcnt">${pcs(g.items.length)}</b>${pill(worst(g.items))}</span></summary><div class="gsub">${g.items.map(rowFn).join('')}</div></details>`}).join('');
+    return `<details class="grp" data-gk="${esc(k)}"${openG.has(k)?' open':''}><summary class="row grow srow s-${grp(worst(g.items).k)}"><span class="nm"><span class="nmimg">${symHtml(itImg(i),'ithumb')}<span>${esc(i.name)}<span class="meta">${esc(grpMeta(g.items))}</span></span></span></span><span class="gright"><b class="gcnt">${pcs(g.items.length)}</b>${pill(worst(g.items))}</span></summary><div class="gsub">${g.items.map(rowFn).join('')}</div></details>`}).join('');
 }
 function setBadge(i){const st=i.setId&&setById(i.setId);return st?` · <span class="setb">🔗 ${esc(st.name||'Set')}</span>`:''}
 const setById=id=>sets.find(x=>x.id===id)||null;
 let invOpen=new Set();
-function invRow(i,cls,hid){const s=status(i);return `<tr class="${sel.has(i.id)?'sel':''}${cls?' '+cls:''}"${hid?' hidden':''}><td data-l="Auswahl"><input type="checkbox" data-sel="${esc(i.id)}" ${sel.has(i.id)?'checked':''} aria-label="Auswählen"></td><td data-l="Ausrüstung"><span class="nmimg">${symHtml(i.image,'ithumb')}<span><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}</button><small>${esc(sn(i))}${i.maker?' · '+esc(i.maker):''}${setBadge(i)}</small></span></span></td><td data-l="Kategorie">${esc(i.category)}</td><td data-l="Ort / Person"><span>${i.personId?`<small>Person</small>${esc(personName(i.personId))}${homeOf(i)&&placeById(homeOf(i))?`<small>${esc(pathText(homeOf(i)))}</small>`:''}`:esc(pathText(i.placeId)||'–')}${i.transferId?`<small class="warn">${esc(lentText(i))}</small>`:isUnsorted(i)?'<small class="warn">noch einzuräumen</small>':''}</span></td><td data-l="Nächste Prüfung" class="nowrap">${s.due?fmt(s.due):s.k==='new'?'vor Erstnutzung':'–'}</td><td data-l="Status">${pill(s)}${isTransit(i)?' <span class="pill p-new">Unterwegs</span>':i.transferId?' <span class="pill p-lent">Verliehen</span>':''}</td></tr>`}
+function invRow(i,cls,hid){const s=status(i);return `<tr class="${sel.has(i.id)?'sel':''}${cls?' '+cls:''}"${hid?' hidden':''}><td data-l="Auswahl"><input type="checkbox" data-sel="${esc(i.id)}" ${sel.has(i.id)?'checked':''} aria-label="Auswählen"></td><td data-l="Ausrüstung"><span class="nmimg">${symHtml(itImg(i),'ithumb')}<span><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}</button><small>${esc(sn(i))}${i.maker?' · '+esc(i.maker):''}${setBadge(i)}</small></span></span></td><td data-l="Kategorie">${esc(i.category)}</td><td data-l="Ort / Person"><span>${i.personId?`<small>Person</small>${esc(personName(i.personId))}${homeOf(i)&&placeById(homeOf(i))?`<small>${esc(pathText(homeOf(i)))}</small>`:''}`:esc(pathText(i.placeId)||'–')}${i.transferId?`<small class="warn">${esc(lentText(i))}</small>`:isUnsorted(i)?'<small class="warn">noch einzuräumen</small>':''}</span></td><td data-l="Nächste Prüfung" class="nowrap">${s.due?fmt(s.due):s.k==='new'?'vor Erstnutzung':'–'}</td><td data-l="Status">${pill(s)}${isTransit(i)?' <span class="pill p-new">Unterwegs</span>':i.transferId?' <span class="pill p-lent">Verliehen</span>':''}</td></tr>`}
 function invRows(v){
   return groupList(v,i=>whereText(i)).map(g=>{
     if(g.items.length<2)return invRow(g.items[0]);
     const i=g.items[0],open=invOpen.has(g.k),n=g.items.filter(x=>sel.has(x.id)).length,s=worst(g.items),due=g.items.map(x=>status(x).due).filter(Boolean).sort((a,b)=>a-b)[0];
-    return `<tr class="grow${n===g.items.length?' sel':''}"><td data-l="Auswahl"><input type="checkbox" data-gsel="${esc(g.k)}" ${n===g.items.length?'checked':''} ${n&&n<g.items.length?'data-ind="1"':''} aria-label="Alle ${g.items.length} auswählen"></td><td data-l="Ausrüstung"><span class="nmimg">${symHtml(i.image,'ithumb')}<span><button class="nm" data-gtog="${esc(g.k)}" aria-expanded="${open}"><span class="gar">${open?'▾':'▸'}</span> ${esc(i.name)} <b class="gcnt">${pcs(g.items.length)}</b></button><small>${esc(grpMeta(g.items))}${n?' · '+n+' ausgewählt':''}</small></span></span></td><td data-l="Kategorie">${esc(i.category)}</td><td data-l="Ort / Person"><span>${esc(whereText(i)||'–')}</span></td><td data-l="Nächste Prüfung" class="nowrap">${due?fmt(due):'–'}</td><td data-l="Status">${pill(s)}</td></tr>`+g.items.map(x=>invRow(x,'gsubrow',!open)).join('');
+    return `<tr class="grow${n===g.items.length?' sel':''}"><td data-l="Auswahl"><input type="checkbox" data-gsel="${esc(g.k)}" ${n===g.items.length?'checked':''} ${n&&n<g.items.length?'data-ind="1"':''} aria-label="Alle ${g.items.length} auswählen"></td><td data-l="Ausrüstung"><span class="nmimg">${symHtml(itImg(i),'ithumb')}<span><button class="nm" data-gtog="${esc(g.k)}" aria-expanded="${open}"><span class="gar">${open?'▾':'▸'}</span> ${esc(i.name)} <b class="gcnt">${pcs(g.items.length)}</b></button><small>${esc(grpMeta(g.items))}${n?' · '+n+' ausgewählt':''}</small></span></span></td><td data-l="Kategorie">${esc(i.category)}</td><td data-l="Ort / Person"><span>${esc(whereText(i)||'–')}</span></td><td data-l="Nächste Prüfung" class="nowrap">${due?fmt(due):'–'}</td><td data-l="Status">${pill(s)}</td></tr>`+g.items.map(x=>invRow(x,'gsubrow',!open)).join('');
   }).join('');
 }
 /* ---------- Ordneransicht (Test): Ordnerbaum zum Aufklappen, Ordnerseite mit Produktkarten ---------- */
@@ -390,12 +395,12 @@ function ordRow(p,d,tree){
   return `<div class="orow" style="--d:${d};--c:${placeColor(p.id)}">${tree&&ks.length?`<button class="otog" data-otog="${esc(p.id)}" aria-expanded="${open}" aria-label="${open?'Zuklappen':'Aufklappen'}"></button>`:'<span class="otog sp"></span>'}<button class="onm" data-ocur="${esc(p.id)}"><span class="oic">${FOLDER_SVG}</span><span><b>${fixedKind(p.id)==='modnum'?'Modul ':''}${esc(p.name)}${st.bad?'<i class="odot" title="Überfällig oder gesperrt"></i>':st.soon?'<i class="odot soon" title="Bald fällig"></i>':''}</b><span class="meta">${ks.length?ks.length+' Unterordner · ':''}${st.n} Produkt${st.n===1?'':'e'}</span></span></button></div>`
    +(tree&&open&&ks.length?ks.map(k=>ordRow(k,d+1,true)).join(''):'')}
 function ordCard(i){const s=status(i),l=last(i);
-  return `<div class="pcard${sel.has(i.id)?' sel':''}">${ordSel?`<input type="checkbox" data-sel="${esc(i.id)}" ${sel.has(i.id)?'checked':''} aria-label="Auswählen">`:''}<button class="pcb" data-open="${esc(i.id)}"><span class="pct">${symHtml(i.image,'pthumb')}</span><span class="pcm"><b>${esc(i.name)}</b><span class="meta">${esc([i.maker,i.model].filter(Boolean).join(' · '))}</span><span class="meta mono">${esc(sn(i))}</span></span>${pill(s)}
+  return `<div class="pcard${sel.has(i.id)?' sel':''}">${ordSel?`<input type="checkbox" data-sel="${esc(i.id)}" ${sel.has(i.id)?'checked':''} aria-label="Auswählen">`:''}<button class="pcb" data-open="${esc(i.id)}"><span class="pct">${symHtml(itImg(i),'pthumb')}</span><span class="pcm"><b>${esc(i.name)}</b><span class="meta">${esc([i.maker,i.model].filter(Boolean).join(' · '))}</span><span class="meta mono">${esc(sn(i))}</span></span>${pill(s)}
   <span class="pc3"><span><em>Prüfung</em>${l?fmt(l.date):'–'}</span><span><em>Nächste Fälligkeit</em>${s.due?fmt(s.due):'–'}</span><span><em>Ablauf</em>${i.expiry?fmt(i.expiry):'–'}</span></span></button></div>`}
 function ordItems(){let its=itemsAt(ordCur).filter(i=>!i.retired);
   if(ordSt)its=its.filter(i=>grp(status(i).k)===ordSt);
   const q=low(ordIQ.trim());if(q)its=its.filter(i=>low([i.name,i.maker,i.model,i.serial,i.tag,i.batch,i.category].join(' ')).includes(q));
-  return its.sort((a,b)=>a.name.localeCompare(b.name,'de')||String(a.serial).localeCompare(String(b.serial),'de',{numeric:true}))}
+  return its.sort(catSort)}
 function ordListHtml(){
   if(!ordCur){const q=low(ordQ.trim());
     if(q){const hits=places.filter(p=>placeShown(p.id)&&low(p.name).includes(q)).slice(0,80);
@@ -418,16 +423,55 @@ function renderOrd(listOnly){
   <div id="ordlist">${ordListHtml()}</div>`;
   fillThumbs(box)}
 // Zuletzt hinzugefügt: Produkte der letzten 14 Tage, nach Tag gruppiert, neueste zuerst
+/* ---------- Inventar „Neu“: jede Aktivität der letzten 14 Tage (angelegt, zugewiesen, umgelagert, ausgegeben, verliehen, zurück, geprüft)
+   Gleiche Produkte mit derselben Aktivität (gleicher Tag, gleiches Ziel, gleiche Person) stehen in einer aufklappbaren Zeile. */
+let actMoves=null,actAt=0,actBusy=false;
+async function loadActivity(force){
+  if(actBusy||(!force&&actMoves&&Date.now()-actAt<30000))return;actBusy=true;
+  const from=new Date(Date.now()-14*864e5).toISOString();
+  const {data,error}=await sb.from(T_MV).select('*').gte('at',from).order('at',{ascending:false}).limit(3000);
+  actBusy=false;actAt=Date.now();actMoves=error?[]:(data||[]);if(invMode==='neu')renderOrd();
+}
+function actKind(m){const f=m.from_text||'',t=m.to_text||'';
+  if(f==='angelegt')return ['new','Neu angelegt',t];
+  if(/^Verliehen an /.test(t))return ['loan','Verliehen',t.replace(/^Verliehen an /,'an ')];
+  if(/^Verliehen/.test(f))return ['back','Zurück vom Verleih',t];
+  if(/^Unterwegs nach /.test(t))return ['issue','Ausgegeben',t.replace(/^Unterwegs nach /,'nach ')];
+  if(/ · Ausgabe \d+ angekommen/.test(t))return ['recv','Angekommen',t.replace(/ · Ausgabe \d+ angekommen.*/,'')];
+  if(/ · Ausgabe \d+/.test(t))return ['issue','Ausgegeben',t];
+  if(/^(Bestand|Einzelteil)/.test(f))return ['qty','Bestand geändert',t];
+  if(/^Person: /.test(t))return ['person','An Person zugewiesen',t.replace(/^Person: /,'')];
+  if(/^Person: /.test(f))return ['move','Von Person zurück',t||'ohne Ort'];
+  return ['move','Umgelagert / zugewiesen',(f?f+' → ':'')+(t||'ohne Ort')]}
+function actEvents(){
+  const from=Date.now()-14*864e5,ev=[],byId=new Map(items.map(i=>[i.id,i]));
+  const have=new Set();
+  for(const m of actMoves||[]){const it=byId.get(m.item_id);if(!it)continue;const [k,l,d]=actKind(m);ev.push({at:new Date(m.at).getTime(),k,l,d,by:m.by_name||'',it});if(k==='new')have.add(it.id)}
+  const who=id=>team.find(x=>x.user_id===id)?.name||'';
+  for(const i of items){
+    if(i.createdAt&&!have.has(i.id)){const t=new Date(i.createdAt).getTime();if(t>=from)ev.push({at:t,k:'new',l:'Neu angelegt',d:whereText(i)||'',by:who(i.createdBy),it:i})}
+    for(const r of i.inspections||[]){if(!r.date)continue;const t=new Date(r.date+'T12:00:00').getTime();if(t>=from&&t<=Date.now()+864e5)ev.push({at:t,k:'insp',l:'Geprüft',d:r.result==='fail'?'nicht bestanden':r.result==='ok'||r.result==='pass'?'bestanden':(r.result||''),by:r.by||'',it:i,day:true})}}
+  return ev.sort((a,b)=>b.at-a.at)}
+const ACT_CLS={new:'p-new',loan:'p-soon',issue:'p-soon',recv:'p-ok',back:'p-ok',qty:'p-ret',person:'p-ok',move:'p-ok',insp:'p-ok'};
+let actF='';
 function recentHtml(){
-  const from=Date.now()-14*864e5,its=items.filter(i=>i.createdAt&&new Date(i.createdAt).getTime()>=from).sort((a,b)=>a.createdAt<b.createdAt?1:-1);
-  if(!its.length)return '<p class="hint">Die letzten 2 Wochen</p><div class="empty">In den letzten 14 Tagen wurden keine Produkte hinzugefügt.</div>';
+  if(!actMoves){loadActivity();}
+  const ev=actEvents().filter(e=>!actF||e.k===actF);
+  const kinds=[['','Alle'],['new','Angelegt'],['move','Umgelagert'],['person','An Person'],['issue','Ausgabe'],['loan','Verleih'],['insp','Prüfung']];
+  let out=`<p class="hint">Alle Aktivitäten der letzten 2 Wochen, neueste zuerst${actMoves?'':' · Verlauf wird geladen …'}</p><div class="chips" role="group" aria-label="Aktivität">${kinds.map(([k,t])=>`<button class="chip" data-actf="${k}" aria-pressed="${actF===k}">${t}</button>`).join('')}</div>`;
+  if(!ev.length)return out+'<div class="empty">In den letzten 14 Tagen gab es hier keine Aktivität.</div>';
   const dayKey=t=>ds(new Date(t)),td=ds(new Date()),yd=ds(new Date(Date.now()-864e5));
-  const who=id=>{const m=team.find(x=>x.user_id===id);return m?.name||''};
-  let out=`<p class="hint">Die letzten 2 Wochen · ${its.length} Produkt${its.length===1?'':'e'}</p>`,cur='';
-  for(const i of its){const k=dayKey(i.createdAt);
-    if(k!==cur){cur=k;const n=its.filter(x=>dayKey(x.createdAt)===k).length;out+=`<h3 class="h3s rday">${k===td?'Heute':k===yd?'Gestern':new Date(i.createdAt).toLocaleDateString('de-DE',{weekday:'long',day:'2-digit',month:'2-digit'})}<span class="meta"> · ${n}</span></h3>`}
-    const t=new Date(i.createdAt).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}),w=who(i.createdBy);
-    out+=ordCard(i).replace('<span class="pc3">',`<span class="rwhen">${t} Uhr${w?' · '+esc(w):''} · ${esc(whereText(i)||'ohne Ort')}</span><span class="pc3">`)}
+  // zusammenfassen: gleicher Tag + gleiche Aktivität + gleiches Ziel + gleiche Person + gleiches Produkt
+  const groups=[],m=new Map();
+  for(const e of ev){const key=[dayKey(e.at),e.k,e.d,e.by,isBulk(e.it)?'b:'+e.it.id:gKey(e.it)].join('|');let g=m.get(key);if(!g){g={key,day:dayKey(e.at),list:[],seen:new Set()};m.set(key,g);groups.push(g)}if(!g.seen.has(e.it.id)){g.seen.add(e.it.id);g.list.push(e)}}
+  let cur='';
+  for(const g of groups){
+    if(g.day!==cur){cur=g.day;const n=groups.filter(x=>x.day===cur).reduce((k,x)=>k+x.list.length,0);out+=`<h3 class="h3s rday">${cur===td?'Heute':cur===yd?'Gestern':new Date(g.list[0].at).toLocaleDateString('de-DE',{weekday:'long',day:'2-digit',month:'2-digit'})}<span class="meta"> · ${n}</span></h3>`}
+    const e=g.list[0],i=e.it,tm=e.day?'':new Date(e.at).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})+' Uhr',
+      line=`<span class="pill ${ACT_CLS[e.k]||'p-ok'}">${esc(e.l)}</span> ${esc(e.d||'')}`,meta=[tm,e.by].filter(Boolean).map(esc).join(' · ');
+    if(g.list.length<2){out+=`<div class="actrow"><div class="actl">${line}<span class="meta">${meta}</span></div>${ordCard(i)}</div>`;continue}
+    const k='act|'+g.key;
+    out+=`<details class="grp actgrp" data-gk="${esc(k)}"${openG.has(k)?' open':''}><summary class="row grow srow s-${grp(worst(g.list.map(x=>x.it)).k)}"><span class="nm nmimg">${symHtml(itImg(i),'ithumb')}<span>${esc(i.name)} <b class="gcnt">${pcs(g.list.length)}</b><span class="meta">${line}</span><span class="meta">${meta}${meta?' · ':''}antippen zum Öffnen</span></span></span><span class="gright">${pill(worst(g.list.map(x=>x.it)))}</span></summary><div class="gsub">${g.list.map(x=>ordCard(x.it)).join('')}</div></details>`}
   return out}
 function ordGo(id){ordCur=id||null;ordIQ='';ordSt='';if(ordCur)chainOf(ordCur).forEach(x=>ordTree.add(x.id));renderOrd();window.scrollTo(0,0)}
 function renderInventory(){
@@ -447,10 +491,10 @@ function renderInventory(){
   $('#bulk').hidden=!sel.size;$('#bulkn').textContent=sel.size+' ausgewählt';
   const all=v.length&&v.every(i=>sel.has(i.id));
   $('#tbl').innerHTML=v.length?`<thead><tr><th><input type="checkbox" id="selall" aria-label="Alle auswählen" ${all?'checked':''}></th><th>Ausrüstung</th><th>Kategorie</th><th>Ort / Person</th><th>Nächste Prüfung</th><th>Status</th></tr></thead><tbody>`+
-    invRows(v)+'</tbody>'
+    invRowsByCat(v)+'</tbody>'
     :`<tbody><tr><td><div class="empty">Keine Treffer. ${query?'Suche anpassen oder ':''}<button class="btn sm need3" data-act="new">Ausrüstung anlegen</button></div></td></tr></tbody>`;
   $('#tbl').querySelectorAll('[data-ind]').forEach(x=>x.indeterminate=true);
-  if(v.some(i=>i.image&&i.image.startsWith('sb:')))fillThumbs($('#tbl'));
+  fillThumbs($('#tbl'));
   renderTree();
   renderOrd();
 }
@@ -543,7 +587,7 @@ function doScan(code){
 function scanResult(it,raw){
   const r=$('#scanres'),s=status(it),bulk=isBulk(it);
   const others=bulk?items.filter(i=>i.id!==it.id&&isBulk(i)&&low(i.tag)===low(it.tag)):[];
-  r.innerHTML=`<p class="sub" style="margin:0 0 6px;overflow-wrap:anywhere">Gefunden für <b>${esc(raw)}</b></p>${symHtml(it.image,'symscan')}<h3 style="font-size:28px">${esc(it.name)}</h3><p style="margin:8px 0 14px">${pill(s)}</p>
+  r.innerHTML=`<p class="sub" style="margin:0 0 6px;overflow-wrap:anywhere">Gefunden für <b>${esc(raw)}</b></p>${symHtml(itImg(it),'symscan')}<h3 style="font-size:28px">${esc(it.name)}</h3><p style="margin:8px 0 14px">${pill(s)}</p>
   <div class="idbox"><div><span>Marke</span><b>${esc(it.maker||'–')}</b></div><div><span>Type</span><b>${esc(it.model||it.name||'–')}</b></div>${it.serial||!bulk?`<div class="wide"><span>Seriennummer</span><b class="snbig">${esc(it.serial||'–')}</b></div>`:''}</div>
   <div class="facts" style="margin:0 0 18px">${bulk?`<div><span>Bestand</span><b class="qbig">${it.qty} Stück</b></div>`:''}<div><span>${it.personId?'Bei Person':'Ort'}</span><b>${esc(whereText(it).replace(/^Person: /,'')||'–')}</b></div><div><span>Letzte Prüfung</span><b>${last(it)?fmt(last(it).date):'–'}</b></div><div><span>Nächste Prüfung</span><b>${s.due?fmt(s.due):'–'}</b></div></div>
   ${bulk?qtyForm(it):''}
@@ -984,6 +1028,10 @@ async function deletePhoto(id){
 // gespeichert wird entweder eine Bildadresse (https://…) oder "sb:PFAD" für ein hochgeladenes Bild im Speicher
 let imgOk=true;
 const symHtml=(v,cls)=>!v?'':v.startsWith('sb:')?`<img class="${cls}" data-path="${esc(v.slice(3))}" alt="" loading="lazy">`:safeUrl(v)?`<img class="${cls}" src="${esc(v)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.classList.add('broken')">`:'';
+// Bild eines Produkts: eigenes Symbolbild, sonst das Bild aus dem Produktkatalog (per Verknüpfung oder gleichem Namen/Hersteller)
+function itImg(i){if(!i)return '';if(i.image)return i.image;let c=i.catalogId&&catById(i.catalogId);
+  if(!c){const n=low((i.name||'').trim()),m=low((i.maker||'').trim());c=catalog.find(x=>x.image_url&&low((x.name||'').trim())===n&&(!m||!x.maker||low(x.maker.trim())===m))}
+  return c?.image_url||''}
 const isImgUrl=u=>/\.(jpe?g|png|webp|gif|avif)(\?|#|$)/i.test(u)||/^https?:\/\/[^/]*(upload\.wikimedia\.org|images\.|img\.|cdn\.)/i.test(u);
 function symQuery(){const g=k=>($('#f-'+k)?.value||'').trim();return [g('maker'),g('model'),g('name')].filter(Boolean).join(' ')}
 function symSet(v){const h=$('#f-image');if(!h)return;h.value=v||'';const p=$('#symprev');p.innerHTML=v?symHtml(v,'symimg'):'<span class="meta">Kein Bild</span>';fillThumbs(p);$('[data-act=symclear]').hidden=!v}
@@ -1039,7 +1087,7 @@ function symBlock(it){
 }
 
 /* ---------- Panel ---------- */
-function openPanel(html){$('#panel').innerHTML=html;$('#ov').classList.add('on');if(isNeu())compactActs($('#panel'));document.body.style.overflow='hidden';const f=$('#panel').querySelector('input,button');f&&f.focus()}
+function openPanel(html){$('#panel').innerHTML=html;fillThumbs($('#panel'));$('#ov').classList.add('on');if(isNeu())compactActs($('#panel'));document.body.style.overflow='hidden';const f=$('#panel').querySelector('input,button');f&&f.focus()}
 function closePanel(){$('#ov').classList.remove('on');document.body.style.overflow='';openId=null;rcptCtx=null}
 function qrSvg(text){try{if(typeof qrcode!=='function')return '';const q=qrcode(0,'M');q.addData(text);q.make();return q.createSvgTag({cellSize:4,margin:0,scalable:true})}catch(e){return ''}}
 /* ---------- Code scannen und Massenscan: Seriennummern vorhandenen Produkten zuweisen (keine neuen Produkte) ---------- */
@@ -1085,7 +1133,7 @@ function showItem(id){
   const ms=massTargets(it);
   openPanel(`<div class="ph"><h3>${esc(it.name)}</h3><button class="btn sm" data-act="close" aria-label="Schließen">Schließen</button></div><div class="pb">
   ${canEditItem(it)?`<div class="topacts"><button class="btn pri need2" data-edit="${esc(it.id)}">✎ Bearbeiten</button><button class="btn need2" data-codescan="${esc(it.id)}">Code / Seriennr. scannen</button>${ms.length>1?`<button class="btn y need2" data-massscan="${esc(it.id)}">Massenscan: ${ms.length} ohne Seriennr.</button>`:''}</div>`:''}
-  ${it.image?`<div class="symshow">${symHtml(it.image,'symbig')}</div>`:''}
+  ${itImg(it)?`<div class="symshow">${symHtml(itImg(it),'symbig')}</div>`:''}
   <div class="tag"><div class="qr">${qrSvg(appLink(it))}</div><div><b>${esc(it.category)}</b><code>${esc(it.tag||it.serial)}</code><p style="margin:8px 0 0">${s.due?'Nächste Prüfung '+fmt(s.due):esc(s.t)}</p></div></div>
   <p style="margin:16px 0 0">${pill(s)}${isTransit(it)?' <span class="pill p-new">Unterwegs</span>':it.transferId?' <span class="pill p-lent">Verliehen</span>':''}</p>
   ${itemXferBox(it)}${putBox(it)}${setBox(it)}
@@ -1584,7 +1632,7 @@ function showPlace(id){
   ${(()=>{const aw=its.filter(i=>i.transferId&&!i.retired);return aw.length?`<div class="awnote"><b>Gerade nicht da: ${aw.length} Produkt${aw.length===1?'':'e'}</b>${aw.map(i=>`<button class="nm" data-open="${esc(i.id)}">${esc(i.name)}<span class="meta">${esc(lentText(i))}${i.placeId!==id?' · aus '+esc(pathText(i.placeId).split(' › ').slice(d).join(' › ')):''}</span></button>`).join('')}</div>`:''})()}
   ${(()=>{const pp=peopleAt(id).sort((a,b)=>a.name.localeCompare(b.name,'de'));return pp.length?`<details class="pplist"${pp.length<=6?' open':''}><summary><h3 class="h3s" style="display:inline">Personen hier (${pp.length})</h3></summary>${pp.map(x=>{const xi=itemsOf(x.id),bad=xi.filter(i=>['over','lock','exp','new'].includes(status(i).k)).length;return `<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><button class="nm" data-person="${esc(x.id)}">${esc(x.name)}<span class="meta">${xi.length} Produkt${xi.length===1?'':'e'}${x.place_id!==id?' · '+esc(pathText(x.place_id).split(' › ').slice(d).join(' › ')):''}</span></button>${bad?`<span class="pill p-over">${bad} offen</span>`:xi.length?'<span class="pill p-ok">alles ok</span>':''}</div>`}).join('')}</details>`:''})()}
   <div class="h3row"><h3 class="h3s">Produkte hier${ks.length?' (mit Unterorten)':''}</h3>${(()=>{const g=its.filter(groupable),nn=g.filter(i=>status(i).k==='new').length;return g.length>1?`<button class="btn sm pri need2" data-ginsp="${esc(id)}">${nn>1?'Erstprüfung für alle ('+nn+')':'Alle prüfen ('+g.length+')'}</button>`:''})()}</div>
-  ${its.length?panelRows(its,i=>`<div class="row srow s-${grp(status(i).k)}" style="grid-template-columns:minmax(0,1fr) auto"><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}<span class="meta">${esc(sn(i))}${setBadge(i)}${i.placeId!==id?' · '+esc(pathText(i.placeId).split(' › ').slice(d).join(' › ')):''}</span>${i.transferId?`<span class="awline ${isTransit(i)?'aw-t':'aw-l'}">${esc(lentText(i))}${loanOf(i)?.due&&isLent(i)?' · zurück bis '+fmt(loanOf(i).due):''}</span>`:''}</button>${pill(status(i))}</div>`,'p:'+id):'<div class="empty">Hier ist noch nichts.</div>'}
+  ${its.length?panelRows(its,i=>`<div class="row srow s-${grp(status(i).k)}" style="grid-template-columns:minmax(0,1fr) auto"><button class="nm nmimg" data-open="${esc(i.id)}">${symHtml(itImg(i),'ithumb')}<span>${esc(i.name)}<span class="meta">${esc(sn(i))}${setBadge(i)}${i.placeId!==id?' · '+esc(pathText(i.placeId).split(' › ').slice(d).join(' › ')):''}</span>${i.transferId?`<span class="awline ${isTransit(i)?'aw-t':'aw-l'}">${esc(lentText(i))}${loanOf(i)?.due&&isLent(i)?' · zurück bis '+fmt(loanOf(i).due):''}</span>`:''}</span></button>${pill(status(i))}</div>`,'p:'+id):'<div class="empty">Hier ist noch nichts.</div>'}
   <div class="acts allmore" style="margin-top:22px"><button class="btn" data-act="printplace" data-id="${esc(id)}">QR-Etikett drucken</button>${ks.length?`<button class="btn" data-act="printplacetree" data-id="${esc(id)}">Etiketten mit Unterorten</button>`:''}<button class="btn" data-act="invhere" data-id="${esc(id)}">Inventur hier</button>${adm?`<button class="btn" data-act="movehere" data-id="${esc(id)}">Produkte hierher umlagern</button>`:''}<button class="btn" data-act="listplace" data-id="${esc(id)}">Im Inventar zeigen</button><button class="btn" data-act="reportplace" data-id="${esc(id)}">Bestandsliste drucken</button>${adm&&placeAllowed(id)&&its.some(i=>!i.retired&&!i.transferId)?`<button class="btn" data-act="placeout" data-id="${esc(id)}">Alle Produkte an anderen Standort ausgeben</button>`:''}</div>
   <div class="tag" style="margin-top:14px"><div class="qr">${qrSvg(placeLink(id))}</div><div><b>${esc(levelName(d-1))}</b><code>${esc(pathText(id))}</code><p style="margin:8px 0 0">${its.length} Produkt${its.length===1?'':'e'}${ks.length?' · '+ks.length+' Unterorte':''}</p></div></div>
   ${adm&&placeAllowed(id)?`<section class="edzone ed"><h3 class="h3s">Ordner bearbeiten</h3>${fixedKind(id)?`<p class="hint">Fester Ordner der Standort-Struktur: Name und Lage sind nicht änderbar.${lockKids(id)?' Eigene Unterordner sind hier nicht möglich.':''}</p>`:''}${lockKids(id)&&ks.some(k=>!fixedKind(k.id))?`<p class="hint">Nicht Teil der festen Struktur (bei Bedarf öffnen, leeren und löschen): ${ks.filter(k=>!fixedKind(k.id)).map(k=>`<button class="linkbtn" data-place="${esc(k.id)}">${esc(k.name)}</button>`).join(', ')}</p>`:''}${!p.parent_id&&structMissing(p)?`<button class="btn pri" data-act="buildstruct" data-id="${esc(id)}" style="margin-bottom:10px">Ordnerstruktur vervollständigen</button>`:''}${adm&&d<maxDepth()&&placeAllowed(id)&&!lockKids(id)?`<form class="inrow ed addrow" id="addchild" data-parent="${esc(id)}"><input id="addchildname" placeholder="Neu: ${esc(levelName(d))}, z. B. Regal 1, Regal 2" aria-label="Name"><button class="btn sm pri">Anlegen</button></form><p class="hint addhint">Mehrere auf einmal: mit Komma trennen (Regal A, Regal B, Kühlraum) oder als Bereich (Fach 1-10 legt Fach 1 bis Fach 10 an).</p>`:''}`:''}
@@ -1605,7 +1653,7 @@ function showPerson(id){
   <p class="sub" style="margin:0 0 10px">${p.place_id&&placeById(p.place_id)?`<button class="linkbtn" data-place="${esc(p.place_id)}">${esc(pathText(p.place_id))}</button> · `:''}Persönlich zugewiesen · ${its.length} Produkt${its.length===1?'':'e'}</p>
   ${adm?`<label class="l" style="margin:0 0 14px">Standort der Person${personPlaceSel('pplace',p.place_id,'data-pid="'+esc(id)+'"')}</label>`:''}
   <div class="acts">${its.filter(groupable).length>1?`<button class="btn pri need2" data-ginsp="person:${esc(id)}">Alle prüfen (${its.filter(groupable).length})</button>`:''}<button class="btn${its.filter(groupable).length>1?'':' pri'}" data-act="handover" data-id="${esc(id)}" ${its.length?'':'disabled'}>Ausgabeprotokoll drucken</button>${adm?`<button class="btn" data-act="assignto" data-id="${esc(id)}">Produkte zuweisen</button>`:''}<button class="btn" data-act="listperson" data-id="${esc(id)}">Im Inventar zeigen</button>${adm?`<button class="btn" data-act="movetoperson" data-id="${esc(id)}">Produkte per Scan zuweisen</button>`:''}</div>
-  ${its.length?panelRows(its,i=>`<div class="row srow s-${grp(status(i).k)}" style="grid-template-columns:minmax(0,1fr) auto"><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}<span class="meta">${esc(sn(i))}${setBadge(i)}</span></button>${pill(status(i))}</div>`,'pe:'+id):'<div class="empty">Keine Ausrüstung zugewiesen.</div>'}
+  ${its.length?panelRows(its,i=>`<div class="row srow s-${grp(status(i).k)}" style="grid-template-columns:minmax(0,1fr) auto"><button class="nm nmimg" data-open="${esc(i.id)}">${symHtml(itImg(i),'ithumb')}<span>${esc(i.name)}<span class="meta">${esc(sn(i))}${setBadge(i)}</span></span></button>${pill(status(i))}</div>`,'pe:'+id):'<div class="empty">Keine Ausrüstung zugewiesen.</div>'}
   ${adm?`<details class="mgmt"><summary>Person bearbeiten</summary>
     <form class="inrow" id="renperson" data-id="${esc(id)}"><input id="renpersonname" value="${esc(p.name)}" aria-label="Neuer Name"><button class="btn sm pri">Umbenennen</button></form>
     <label class="l">Zusammenführen mit (bei doppelt angelegten Namen)<span class="inrow"><select id="mgperson"><option value="">– Ziel wählen –</option>${people.filter(x=>x.id!==id).sort((a,b)=>a.name.localeCompare(b.name,'de')).map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select><button class="btn sm" data-act="mgperson" data-id="${esc(id)}">Zusammenführen</button></span></label>
@@ -2220,6 +2268,95 @@ function printXfer(t){
   <p>${loan?'Die Ausrüstung wurde vollständig und in ordnungsgemäßem Zustand übergeben. Sie ist pfleglich zu behandeln und bis zum genannten Datum zurückzugeben. Mängel, Beschädigungen und Verlust sind sofort zu melden.':(t.status==='active'?'Die Produkte werden am Ziel gebucht, sobald der Empfang bestätigt ist.':'Die oben aufgeführten Produkte sind am genannten Standort gebucht.')}</p>
   <div class="sig"><div><span></span>Ort, Datum</div><div><span></span>Unterschrift Ausgabe</div><div><span></span>Unterschrift ${loan?'Entleiher/in':'Empfang'}</div></div></div>`);
 }
+
+/* ---------- Ausgabeschein erstellen: von wem, an wen (jeder Platz A1–D30, K1–K20 jedes Standorts), wann, welche Produkte;
+   als PDF (herunterladen oder teilen), Drucken, Excel (CSV), Word und E-Mail-Text ---------- */
+let docSt=null,docQ='';
+function docNew(o={}){docSt={no:o.no||'',kind:o.kind||'issue',from:o.from||'',fromName:o.fromName||myName()||'',to:o.to||'',toName:o.toName||'',day:o.day||ds(today()),note:o.note||'',ids:[...(o.ids||[])],qty:{...(o.qty||{})}};docQ='';docForm()}
+function docFromXfer(t){if(!t)return toast('Noch nicht geladen, bitte gleich nochmal.');
+  const xs=xItemsOf(t.id).filter(x=>items.some(i=>i.id===x.item_id)),qty={};xs.forEach(x=>{if(x.qty!=null)qty[x.item_id]=x.qty});
+  docNew({no:t.no,kind:t.kind,from:t.from_place||'',fromName:t.created_name||'',to:t.kind==='loan'?(t.to_place||''):(t.to_place||''),toName:t.kind==='loan'?loanTo(t):'',day:tDay0(t),note:t.notes||'',ids:xs.map(x=>x.item_id),qty})}
+const tDay0=t=>{const d=t.day||t.created_at;return d?ds(new Date(d)):ds(today())};
+function docSync(){if(!docSt||!$('#docf'))return;docSt.from=$('#ds-from').value;docSt.to=$('#ds-to').value;docSt.fromName=$('#ds-fromname').value;docSt.toName=$('#ds-toname').value;docSt.day=$('#ds-day').value||ds(today());docSt.note=$('#ds-note').value;docSt.no=$('#ds-no').value;
+  document.querySelectorAll('[data-dsq]').forEach(x=>{const n=parseInt(x.value,10);if(n>0)docSt.qty[x.dataset.dsq]=n})}
+function docTitle(){return docSt.kind==='loan'?'Leihschein':'Ausgabeschein'}
+function docCands(){const chosen=new Set(docSt.ids),q=low(docQ.trim());
+  let list=items.filter(i=>!chosen.has(i.id)&&!i.retired);
+  if(q)list=list.filter(i=>low([i.name,i.maker,i.model,i.serial,i.tag,i.category,whereText(i)].join(' ')).includes(q));
+  else if(docSt.from){const S=subtree(docSt.from);list=list.filter(i=>{const h=homeOf(i);return h&&S.has(h)})}
+  else list=[];
+  return list.sort(catSort).slice(0,60)}
+function docItemRow(i,on){const bulk=isBulk(i);return `<label class="dsrow${on?' on':''}"><input type="checkbox" data-dsi="${esc(i.id)}" ${on?'checked':''}><span class="nmimg">${symHtml(itImg(i),'ithumb')}<span><b>${esc(i.name)}</b><span class="meta">${esc([i.maker,sn(i)].filter(Boolean).join(' · '))} · ${esc(whereText(i)||'ohne Ort')}</span></span></span>${on&&bulk?`<input type="number" min="1" step="1" inputmode="numeric" class="dsqty" data-dsq="${esc(i.id)}" value="${docSt.qty[i.id]||1}" aria-label="Stück">`:''}</label>`}
+function docListHtml(){const sel=docSt.ids.map(id=>items.find(i=>i.id===id)).filter(Boolean),c=docCands();
+  return `<h3 class="h3s">Ausgewählte Produkte (${sel.length})</h3>${sel.length?sel.map(i=>docItemRow(i,true)).join(''):'<p class="meta">Noch keine Produkte gewählt.</p>'}
+  <h3 class="h3s" style="margin-top:14px">Produkte hinzufügen</h3><input type="search" id="ds-q" value="${esc(docQ)}" placeholder="Suchen: Name, Seriennummer, Ort …" aria-label="Produkte suchen" autocomplete="off">
+  <p class="meta" style="margin:6px 0">${docQ.trim()?c.length+' Treffer':docSt.from?'Produkte bei „'+esc(pathText(docSt.from))+'“':'Bei „Von“ einen Ort wählen oder oben suchen.'}</p>
+  ${c.length?`<button type="button" class="btn sm" data-act="dsall">Alle ${c.length} hinzufügen</button>`:''}${c.map(i=>docItemRow(i,false)).join('')}`}
+function docForm(){const d=docSt;
+  openPanel(`<div class="ph"><h3>${docTitle()} erstellen</h3><button class="btn sm" data-act="close">Schließen</button></div><div class="pb" id="docf">
+  <div class="seg" role="group" aria-label="Art"><button type="button" data-dskind="issue" aria-pressed="${d.kind!=='loan'}">Ausgabeschein</button><button type="button" data-dskind="loan" aria-pressed="${d.kind==='loan'}">Leihschein</button></div>
+  <div class="dsgrid">
+   <fieldset class="loc"><legend>Wer übergibt (von)</legend>${placePick('ds-from',d.from,{empty:'– kein Ort / Platz –',all:true})}<label class="l">Name (optional)<input id="ds-fromname" value="${esc(d.fromName)}" autocomplete="off" placeholder="z. B. Max Huber"></label></fieldset>
+   <fieldset class="loc"><legend>Wer bekommt (an)</legend>${placePick('ds-to',d.to,{empty:'– kein Ort / Platz –',all:true})}<label class="l">Name (optional)<input id="ds-toname" value="${esc(d.toName)}" autocomplete="off" placeholder="z. B. A12 oder Name"></label></fieldset>
+  </div>
+  <small class="hint">Bei „von“ und „an“ ist jeder Standort und jeder Platz wählbar, z. B. HQ › Module › 1 › A12 oder Wien › Kost › K3.</small>
+  <div class="dsgrid"><label class="l">Übergabe am<input type="date" id="ds-day" value="${esc(d.day)}"></label><label class="l">Nummer (optional)<input id="ds-no" value="${esc(d.no)}" autocomplete="off"></label></div>
+  <label class="l">Notiz (optional)<input id="ds-note" value="${esc(d.note)}" autocomplete="off" placeholder="z. B. für Übung, Nachschub"></label>
+  <div id="dslist">${docListHtml()}</div>
+  <h3 class="h3s" style="margin-top:16px">Erstellen als</h3>
+  <div class="acts dsacts"><button type="button" class="btn pri" data-dsout="share">PDF teilen / senden</button><button type="button" class="btn" data-dsout="pdf">PDF herunterladen</button><button type="button" class="btn" data-dsout="print">Drucken</button><button type="button" class="btn" data-dsout="csv">Excel (CSV)</button><button type="button" class="btn" data-dsout="doc">Word</button><button type="button" class="btn" data-dsout="mail">E-Mail-Text</button></div>
+  </div>`);
+}
+function docRefresh(){docSync();const y=window.scrollY,b=$('#dslist');if(!b)return;const pos=$('#panel').scrollTop;b.innerHTML=docListHtml();fillThumbs(b);$('#panel').scrollTop=pos}
+function docData(){docSync();const d=docSt,its=d.ids.map(id=>items.find(i=>i.id===id)).filter(Boolean);
+  const who=(pl,nm)=>[nm,pl?pathText(pl):''].filter(Boolean).join(' · ')||'–';
+  return {title:docTitle()+(d.no?' Nr. '+d.no:''),from:who(d.from,d.fromName),to:who(d.to,d.toName),day:fmt(d.day),note:d.note,
+    rows:its.map((i,n)=>{const s=status(i);return [String(n+1),i.name,[i.maker,i.model].filter(Boolean).join(' '),i.serial||i.tag||'',String(isBulk(i)?(d.qty[i.id]||1):1),s.due?fmt(s.due):s.t]}),
+    head:['#','Bezeichnung','Hersteller / Typ','Seriennummer','Menge','Nächste Prüfung'],
+    text:d.kind==='loan'?'Die Ausrüstung wurde vollständig und in ordnungsgemäßem Zustand übergeben. Sie ist pfleglich zu behandeln und zurückzugeben. Mängel, Beschädigungen und Verlust sind sofort zu melden.':'Die oben aufgeführten Produkte wurden vollständig und in ordnungsgemäßem Zustand übergeben.',
+    file:(docTitle()+(d.no?'-'+d.no:'')+'-'+d.day).replace(/[^\wÄÖÜäöüß-]+/g,'_')}}
+function docHtml(D){return `<div class="doc"><h1>${esc(D.title)}</h1><table class="kv"><tr><th>Von</th><td>${esc(D.from)}</td></tr><tr><th>An</th><td>${esc(D.to)}</td></tr><tr><th>Übergabe am</th><td>${esc(D.day)}</td></tr>${D.note?`<tr><th>Notiz</th><td>${esc(D.note)}</td></tr>`:''}</table>
+  <table class="grid"><thead><tr>${D.head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${D.rows.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>
+  <p>${esc(D.text)}</p><div class="sig"><div><span></span>Ort, Datum</div><div><span></span>Unterschrift Übergabe</div><div><span></span>Unterschrift Empfang</div></div></div>`}
+const pdfTxt=t=>String(t??'').replace(/›/g,'>').replace(/→/g,'->').replace(/[–—]/g,'-').replace(/[„“”]/g,'"').replace(/[‚‘’]/g,"'").replace(/…/g,'...').replace(/[^\x00-\xff]/g,'');
+async function docPdf(D){await loadScript('vendor/pdf/jspdf.umd.min.js');const J=window.jspdf?.jsPDF;if(!J)throw new Error('PDF-Modul nicht geladen');
+  const doc=new J({unit:'mm',format:'a4'}),W=210,M=14;let y=18;
+  doc.setFont('helvetica','bold');doc.setFontSize(18);doc.text(pdfTxt(D.title),M,y);y+=4;doc.setDrawColor(40);doc.setLineWidth(.6);doc.line(M,y,W-M,y);y+=8;
+  doc.setFontSize(10.5);
+  for(const [k,v] of [['Von',D.from],['An',D.to],['Übergabe am',D.day]].concat(D.note?[['Notiz',D.note]]:[])){doc.setFont('helvetica','bold');doc.text(pdfTxt(k),M,y);doc.setFont('helvetica','normal');const L=doc.splitTextToSize(pdfTxt(v),W-2*M-32);doc.text(L,M+32,y);y+=L.length*5+1.5}
+  y+=4;const cw=[8,52,38,40,14,30],x0=[M];cw.forEach((w,i)=>x0.push(x0[i]+w));
+  const headRow=()=>{doc.setFillColor(235,238,243);doc.rect(M,y-4.5,W-2*M,7,'F');doc.setFont('helvetica','bold');doc.setFontSize(9);D.head.forEach((h,i)=>doc.text(pdfTxt(h),x0[i]+1.5,y));y+=6;doc.setFont('helvetica','normal')};
+  headRow();
+  for(const r of D.rows){const cells=r.map((c,i)=>doc.splitTextToSize(pdfTxt(c),cw[i]-3)),h=Math.max(...cells.map(c=>c.length))*4.2+2;
+    if(y+h>270){doc.addPage();y=18;headRow()}
+    cells.forEach((c,i)=>doc.text(c,x0[i]+1.5,y));y+=h-2;doc.setDrawColor(210);doc.setLineWidth(.2);doc.line(M,y-2.5,W-M,y-2.5);y+=2}
+  if(!D.rows.length){doc.text('Keine Produkte gewählt.',M+1.5,y);y+=6}
+  y+=4;doc.setFontSize(9.5);const L=doc.splitTextToSize(pdfTxt(D.text),W-2*M);if(y+L.length*4.5+30>285){doc.addPage();y=20}doc.text(L,M,y);y+=L.length*4.5+22;
+  doc.setDrawColor(60);doc.setLineWidth(.3);const sw=(W-2*M-16)/3;['Ort, Datum','Unterschrift Übergabe','Unterschrift Empfang'].forEach((t,i)=>{const x=M+i*(sw+8);doc.line(x,y,x+sw,y);doc.setFontSize(8.5);doc.text(pdfTxt(t),x,y+4.5)});
+  doc.setFontSize(7.5);doc.setTextColor(120);doc.text(pdfTxt('Prüfbuch PSA · erstellt am '+fmt(ds(today()))),M,290);
+  return doc.output('blob')}
+function dlBlob(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(u);a.remove()},4000)}
+async function docOut(kind){const D=docData();if(!D.rows.length&&kind!=='print'&&!confirm('Es sind keine Produkte gewählt. Trotzdem erstellen?'))return;
+  try{
+    if(kind==='print')return printSheet(docHtml(D));
+    if(kind==='pdf'||kind==='share'){toast('PDF wird erstellt …');const b=await docPdf(D),name=D.file+'.pdf';
+      if(kind==='share'){const f=new File([b],name,{type:'application/pdf'});if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:D.title,text:D.title+' · '+D.day})}catch(e){if(e.name!=='AbortError')throw e}return}toast('Teilen geht auf diesem Gerät nicht, PDF wird heruntergeladen.')}
+      return dlBlob(b,name)}
+    if(kind==='csv'){const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',L=[[D.title],['Von',D.from],['An',D.to],['Übergabe am',D.day],['Notiz',D.note||''],[],D.head,...D.rows];return dlBlob(new Blob(['﻿'+L.map(r=>r.map(q).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}),D.file+'.csv')}
+    if(kind==='doc'){const css='body{font-family:Arial,sans-serif;font-size:11pt}h1{font-size:18pt;border-bottom:2px solid #333}table{border-collapse:collapse;width:100%;margin:10px 0}th,td{border:1px solid #999;padding:4px 6px;text-align:left;vertical-align:top}.kv th{width:30%;background:#f0f0f0}.grid th{background:#e8ebf0}.sig{margin-top:50px}.sig div{display:inline-block;width:30%;margin-right:3%;border-top:1px solid #333;padding-top:4px;font-size:9pt}.sig span{display:none}';
+      return dlBlob(new Blob(['﻿<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>'+esc(D.title)+'</title><style>'+css+'</style></head><body>'+docHtml(D)+'</body></html>'],{type:'application/msword'}),D.file+'.doc')}
+    if(kind==='mail'){const body=[D.title,'','Von: '+D.from,'An: '+D.to,'Übergabe am: '+D.day,D.note?'Notiz: '+D.note:'','',...D.rows.map(r=>r[0]+'. '+r[1]+(r[2]?' ('+r[2]+')':'')+(r[3]?' · SN '+r[3]:'')+(r[4]!=='1'?' · '+r[4]+' Stück':''))].filter((x,i)=>x!==''||i===1||i===6).join('\n');
+      location.href='mailto:?subject='+encodeURIComponent(D.title+' · '+D.day)+'&body='+encodeURIComponent(body);return}
+  }catch(e){toast('Konnte nicht erstellt werden: '+(e.message||e))}}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-dsout],[data-dskind],[data-act="dsall"]');if(!t||!docSt||!$('#docf'))return;
+  if(t.dataset.dsout)return docOut(t.dataset.dsout);
+  if(t.dataset.dskind){docSync();docSt.kind=t.dataset.dskind;document.querySelectorAll('[data-dskind]').forEach(b=>b.setAttribute('aria-pressed',b===t));$('#panel .ph h3').textContent=docTitle()+' erstellen';return}
+  if(t.dataset.act==='dsall'){e.stopPropagation();docSync();docCands().forEach(i=>docSt.ids.push(i.id));docRefresh()}},true);
+document.addEventListener('change',e=>{const t=e.target;if(!docSt||!$('#docf')||!$('#docf').contains(t))return;
+  if(t.dataset.dsi){docSync();const id=t.dataset.dsi;if(t.checked){if(!docSt.ids.includes(id))docSt.ids.push(id)}else docSt.ids=docSt.ids.filter(x=>x!==id);docRefresh()}
+  else if(t.id==='ds-from'){docSync();if(!docQ.trim())docRefresh()}
+  else docSync()});
+document.addEventListener('input',e=>{if(e.target.id==='ds-q'&&docSt){docQ=e.target.value;const pos=e.target.selectionStart;docRefresh();const q=$('#ds-q');if(q){q.focus();try{q.setSelectionRange(pos,pos)}catch(x){}}}});
 /* Unterwegs: Empfang bestätigen */
 function outTransit(){
   const ai=activeIssues().sort((a,b)=>(canReceive(b)-canReceive(a))||a.no-b.no),mine=toConfirm().length;
@@ -2305,7 +2442,7 @@ function renderOut(){
   const al=activeLoans(),od=al.filter(overdue).length,nl=lentItems().length,nt=transitItems().length,mc=toConfirm().length;
   $('#outtabs').innerHTML=[['korb','Ausgeben / Zuweisen',3],['unterwegs','Unterwegs'+(nt?' · '+nt:''),1],['verliehen','Verliehen'+(nl?' · '+nl:''),1],['eingang','Wareneingang',1],['verlauf','Verlauf',1]].filter(x=>lvl()>=x[2]).map(([k,t])=>`<button class="chip" data-outtab="${k}" aria-pressed="${tab===k}">${esc(t)}${k==='verliehen'&&od?` <span class="badge">${od} überfällig</span>`:''}${k==='unterwegs'&&mc?` <span class="badge">${mc} zu bestätigen</span>`:''}</button>`).join('');
   if(!xferOk){box.innerHTML=`<div class="note">Ausgabe, Verleih und Wareneingang sind noch nicht eingerichtet. Bitte einmal <code>supabase/ausgabe-verleih.sql</code> im Supabase SQL Editor ausführen.</div>`;return}
-  box.innerHTML=tab==='korb'?outBasket():tab==='unterwegs'?outTransit():tab==='verliehen'?outLoans():tab==='eingang'?outReceipts():outHistory();
+  box.innerHTML=`<div class="acts" style="margin:0 0 12px"><button class="btn" data-act="docnew">📄 Ausgabeschein erstellen</button></div>`+(tab==='korb'?outBasket():tab==='unterwegs'?outTransit():tab==='verliehen'?outLoans():tab==='eingang'?outReceipts():outHistory());
 }
 
 /* ---------- Komplette Sicherung (ZIP mit allen Daten und Dateien) ---------- */
@@ -2428,6 +2565,7 @@ async function loadAll(){
   {const tp=(st.data||[]).find(x=>x.key==='site_template')?.value;if(Array.isArray(tp))siteTpl=tp.filter(x=>typeof x==='string'&&x.trim())}
   {const hv=(st.data||[]).find(x=>x.key==='hide_other_places')?.value;hideSet=hv&&typeof hv==='object'&&!Array.isArray(hv)?{hide:hv.hide===true,u:hv.u&&typeof hv.u==='object'?{...hv.u}:{}}:{hide:hv===true,u:{}};hideOthers=hideFor(user.id)}
   const first=!loaded;loaded=true;if(first)route(location.hash.slice(1));render();
+  if(invMode==='neu'&&actMoves)loadActivity(true); // Aktivitäten aktuell halten
   // Hauptadmin: fehlende Ordner der festen Struktur (Module, Kost K1–K10 …) automatisch ergänzen
   if(role==='owner'&&!autoBuilt&&places.some(x=>!x.parent_id&&fixedTop(x)&&structMissing(x)))buildAllStructures();
   if(pendingCode){const c=pendingCode;pendingCode=null;try{sessionStorage.removeItem('pb.teil')}catch(e){}doScan(c);const it=findCode(c);if(it)showItem(it.id)}
@@ -2594,7 +2732,8 @@ document.addEventListener('click',e=>{
   else if(d.codescan)codeScan(d.codescan);
   else if(d.massscan){const it=items.find(i=>i.id===d.massscan);massScan(massTargets(it).map(i=>i.id))}
   else if(d.act==='bulkmass'){const ids=[...sel].map(id=>items.find(i=>i.id===id)).filter(i=>i&&!isBulk(i)&&!i.retired),dups=new Map();ids.forEach(i=>{const k=low((i.serial||'').trim());if(k)dups.set(k,(dups.get(k)||0)+1)});massScan(ids.filter(i=>!(i.serial||'').trim()||dups.get(low(i.serial.trim()))>1).map(i=>i.id))}
-  else if(d.invmode){invMode=d.invmode;try{localStorage.setItem('pb.invmode',invMode)}catch(e){}if(invMode==='list')ordSel=false;renderOrd();renderInventory()}
+  else if(d.actf!==undefined){actF=d.actf;renderOrd()}
+  else if(d.invmode){invMode=d.invmode;if(invMode==='neu')loadActivity(true);try{localStorage.setItem('pb.invmode',invMode)}catch(e){}if(invMode==='list')ordSel=false;renderOrd();renderInventory()}
   else if(d.ocur!==undefined)ordGo(d.ocur);
   else if(d.otog){ordTree.has(d.otog)?ordTree.delete(d.otog):ordTree.add(d.otog);renderOrd(true)}
   else if(d.act==='ordsel'){ordSel=!ordSel;if(!ordSel){sel.clear()}renderInventory()}
@@ -2663,7 +2802,9 @@ document.addEventListener('click',e=>{
   else if(d.bskadd){basketAdd([d.bskadd]);const it=items.find(i=>i.id===d.bskadd);if(isBulk(it))basket.q[it.id]=1;outFound=outFound.filter(i=>i.id!==d.bskadd);saveBasket();renderOut();toast('✓ '+(it?.name||'Produkt')+' im Korb')}
   else if(d.retall){t.disabled=true;doReturn(d.retall,null).then(ok=>{if(ok&&$('#ov').classList.contains('on')&&!$('#editf'))showXfer(d.retall)})}
   else if(d.ret){t.disabled=true;const inPanel=$('#ov').classList.contains('on'),cur=openId;doReturn(d.ret,[d.item]).then(ok=>{if(!ok){t.disabled=false;return}if(inPanel){if(cur)showItem(cur);else showXfer(d.ret)}})}
-  else if(d.act==='printx'){printXfer(d.id?xferById(d.id):xfers.find(x=>String(x.no)===String(d.no)))}
+  else if(d.act==='printx'){docFromXfer(d.id?xferById(d.id):xfers.find(x=>String(x.no)===String(d.no)))}
+  else if(d.act==='docnew'){docNew()}
+  else if(d.act==='bulkdoc'){const ids=[...sel].filter(id=>items.some(i=>i.id===id));const its=ids.map(id=>items.find(i=>i.id===id)),hs=[...new Set(its.map(homeOf).filter(Boolean))];docNew({ids,from:hs.length===1?hs[0]:''})}
   else if(d.xfer)showXfer(d.xfer);
   else if(d.rcpt)showRcpt(d.rcpt);
   else if(d.act==='newrcpt')newRcpt();

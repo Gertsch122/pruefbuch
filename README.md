@@ -399,3 +399,19 @@ Im Inventar zeigt **„Neu (14 Tage)“** alle Produkte, die in den letzten zwei
 ## Ortsauswahl als Ordnerbaum
 
 Wo ein Ort oder Platz gewählt wird, öffnet ein Knopf eine aufklappbare Ordnerstruktur. Das gilt für den Standort und Platz einer Person, für Ausgabe und Verleih, für „Verschieben“ und „Zusammenführen“ sowie für das Löschen eines Ortes. Alles ist zuerst zugeklappt. Mit dem Pfeil klappt man auf, ein Tipp auf den Namen wählt den Ort aus. Oben gibt es ein Suchfeld, z. B. „A12“ oder „K3“.
+
+## Ausgabeschein erstellen
+
+Unter Ausgabe gibt es oben den Knopf „Ausgabeschein erstellen“. Auch „Ausgabeschein“ bei einer Ausgabe und in der Auswahlleiste im Inventar öffnet ihn.
+- Von und An: Jeder Standort und jeder Platz ist wählbar (A1–D30, K1–K20), jeweils mit einem optionalen Namen.
+- Dazu kommen das Übergabedatum, eine Nummer und eine Notiz.
+- Produkte werden angehakt: Alles am „Von“-Ort wird vorgeschlagen, sonst über die Suche.
+- Ausgabe als PDF (teilen/senden oder herunterladen), Drucken, Excel (CSV), Word (.doc) oder E-Mail-Text.
+- Die PDF-Bibliothek liegt in `vendor/pdf` (jsPDF, MIT-Lizenz).
+
+## Inventar: Aktivität, Kategorien, Bilder
+
+- „Aktivität (14 Tage)“ zeigt alles, was mit Produkten passiert ist: angelegt, umgelagert, an Person, Ausgabe, angekommen, Verleih, zurück, Bestand und Prüfung. Die neuesten Einträge stehen oben, nach Tag gruppiert.
+- Mehrere gleiche Produkte mit derselben Aktivität stehen in einer Zeile. Ein Tipp darauf öffnet die Liste.
+- Die Produktliste ist nach den Kategorien des Produktkatalogs sortiert, mit Zwischenüberschriften.
+- Hat ein Produkt kein eigenes Bild, wird das Bild aus dem Produktkatalog gezeigt. Das gilt auch in Ordnern und bei Personen.

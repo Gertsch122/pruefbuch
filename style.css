@@ -818,3 +818,32 @@ tr[hidden]{display:none!important}
 .pkv .dot{width:10px;height:10px;border-radius:50%;background:var(--c,#999);flex:none}
 .pkv .meta{opacity:.6;font-size:.9em}
 .pkrow .otog{align-self:stretch;min-height:42px}
+
+/* Inventar: Zwischenüberschriften je Kategorie */
+#tbl tr.cathead td{background:var(--card,#f3f4f6);font-weight:700;font-size:15px;padding:14px 10px 6px;border-bottom:2px solid var(--line,#ddd)}
+#tbl tr.cathead td .meta{font-weight:400}
+.nm.nmimg{display:flex;gap:10px;align-items:center;text-align:left}
+#tbl tr.cathead{border-bottom:0}
+
+/* Inventar: Aktivitäten */
+.actrow{margin:0 0 10px}
+.actl{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:0 0 4px;font-size:14px}
+.actl .meta{margin-left:auto}
+.actgrp{margin:0 0 10px}
+.actgrp .gsub .pcard{margin:6px 0}
+.actgrp summary .meta .pill{font-size:12px}
+
+/* Ausgabeschein erstellen */
+#docf .seg{margin-bottom:12px}
+.dsgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:640px){.dsgrid{grid-template-columns:1fr}}
+#docf fieldset.loc{margin:0;display:grid;gap:8px}
+.dsrow{display:flex;align-items:center;gap:10px;padding:8px 6px;border-bottom:1px solid var(--line);cursor:pointer}
+.dsrow.on{background:color-mix(in srgb,var(--ok,#16a34a) 8%,transparent)}
+.dsrow>input[type=checkbox]{width:22px;height:22px;flex:none}
+.dsrow .nmimg{flex:1;min-width:0}
+.dsrow .nmimg>span{min-width:0;display:flex;flex-direction:column}
+.dsrow .meta{overflow-wrap:anywhere}
+.dsqty{width:74px;flex:none}
+#ds-q{width:100%}
+.dsacts .btn{flex:1 1 160px}
