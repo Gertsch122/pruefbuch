@@ -775,3 +775,13 @@ tr[hidden]{display:none!important}
 /* Produktseite: Bearbeiten / Scannen ganz oben */
 .topacts{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
 .topacts .btn{flex:1 1 auto}
+/* Team: E-Mail oben frei lesbar, Auswahlfelder darunter */
+.teamrow{display:block;grid-template-columns:none;padding:12px 0}
+.tmhead{display:flex;flex-direction:column;min-width:0}
+.tmhead b,.tmhead .meta{overflow-wrap:anywhere}
+.tmctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:8px}
+.tml{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--mut);min-width:0}
+.tml select{width:100%;min-width:0;color:var(--ink)}
+.tmfix{min-height:40px;display:flex;align-items:center;padding:0 8px;border:2px dashed var(--line);border-radius:8px;color:var(--ink);font-size:15px}
+.tmvis{margin-top:6px}
+.tmctl .pill{justify-self:start}

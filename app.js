@@ -79,7 +79,8 @@ const pRank=p=>{if(fixedTop(p))return ORDER0.indexOf(low(p.name.trim()))-100;if(
 const kids=pid=>places.filter(p=>(p.parent_id||null)===(pid||null)).sort((a,b)=>pRank(a)-pRank(b)||sRank(a)-sRank(b)||a.name.localeCompare(b.name,'de',{numeric:true}));
 /* ---------- Feste Ordnerstruktur je Standort (gleich überall, nicht änderbar) ----------
    Standort › Module › 1…N › A1–A30 (Modul 1), B1–B30 (Modul 2), C…, D… · dazu Einsatzfahrzeuge, Lager, Seiltechnikturm */
-const STR2=['Module','Einsatzfahrzeuge','Lager','Seiltechnikturm'],STRL='ABCD',STRP=30;
+const KOST='Kost',KOSTN=10; // eigener Bereich je Standort mit den Plätzen K1–K10
+const STR2=['Module',KOST,'Einsatzfahrzeuge','Lager','Seiltechnikturm'],STRL='ABCD',STRP=30;
 const MODS={hq:4,haiku:4,wien:4,linz:3,graz:3,innsbruck:3,salzburg:2,klagenfurt:2,krumpendorf:2,gisingen:2,giesingen:2};
 const modCount=site=>MODS[low((site?.name||'').trim())]||0;
 const sRank=p=>{if(!p.parent_id)return 0;const q=placeById(p.parent_id);if(q&&!q.parent_id&&fixedTop(q)){const k=STR2.findIndex(n=>low(n)===low(p.name.trim()));return k<0?99:k}return 0};
@@ -88,13 +89,14 @@ function fixedKind(id){
   const ch=chainOf(id),d=ch.length,nm=x=>low((x?.name||'').trim());if(!d||!fixedTop(ch[0])||!modCount(ch[0]))return null;
   if(d===1)return 'site';
   if(d===2)return STR2.some(n=>low(n)===nm(ch[1]))?'top2':null;
+  if(nm(ch[1])===low(KOST)){if(d!==3)return null;const m=nm(ch[2]).match(/^k(\d{1,2})$/);return m&&+m[1]>=1&&+m[1]<=KOSTN?'person':null}
   if(nm(ch[1])!=='module')return null;
   if(d===3){const n=+nm(ch[2]);return /^\d+$/.test(nm(ch[2]))&&n>=1&&n<=modCount(ch[0])?'modnum':null}
   if(d===4&&fixedKind(ch[2].id)==='modnum'){const L=STRL[+nm(ch[2])-1].toLowerCase(),m=nm(ch[3]).match(/^([a-d])(\d{1,2})$/);return m&&m[1]===L&&+m[2]>=1&&+m[2]<=STRP?'person':null}
   return null}
 // In festen Ordnern dürfen keine eigenen Unterordner angelegt werden (außer unter Einsatzfahrzeuge, Lager, Seiltechnikturm)
-const kidsLabel=(id,d)=>{const k=fixedKind(id);return k==='site'?'Bereiche':k==='top2'&&low(placeById(id).name.trim())==='module'?'Module':k==='modnum'?'Personen':levelName(d)};
-const lockKids=id=>{const k=fixedKind(id);return k==='site'||k==='modnum'||k==='person'||(k==='top2'&&low(placeById(id).name.trim())==='module')};
+const kidsLabel=(id,d)=>{const k=fixedKind(id);return k==='site'?'Bereiche':k==='top2'&&low(placeById(id).name.trim())==='module'?'Module':k==='modnum'||(k==='top2'&&low(placeById(id).name.trim())===low(KOST))?'Personen':levelName(d)};
+const lockKids=id=>{const k=fixedKind(id);return k==='site'||k==='modnum'||k==='person'||(k==='top2'&&['module',low(KOST)].includes(low(placeById(id).name.trim())))};
 // fehlende Ordner der festen Struktur anlegen (Ebene für Ebene); liefert Anzahl neuer Ordner
 async function buildStructure(siteId){
   const site=placeById(siteId),N=modCount(site);if(!site||!N)return 0;let made=0;
@@ -102,7 +104,8 @@ async function buildStructure(siteId){
     const rows=names.filter(n=>!have.has(low(n))).map(name=>({id:uuid(),parent_id:pid,name}));
     if(rows.length){const {error}=await sb.from(T_PL).insert(rows);if(error)throw error;places.push(...rows);made+=rows.length;rows.forEach(r=>have.set(low(r.name),r))}
     return names.map(n=>have.get(low(n)))};
-  const [mod]=await ensure(siteId,STR2);
+  const [mod,kost]=await ensure(siteId,STR2);
+  await ensure(kost.id,Array.from({length:KOSTN},(_,k)=>'K'+(k+1)));
   const nums=await ensure(mod.id,Array.from({length:N},(_,i)=>String(i+1)));
   for(let i=0;i<N;i++)await ensure(nums[i].id,Array.from({length:STRP},(_,k)=>STRL[i]+(k+1)));
   return made}
@@ -112,7 +115,19 @@ async function buildAllStructures(btn){
   toast(n?n+' Ordner angelegt':'Alle Standorte haben die vollständige Struktur.');render()}
 const structMissing=site=>{const N=modCount(site);if(!N)return false;const k=kids(site.id),mod=k.find(x=>low(x.name.trim())==='module');
   if(STR2.some(n=>!k.some(x=>low(x.name.trim())===low(n)))||!mod)return true;
+  const ko=k.find(x=>low(x.name.trim())===low(KOST));if(!ko||kids(ko.id).filter(x=>fixedKind(x.id)==='person').length<KOSTN)return true;
   for(let i=1;i<=N;i++){const m=kids(mod.id).find(x=>x.name.trim()===String(i));if(!m||kids(m.id).length<STRP)return true}return false};
+// Plätze (A1–D30 in den Modulen, K1–K10 in Kost) eines Standorts, gruppiert für Auswahllisten
+function slotGroups(siteId){
+  const site=placeById(siteId);if(!site)return [];const k=kids(siteId),out=[];
+  const mod=k.find(x=>low(x.name.trim())==='module');
+  if(mod)kids(mod.id).filter(m=>fixedKind(m.id)==='modnum').forEach(m=>out.push({label:'Modul '+m.name,slots:kids(m.id).filter(x=>fixedKind(x.id)==='person')}));
+  const ko=k.find(x=>low(x.name.trim())===low(KOST));if(ko)out.push({label:KOST,slots:kids(ko.id).filter(x=>fixedKind(x.id)==='person')});
+  return out.filter(g=>g.slots.length)}
+const slotSites=()=>kids(null).filter(p=>fixedTop(p)&&modCount(p));
+const slotName=id=>{const p=placeById(id);if(!p)return '';const ch=chainOf(id);return ch[0].name+' · '+p.name};
+function slotOptions(siteId,cur){const sites=siteId?[placeById(siteId)].filter(Boolean):slotSites();
+  return `<option value="">– kein Platz –</option>`+sites.map(s=>slotGroups(s.id).map(g=>`<optgroup label="${esc((sites.length>1?s.name+' · ':'')+g.label)}">${g.slots.map(x=>`<option value="${esc(x.id)}"${x.id===cur?' selected':''}>${esc(x.name)}</option>`).join('')}</optgroup>`).join('')).join('')}
 async function moveOrder(id,dir){
   const p=placeById(id);if(!p)return;if(fixedTop(p))return toast('Die Reihenfolge der Standorte ist fest eingestellt.');const sib=kids(p.parent_id||null),i=sib.findIndex(x=>x.id===id),j=i+dir;if(j<0||j>=sib.length)return;
   [sib[i],sib[j]]=[sib[j],sib[i]];
@@ -1334,7 +1349,7 @@ function renderAdmin(){
     <div class="rolehelp"><div><b>Gesamtadmin</b> alles, dazu Rechte vergeben</div><div><b>Standortverantwortlicher</b> eigener Standort: Ordner, Personen, anlegen, löschen, ausgeben, einladen</div><div><b>Ausgabeberechtigter</b> ausgeben, zuweisen, verleihen, umlagern, prüfen</div><div><b>Einsatzbeamter</b> Produkte bearbeiten, prüfen, Fotos</div><div><b>Nur lesen</b> nur ansehen</div></div>
     ${inviteBox()}
     ${!owners&&lvl()===3?`<div class="note">Es gibt noch keinen Gesamtadmin. <button class="btn sm pri" data-act="claimowner">Ich übernehme die Rolle Gesamtadmin</button></div>`:''}
-    ${rows.map(r=>`<div class="row teamrow${r.role==='pending'?' pend':''}"><span><b>${esc(r.name||r.email)}</b><span class="meta">${esc(r.name?r.email:'')}${r.user_id===user.id?' · du':''}</span>${upBox(r,own)}</span>${own?`<select data-setrole="${esc(r.user_id)}" aria-label="Rolle">${Object.keys(ROLE_T).filter(k=>k!=='none').map(k=>`<option value="${k}"${k===r.role?' selected':''}>${ROLE_T[k]}</option>`).join('')}</select>`:`<span class="pill">${esc(ROLE_T[r.role]||r.role)}</span>`}</div>`).join('')||'<div class="empty">Noch niemand.</div>'}
+    ${rows.map(r=>teamRow(r,own)).join('')||'<div class="empty">Noch niemand.</div>'}
     <p class="sub" style="margin-top:16px">Wer ohne Einladung registriert, erscheint hier als „Wartet auf Freigabe“.</p>
     ${own&&upOk?`<p class="sub">Standorte: Ist bei einer Person ein Standort eingetragen, bearbeitet sie nur Produkte dort (mit allen Unterorten) und bestätigt nur Lieferungen dorthin. ${hideSet.hide?'Andere Standorte sieht sie standardmäßig nicht.':'Alle anderen Standorte kann sie standardmäßig ansehen, aber nicht ändern.'} Bei jeder Person kannst du das unter „Andere Standorte“ abweichend festlegen. Ohne Eintrag: alle Standorte. Gesamtadmins dürfen immer alles.</p>
     <label class="chk1"><input type="checkbox" data-act="hideothers" ${hideSet.hide?'checked':''}> Standard: Beschränkte Personen sehen andere Standorte gar nicht</label>`:''}
@@ -1359,16 +1374,18 @@ function inviteBox(){
    <label class="l">E-Mail *<input id="inv-mail" type="email" autocomplete="off" required></label>
    <label class="l">Name<input id="inv-name" autocomplete="off"></label>
    <label class="l">Rolle<select id="inv-role">${roles.map(r=>`<option value="${r}">${ROLE_T[r]}</option>`).join('')}</select></label>
-   <fieldset class="l w invsites"><legend>Standort${limited()?' *':' (leer = alle)'}</legend>${sites.map(p=>`<label class="chk1"><input type="checkbox" name="invpl" value="${esc(p.id)}"${sites.length===1?' checked':''}> ${esc(p.name)}</label>`).join('')}</fieldset>
+   <label class="l">Standort${limited()?' *':''}<select id="inv-site">${limited()&&sites.length>1?'<option value="">– Standort wählen –</option>':limited()?'':'<option value="">alle Standorte</option>'}${sites.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select></label>
+   ${slotOk()?`<label class="l">Platz (Modul A1–D30 oder ${esc(KOST)} K1–K10)<select id="inv-slot">${slotOptions(limited()&&sites.length===1?sites[0].id:'','')}</select></label>`:''}
    <div class="acts w" style="grid-column:1/-1"><button class="btn pri">Einladen</button></div></form>
   ${lastInvite?`<div class="note ok"><b>${esc(lastInvite.applied?lastInvite.email+' hatte sich schon registriert: Rolle und Standort gelten ab sofort.':'Einladung für '+lastInvite.email+' gespeichert.')}</b>${lastInvite.applied?'':`<br>Jetzt noch Bescheid geben: <a class="btn sm" href="mailto:${encodeURIComponent(lastInvite.email)}?subject=${encodeURIComponent('Einladung Prüfbuch PSA')}&body=${encodeURIComponent(inviteText(lastInvite))}">E-Mail schreiben</a> <button class="btn sm" data-copy="${esc(inviteText(lastInvite))}" data-copymsg="Einladungstext kopiert">Text kopieren</button>`}</div>`:''}
-  ${open.length?`<h3 class="h3s">Offene Einladungen (${open.length})</h3>${open.map(i=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto auto"><span><b>${esc(i.name||i.email)}</b><span class="meta">${esc(i.name?i.email+' · ':'')}${esc(ROLE_T[i.role]||i.role)} · ${esc((i.places||[]).map(id=>placeById(id)?.name).filter(Boolean).join(', ')||'alle Standorte')}</span></span><button class="btn sm" data-copy="${esc(inviteText(i))}" data-copymsg="Einladungstext kopiert">Text</button><button class="btn sm danger" data-invdel="${esc(i.email)}">Zurückziehen</button></div>`).join('')}`:''}
+  ${open.length?`<h3 class="h3s">Offene Einladungen (${open.length})</h3>${open.map(i=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto auto"><span><b>${esc(i.name||i.email)}</b><span class="meta">${esc(i.name?i.email+' · ':'')}${esc(ROLE_T[i.role]||i.role)} · ${esc((i.places||[]).map(id=>placeById(id)?.name).filter(Boolean).join(', ')||'alle Standorte')}${i.slot&&placeById(i.slot)?' · Platz '+esc(placeById(i.slot).name):''}</span></span><button class="btn sm" data-copy="${esc(inviteText(i))}" data-copymsg="Einladungstext kopiert">Text</button><button class="btn sm danger" data-invdel="${esc(i.email)}">Zurückziehen</button></div>`).join('')}`:''}
   </details>`;
 }
 async function sendInvite(){
-  const mail=$('#inv-mail').value.trim(),name=$('#inv-name').value.trim(),r=$('#inv-role').value,pl=[...document.querySelectorAll('input[name=invpl]:checked')].map(x=>x.value);
+  const mail=$('#inv-mail').value.trim(),name=$('#inv-name').value.trim(),r=$('#inv-role').value,site=$('#inv-site')?.value||'',pl=site?[site]:[],slot=$('#inv-slot')?.value||null;
   if(!mail)return toast('Bitte die E-Mail-Adresse eingeben.');
-  const {data,error}=await sb.rpc('pb_invite',{mail,who:name,new_role:r,place_ids:pl});
+  if(limited()&&!site)return toast('Bitte einen Standort wählen.');
+  const {data,error}=await sb.rpc('pb_invite',slot?{mail,who:name,new_role:r,place_ids:pl,slot_id:slot}:{mail,who:name,new_role:r,place_ids:pl});
   if(error)return toast(/Standort|Zugang|Admins|E-Mail|einladen|Rolle/.test(error.message||'')?error.message:dbErr(error));
   lastInvite={email:mail.toLowerCase(),name,role:r,applied:data==='applied'};toast(data==='applied'?'Rolle und Standort gesetzt':'Einladung gespeichert');await loadAll();
 }
@@ -1494,6 +1511,18 @@ async function setRename(sid){const st=setById(sid);if(!st)return;const n=prompt
   const {error}=await sb.from('pb_sets').update({name:n.trim()}).eq('id',sid);if(error)return toast(dbErr(error));st.name=n.trim();toast('Umbenannt');if(openId)showItem(openId)}
 // Ids um die übrigen Produkte ihrer Sets ergänzen
 function withSets(ids){const out=[...ids];for(const id of ids){const it=items.find(i=>i.id===id);if(it?.setId)setMembers(it.setId).forEach(m=>{if(!m.retired&&!out.includes(m.id))out.push(m.id)})}return out}
+// Zeile im Team: Name und E-Mail oben über die ganze Breite, darunter Rechte, Standort und Platz
+const slotOk=()=>team.some(r=>'slot' in r);
+function siteOfUser(uid){const mine=userPlaces.filter(u=>u.user_id===uid&&placeById(u.place_id));if(!mine.length)return '';if(mine.length===1&&!placeById(mine[0].place_id).parent_id)return mine[0].place_id;return '__multi'}
+function teamRow(r,own){
+  const mine=userPlaces.filter(u=>u.user_id===r.user_id&&placeById(u.place_id)),site=siteOfUser(r.user_id);
+  const slotSite=r.slot&&placeById(r.slot)?chainOf(r.slot)[0].id:'',siteForSlot=site&&site!=='__multi'?site:slotSite;
+  const head=`<div class="tmhead"><b>${esc(r.name||r.email)}</b><span class="meta">${esc(r.name?r.email:'')}${r.user_id===user.id?(r.name?' · ':'')+'du':''}</span></div>`;
+  if(!own)return `<div class="row teamrow${r.role==='pending'?' pend':''}">${head}<div class="tmctl"><span class="pill">${esc(ROLE_T[r.role]||r.role)}</span>${mine.length?`<span class="meta">Standort: ${esc(mine.map(u=>pathText(u.place_id)).join(', '))}</span>`:''}${r.slot&&placeById(r.slot)?`<span class="meta">Platz: ${esc(slotName(r.slot))}</span>`:''}</div></div>`;
+  const roleSel=`<label class="tml">Rechte<select data-setrole="${esc(r.user_id)}">${Object.keys(ROLE_T).filter(k=>k!=='none').map(k=>`<option value="${k}"${k===r.role?' selected':''}>${ROLE_T[k]}</option>`).join('')}</select></label>`;
+  const siteSel=!upOk?'':r.role==='owner'?`<label class="tml">Standort<span class="tmfix">alle</span></label>`:`<label class="tml">Standort<select data-upsite="${esc(r.user_id)}"><option value="">alle</option>${kids(null).map(p=>`<option value="${esc(p.id)}"${p.id===site?' selected':''}>${esc(p.name)}</option>`).join('')}${site==='__multi'?`<option value="__multi" selected>mehrere: ${esc(mine.map(u=>placeById(u.place_id).name).join(', '))}</option>`:''}</select></label>`;
+  const slotSel=slotOk()?`<label class="tml">Platz<select data-setslot="${esc(r.user_id)}">${slotOptions(siteForSlot,r.slot)}</select></label>`:'';
+  return `<div class="row teamrow${r.role==='pending'?' pend':''}">${head}<div class="tmctl">${roleSel}${siteSel}${slotSel}</div>${mine.length&&r.role!=='owner'?`<div class="tmvis">${visSel(r.user_id)}</div>`:''}</div>`}
 function upBox(r,own){
   if(!upOk)return '';
   const mine=userPlaces.filter(u=>u.user_id===r.user_id&&placeById(u.place_id));
@@ -2704,6 +2733,12 @@ document.addEventListener('change',e=>{const t=e.target;
   if(t.id==='outpnew'){basket.pnew=t.value;saveBasket();return}
   if(t.id==='outpplace'){basket.pplace=t.value;saveBasket();return}
   if(t.dataset.updoc&&t.files.length){const id=t.dataset.updoc,files=[...t.files];t.value='';uploadDocs(files,id).then(()=>{if($('#ov').classList.contains('on'))showRcpt(id)});return}
+  if(t.id==='inv-site'&&$('#inv-slot')){$('#inv-slot').innerHTML=slotOptions(t.value,'');return}
+  if(t.dataset.upsite){const uid=t.dataset.upsite,v=t.value;if(v==='__multi')return;t.disabled=true;
+    (async()=>{let r=await sb.from(T_UP).delete().eq('user_id',uid);if(!r.error&&v)r=await sb.from(T_UP).insert({user_id:uid,place_id:v});
+      if(r.error){toast(dbErr(r.error));await loadAll();return}
+      userPlaces=userPlaces.filter(u=>u.user_id!==uid);if(v)userPlaces.push({user_id:uid,place_id:v});toast(v?'Standort: '+placeById(v).name:'Standort: alle');render()})();return}
+  if(t.dataset.setslot){const uid=t.dataset.setslot,v=t.value||null;sb.rpc('pb_set_slot',{target:uid,slot_id:v}).then(({error})=>{if(error){toast(/Platz|Gesamtadmin/.test(error.message||'')?error.message:/pb_set_slot|function/.test(error.message||'')?'Bitte zuerst platz.sql in Supabase ausführen.':dbErr(error));return loadAll()}const x=team.find(m=>m.user_id===uid);if(x)x.slot=v;toast(v?'Platz: '+slotName(v):'Kein Platz');render()});return}
   if(t.dataset.setrole){const uid=t.dataset.setrole,r=t.value;sb.rpc('pb_set_role',{target:uid,new_role:r}).then(({error})=>{if(error){toast(error.message||dbErr(error));loadAll()}else{const x=team.find(m=>m.user_id===uid);if(x)x.role=r;toast('Rechte geändert: '+ROLE_T[r]);if(uid===user.id)loadAll();else renderAdmin()}});return}
   if(t.dataset.sel){t.checked?sel.add(t.dataset.sel):sel.delete(t.dataset.sel);renderInventory()}
   else if(t.dataset.gsel){const g=groupList(visible(),i=>whereText(i)).find(x=>x.k===t.dataset.gsel);if(g)g.items.forEach(i=>t.checked?sel.add(i.id):sel.delete(i.id));renderInventory()}
