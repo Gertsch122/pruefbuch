@@ -82,7 +82,7 @@ const kids=pid=>places.filter(p=>(p.parent_id||null)===(pid||null)).sort((a,b)=>
 const KOST='Kost',KOSTN=10; // eigener Bereich je Standort (nach Module) mit den Plätzen K1–K10
 const STR2=['Module',KOST,'Einsatzfahrzeuge','Lager','Seiltechnikturm'],STRL='ABCD',STRP=30;
 const MODS={hq:4,haiku:4,wien:4,linz:3,graz:3,innsbruck:3,salzburg:2,klagenfurt:2,krumpendorf:2,gisingen:2,giesingen:2};
-const KOSTX={haiku:20}; // Standorte mit mehr Kost-Plätzen (Haiku: K1–K20)
+const KOSTX={hq:20,haiku:20}; // Standorte mit mehr Kost-Plätzen (HQ: K1–K20)
 const kostCount=site=>KOSTX[low((site?.name||'').trim())]||KOSTN;
 const modCount=site=>MODS[low((site?.name||'').trim())]||0;
 const sRank=p=>{if(!p.parent_id)return 0;const q=placeById(p.parent_id);if(q&&!q.parent_id&&fixedTop(q)){const k=STR2.findIndex(n=>low(n)===low(p.name.trim()));return k<0?99:k}return 0};
