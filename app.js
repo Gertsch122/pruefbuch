@@ -1508,7 +1508,13 @@ function pwView(){openPanel(`<div class="ph"><h3>Passwort ändern</h3><button cl
 const catCount=id=>items.filter(i=>i.catalogId===id).length;
 function catImg(c,cls){return c.image_url?symHtml(c.image_url,cls):`<span class="${cls} noimg">${esc((c.maker||c.name||'?').slice(0,1).toUpperCase())}</span>`}
 function catCard(c){return `<div class="catcard w"><span class="catimgw">${catImg(c,'catimg')}</span><span><b>${esc(c.name)}</b><span class="meta">${esc([c.maker,c.model].filter(Boolean).join(' · ')||'–')} · ${esc(c.category||'Sonstiges')}</span><small class="hint">Aus dem Produktkatalog${isAdm()?` · <button type="button" class="linkbtn ed" data-catedit="${esc(c.id)}">im Katalog ändern</button>`:''}</small></span></div>`}
-function catGrid(list,act){return `<div class="catgrid">${list.map(c=>`<button type="button" class="catbtn" data-${act}="${esc(c.id)}">${catImg(c,'catimg')}<b>${esc(c.name)}</b><span class="meta">${esc([c.maker,c.model].filter(Boolean).join(' · '))}</span>${act==='catedit'?`<span class="meta">${catCount(c.id)} im Bestand</span>`:''}</button>`).join('')}</div>`}
+// Produktkatalog als Ordner je Kategorie (zugeklappt), darin die Kacheln mit Fotos
+const catOpenG=new Set();
+document.addEventListener('toggle',e=>{const k=e.target.dataset?.cg;if(k&&!e.target.dataset.auto){e.target.open?catOpenG.add(k):catOpenG.delete(k)}},true);
+function catGrid(list,act){const m=new Map();for(const c of list){const k=(c.category||'').trim()||'Ohne Kategorie';if(!m.has(k))m.set(k,[]);m.get(k).push(c)}
+  const keys=[...m.keys()].sort((a,b)=>catRank(a)-catRank(b)||a.localeCompare(b,'de'));
+  return `<div class="catgroups">${keys.map(k=>{const id=act+'|'+low(k),L=m.get(k).sort((a,b)=>a.name.localeCompare(b.name,'de'));return `<details class="catgrp" data-cg="${esc(id)}" data-cat="${esc(k)}"${catOpenG.has(id)?' open':''}><summary><span class="oic">${FOLDER_SVG}</span><b>${esc(k)}</b><span class="meta">${L.length} Produkt${L.length===1?'':'e'}</span></summary>${catTiles(L,act)}</details>`}).join('')}</div>`}
+function catTiles(list,act){return `<div class="catgrid">${list.map(c=>`<button type="button" class="catbtn" data-${act}="${esc(c.id)}">${catImg(c,'catimg')}<b>${esc(c.name)}</b><span class="meta">${esc([c.maker,c.model].filter(Boolean).join(' · '))}</span>${act==='catedit'?`<span class="meta">${catCount(c.id)} im Bestand</span>`:''}</button>`).join('')}</div>`}
 function catAdmin(){
   if(!catOk)return '<div class="note">Der Produktkatalog ist noch nicht eingerichtet: bitte katalog-sets.sql in Supabase ausführen.</div>';
   return `<p class="sub">Hier legt ihr einmal fest, welche Produkte es gibt: Marke, Typ, Kategorie, Bild, Lebensdauer und Prüfintervall. Beim Anlegen wird dann nur noch das Produkt gewählt und Seriennummer, Produktionsdatum und NFC-Code eingetragen.</p>
@@ -1543,7 +1549,10 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-catmv],[da
 document.addEventListener('toggle',e=>{if(e.target.classList?.contains('catsed'))catsOpen=e.target.open},true);
 document.addEventListener('submit',e=>{if(e.target.id!=='catsadd')return;e.preventDefault();e.stopImmediatePropagation();const inp=$('#catsnew'),n=(inp.value||'').trim();if(!n)return;
   if(CATS.some(c=>low(c)===low(n)))return toast('Diese Kategorie gibt es schon.');saveCats([...CATS,n]).then(ok=>{if(ok)toast('Kategorie „'+n+'“ hinzugefügt')})},true);
-function catFilter(q,root){q=low(q.trim());root.querySelectorAll('.catbtn').forEach(b=>{b.hidden=!!q&&!low(b.textContent).includes(q)})}
+function catFilter(q,root){q=low(q.trim());
+  root.querySelectorAll('.catgrp').forEach(g=>{const all=!!q&&low(g.dataset.cat||'').includes(q);let n=0;
+    g.querySelectorAll('.catbtn').forEach(b=>{const hit=!q||all||low(b.textContent).includes(q);b.hidden=!hit;if(hit)n++});
+    g.hidden=!!q&&!n;g.dataset.auto='1';g.open=q?n>0:catOpenG.has(g.dataset.cg);setTimeout(()=>delete g.dataset.auto,0)})}
 function catForm(c){
   const x=c||{name:'',maker:'',model:'',category:'',image_url:'',life_years:10,life_from:'made',interval_months:12,manual_url:'',notes:''};
   const n=catCount(x.id);

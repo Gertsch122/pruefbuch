@@ -438,3 +438,7 @@ Unter Verwaltung › Katalog › **„Kategorien bearbeiten“** kann der Gesamt
 ## Team & Rechte: übersichtlich
 
 Die Personen sind nach Rechten gruppiert (Wartet auf Freigabe, Gesamtadmin, Standortverantwortliche, Ausgabeberechtigte, Einsatzbeamte, Nur lesen). Jede Gruppe lässt sich auf- und zuklappen. Innerhalb einer Gruppe ist alphabetisch nach Nachnamen sortiert, und der Nachname steht vorne. Ab sechs Personen gibt es oben ein Suchfeld.
+
+## Produktkatalog als Ordner
+
+Im Produktkatalog („+ Ausrüstung“ und Verwaltung › Katalog) steht jede Kategorie als zugeklappter Ordner mit Anzahl, z. B. Gurte, Karabiner, Seile. Ein Tipp öffnet die Kacheln mit Fotos. Die Suche öffnet automatisch die Ordner mit Treffern. Die Reihenfolge der Ordner folgt der Kategorienliste.

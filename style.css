@@ -868,3 +868,15 @@ tr[hidden]{display:none!important}
 .catbtns{display:flex;gap:6px;flex-wrap:wrap}
 .catbtns .btn[disabled]{opacity:.35}
 #tbl.stack tr.cathead td{display:block;text-align:left}
+
+/* Produktkatalog: Ordner je Kategorie */
+.catgroups{display:grid;gap:8px}
+.catgrp{border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.catgrp>summary{display:flex;align-items:center;gap:10px;padding:12px;cursor:pointer;list-style:none;font-size:16px}
+.catgrp>summary::-webkit-details-marker{display:none}
+.catgrp>summary::after{content:'';margin-left:auto;width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .15s;opacity:.6}
+.catgrp[open]>summary::after{transform:rotate(45deg)}
+.catgrp>summary .meta{font-size:13px}
+.catgrp>summary .oic{width:26px;height:26px;flex:none;display:inline-flex}
+.catgrp>summary .oic svg{width:26px;height:26px;fill:var(--y,#f97316);opacity:.85}
+.catgrp>.catgrid{padding:0 10px 12px}
