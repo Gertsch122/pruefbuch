@@ -358,7 +358,7 @@ function visible(){
    .sort(catSort);
 }
 // Sortierung nach den Kategorien des Produktkatalogs (Reihenfolge der Liste), dann nach Name und Seriennummer
-const catRank=c=>{const i=CATS.findIndex(x=>low(x)===low(c||''));return i<0?CATS.length:i};
+const catRank=c=>{const k=String(c||'').trim().toLowerCase();return !k||k==='sonstiges'||k==='ohne kategorie'?1:0}; // alphabetisch, „Sonstiges“ zuletzt
 const catSort=(a,b)=>catRank(a.category)-catRank(b.category)||low(a.category||'').localeCompare(low(b.category||''),'de')||a.name.localeCompare(b.name,'de')||String(a.serial||'').localeCompare(String(b.serial||''),'de',{numeric:true});
 // Kategorien als aufklappbare Ordner (zugeklappt; bei Suche oder Auswahl offen)
 const invCatOpen=new Set();
@@ -368,7 +368,8 @@ function invRowsByCat(v){const out=[];let cur=null,chunk=[],force=!!query.trim()
 /* ---------- Gleiche Produkte zusammenfassen (eine Zeile mit Anzahl, aufklappbar) ---------- */
 // Feste Kategorien (Suchfilter: wie viele Helme, Gurte … vorhanden sind)
 let CATS=['Helme','Gurte','Abseilgeräte','Karabiner','Expressschlingen','Bandschlingen','Klemmgeräte','Seile, Leinen und Reepschnüre','Verbindungsmittel','Rucksäcke','Seilsäcke, Seiltaschen','Seilklemmen','Seilrollen mit und ohne Rücklaufsperre','Eisgeräte, Eispickel','Eisschrauben','Steigeisen','Anschlageinrichtungen','Verteilerplatten'];
-const CATS0=CATS.slice(); // Standardliste; der Gesamtadmin kann sie unter Verwaltung › Katalog anpassen (Einstellung „categories“)
+const abc=l=>l.slice().sort((a,b)=>catRank(a)-catRank(b)||a.localeCompare(b,'de',{sensitivity:'base'}));
+CATS=abc(CATS);const CATS0=CATS.slice(); // Standardliste; der Gesamtadmin kann sie unter Verwaltung › Katalog anpassen (Einstellung „categories“)
 const catOptions=cur=>{const list=CATS.slice();if(cur&&!list.some(c=>low(c)===low(cur)))list.push(cur);return `<option value="">– Kategorie wählen –</option>`+list.map(c=>`<option${low(c)===low(cur||'')?' selected':''}>${esc(c)}</option>`).join('')};
 let catF='';
 const gKey=i=>i.catalogId||('n:'+low([i.name,i.maker,i.model].join('|')));
@@ -505,7 +506,7 @@ function renderInventory(){
     const pp=personF&&!USE.includes(personF)?personById(personF):null;
     fq.innerHTML=`<option value="">Alle Verwendungen</option>${[['__stock','Lagerbestand'],['__any','Persönlich zugewiesen'],['__transit','Unterwegs'],['__lent','Verliehen'],['__unsorted','Noch einzuräumen']].map(([v,t])=>`<option value="${v}"${personF===v?' selected':''}>${t}</option>`).join('')}${pp?`<option value="${esc(pp.id)}" selected>Person: ${esc(pp.name)}</option>`:''}`;
     {const fc=$('#fcat');if(fc){const act=items.filter(i=>!i.retired),cnt=c=>act.filter(i=>low(i.category)===low(c)).reduce((n,i)=>n+(isBulk(i)?+i.qty||0:1),0),extra=[...new Set(act.map(i=>i.category).filter(c=>c&&!CATS.some(x=>low(x)===low(c))))];
-      fc.innerHTML=`<option value="">Alle Kategorien</option>`+[...CATS,...extra].map(c=>{const n=cnt(c);return `<option value="${esc(c)}"${low(c)===low(catF)?' selected':''}>${esc(c)} (${n})</option>`}).join('')}}
+      fc.innerHTML=`<option value="">Alle Kategorien</option>`+abc([...CATS,...extra]).map(c=>{const n=cnt(c);return `<option value="${esc(c)}"${low(c)===low(catF)?' selected':''}>${esc(c)} (${n})</option>`}).join('')}}
   }
   {const bf=$('#bf'),want=(lvl()>=3?'place,person,':'')+'batch,expiry,interval';
     if([...bf.options].map(o=>o.value).join(',')!==want){const T={place:'Ort',person:'Person',batch:'Charge',expiry:'Lebensdauer bis',interval:'Prüfintervall (Monate)'};bf.innerHTML=want.split(',').map(k=>`<option value="${k}">${T[k]}</option>`).join('');bulkField()}}
@@ -1530,11 +1531,11 @@ let catsOpen=false;
 function catsEditor(){if(lvl()<4)return '';
   const nI=c=>items.filter(i=>!i.retired&&low(i.category)===low(c)).length,nC=c=>catalog.filter(x=>low(x.category||'')===low(c)).length;
   return `<details class="mgmt catsed" ${catsOpen?'open':''}><summary>Kategorien bearbeiten (${CATS.length})</summary>
-  <p class="hint" style="margin:8px 0">Die Reihenfolge gilt auch für die Sortierung im Inventar. Beim Umbenennen bekommen alle Produkte und Katalogeinträge den neuen Namen.</p>
-  ${CATS.map((c,k)=>`<div class="row catrow"><span><b>${esc(c)}</b><span class="meta"> · ${nI(c)} Produkte · ${nC(c)} im Katalog</span></span><span class="catbtns"><button type="button" class="btn sm" data-catmv="${k}" data-d="-1" ${k?'':'disabled'} aria-label="Nach oben">↑</button><button type="button" class="btn sm" data-catmv="${k}" data-d="1" ${k<CATS.length-1?'':'disabled'} aria-label="Nach unten">↓</button><button type="button" class="btn sm" data-catren="${k}">Umbenennen</button><button type="button" class="btn sm" data-catdel="${k}">Löschen</button></span></div>`).join('')}
+  <p class="hint" style="margin:8px 0">Kategorien stehen überall alphabetisch. Beim Umbenennen bekommen alle Produkte und Katalogeinträge den neuen Namen.</p>
+  ${CATS.map((c,k)=>`<div class="row catrow"><span><b>${esc(c)}</b><span class="meta"> · ${nI(c)} Produkte · ${nC(c)} im Katalog</span></span><span class="catbtns"><button type="button" class="btn sm" data-catren="${k}">Umbenennen</button><button type="button" class="btn sm" data-catdel="${k}">Löschen</button></span></div>`).join('')}
   <form class="inrow" id="catsadd" style="margin-top:10px"><input id="catsnew" placeholder="Neue Kategorie" aria-label="Neue Kategorie" autocomplete="off"><button class="btn pri sm">+ Kategorie</button></form>
   ${CATS.join('|')!==CATS0.join('|')?'<button type="button" class="btn sm" data-act="catsreset" style="margin-top:8px">Standardliste wiederherstellen</button>':''}</details>`}
-async function saveCats(list){const {error}=await sb.from(T_SET).upsert({key:'categories',value:list});if(error){toast(dbErr(error));return false}CATS=list;catsOpen=true;render();return true}
+async function saveCats(list){list=abc(list);const {error}=await sb.from(T_SET).upsert({key:'categories',value:list});if(error){toast(dbErr(error));return false}CATS=list;catsOpen=true;render();return true}
 async function catsRename(k){const old=CATS[k],nu=(prompt('Neuer Name für „'+old+'“:',old)||'').trim();if(!nu||nu===old)return;
   if(CATS.some((c,i)=>i!==k&&low(c)===low(nu)))return toast('Diese Kategorie gibt es schon.');
   const list=CATS.slice();list[k]=nu;if(!await saveCats(list))return;
@@ -2639,7 +2640,7 @@ async function loadAll(){
   lastBackup=(st.data||[]).find(x=>x.key==='last_backup')?.value||null;
   {const po=(st.data||[]).find(x=>x.key==='place_order')?.value;placeOrder=Array.isArray(po)?po:null}
   {const sy=+(st.data||[]).find(x=>x.key==='max_storage_years')?.value;if(sy>0&&sy<=30)storeY=sy}
-  {const cv=(st.data||[]).find(x=>x.key==='categories')?.value;CATS=Array.isArray(cv)&&cv.length?cv.filter(x=>typeof x==='string'&&x.trim()):CATS0.slice()}
+  {const cv=(st.data||[]).find(x=>x.key==='categories')?.value;CATS=abc(Array.isArray(cv)&&cv.length?cv.filter(x=>typeof x==='string'&&x.trim()):CATS0)}
   {const tp=(st.data||[]).find(x=>x.key==='site_template')?.value;if(Array.isArray(tp))siteTpl=tp.filter(x=>typeof x==='string'&&x.trim())}
   {const hv=(st.data||[]).find(x=>x.key==='hide_other_places')?.value;hideSet=hv&&typeof hv==='object'&&!Array.isArray(hv)?{hide:hv.hide===true,u:hv.u&&typeof hv.u==='object'?{...hv.u}:{}}:{hide:hv===true,u:{}};hideOthers=hideFor(user.id)}
   const first=!loaded;loaded=true;if(first)route(location.hash.slice(1));render();

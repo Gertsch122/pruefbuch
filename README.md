@@ -433,7 +433,7 @@ Dafür einmal `supabase/einraeumen.sql` im Supabase SQL Editor ausführen (neue 
 
 ## Kategorien selbst anpassen
 
-Unter Verwaltung › Katalog › **„Kategorien bearbeiten“** kann der Gesamtadmin Kategorien verschieben (↑ ↓), umbenennen, löschen und neue hinzufügen. Die Reihenfolge gilt auch für die Sortierung im Inventar. Beim Umbenennen bekommen alle Produkte und Katalogeinträge den neuen Namen. „Standardliste wiederherstellen“ setzt die ursprüngliche Liste zurück. Gespeichert wird die Liste in `pb_settings` unter dem Schlüssel `categories`. Dafür ist kein SQL-Skript nötig.
+Unter Verwaltung › Katalog › **„Kategorien bearbeiten“** kann der Gesamtadmin Kategorien umbenennen, löschen und neue hinzufügen. Kategorien stehen überall alphabetisch (Katalog, Inventar, Auswahllisten), „Sonstiges“ immer zuletzt. Beim Umbenennen bekommen alle Produkte und Katalogeinträge den neuen Namen. „Standardliste wiederherstellen“ setzt die ursprüngliche Liste zurück. Gespeichert wird die Liste in `pb_settings` unter dem Schlüssel `categories`. Dafür ist kein SQL-Skript nötig.
 
 ## Team & Rechte: übersichtlich
 
@@ -441,7 +441,7 @@ Die Personen sind nach Rechten gruppiert (Wartet auf Freigabe, Gesamtadmin, Stan
 
 ## Produktkatalog als Ordner
 
-Im Produktkatalog („+ Ausrüstung“ und Verwaltung › Katalog) steht jede Kategorie als zugeklappter Ordner mit Anzahl, z. B. Gurte, Karabiner, Seile. Ein Tipp öffnet die Kacheln mit Fotos. Die Suche öffnet automatisch die Ordner mit Treffern. Die Reihenfolge der Ordner folgt der Kategorienliste.
+Im Produktkatalog („+ Ausrüstung“ und Verwaltung › Katalog) steht jede Kategorie als zugeklappter Ordner mit Anzahl, z. B. Gurte, Karabiner, Seile. Ein Tipp öffnet die Kacheln mit Fotos. Die Suche öffnet automatisch die Ordner mit Treffern. Die Ordner stehen alphabetisch, „Sonstiges“ zuletzt.
 
 ## Inventar: Kategorien als Ordner
 
