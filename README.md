@@ -446,3 +446,20 @@ Im Produktkatalog („+ Ausrüstung“ und Verwaltung › Katalog) steht jede Ka
 ## Inventar: Kategorien als Ordner
 
 In der Produktliste ist jede Kategorie ein zugeklappter Ordner mit Stückzahl und einem roten Punkt, wenn etwas überfällig oder gesperrt ist. Ein Tipp öffnet ihn. Bei einer Suche oder einem Kategorie-Filter sind die Ordner automatisch offen.
+
+## Ausgabe statt persönlich zuweisen, Rücknahme
+
+- **Persönlich zuweisen gibt es nicht mehr.** Ausrüstung für eine Person wird über **Ausgabe** in ihren Ordner gebucht, z. B. HQ › Beamte › Kost › K10. Dort steht sie unter „Produkte hier“. Produkte in Personen-Ordnern (K…, A…/B…/C…/D…) zählen **nicht** zum Lagerbestand; im Inventar-Filter „Art der Verwendung“ stehen sie unter „Persönlich zugewiesen“.
+- Früher persönlich zugewiesene Produkte: Person öffnen → **„Alle nach … übernehmen“** bringt sie in den Ordner der Person (wenn die Person einem Ordner zugeordnet ist).
+- **Zurücknehmen** (Ausgabe → Ausgeben / Zurücknehmen): Produkte scannen, „Zurück nach“ ist mit dem Ort vorbelegt, von dem sie ausgegeben wurden. Wird sofort gebucht und steht im Verlauf als „Rücknahme“. Erlaubt für Ausgabeberechtigte, Standortverantwortliche und Gesamtadmin, wenn das Produkt am eigenen Standort liegt oder von dort ausgegeben wurde. **Einmal `supabase/ruecknahme-sets.sql` ausführen.**
+- Verlauf eines Produkts: statt der laufenden Ausgabe-Nummer des ganzen Programms steht „1. Ausgabe“, „2. Ausgabe“ … dieses Produkts.
+
+## Sets als ein Artikel, Massenset
+
+- Ein Set steht in allen Listen als **ein** Artikel: der Hauptartikel (z. B. Ski) mit „🔗 mit Bindung“. Die übrigen erscheinen erst wieder einzeln, wenn das Set aufgelöst wird. Hauptartikel ist das Produkt, von dem aus das Set gebildet wurde (Spalte `pb_sets.lead_id`, kommt mit `ruecknahme-sets.sql`; ohne sie gilt der erste Name im Set-Namen).
+- Set bilden: oben **scannen** (QR-Code, NFC, Kamera) oder Name/Seriennummer tippen; darunter die Produkte am selben Ort nach Kategorie in aufklappbaren Ordnern.
+- **Massenset** (Inventar → „🔗 Massenset“ oder im Set-Formular): zwei Produkte festlegen, z. B. Hüftgurt + Beinschlaufen, dann abwechselnd scannen – je zwei werden sofort ein Set, mit „Rückgängig“.
+
+## Ordner und Lager: Produkte nach Kategorien
+
+In jedem Ordner (Startseite → Lager, Inventar → Ordner, Ordner-Details) stehen die Produkte in aufklappbaren Kategorie-Ordnern, Kategorien und Artikel alphabetisch.

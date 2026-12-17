@@ -165,6 +165,8 @@ const whereText=it=>it.personId?'Person: '+personName(it.personId)+(personById(i
 const homeOf=i=>i.personId?(personById(i.personId)?.place_id||null):i.placeId;
 const itemsAt=id=>{const st=subtree(id);return items.filter(i=>!i.personId&&i.placeId&&st.has(i.placeId))};
 const itemsOf=id=>items.filter(i=>i.personId===id);
+// Produkt liegt im Ordner einer Person (z. B. Beamte › Kost › K10, Beamte › 1. Modul › A5): persönliche Ausrüstung, kein Lagerbestand
+const inPersonFolder=i=>{if(!i||!i.placeId)return false;let p=placeById(i.placeId),n=0;while(p&&n++<12){if(fixedKind(p.id)==='person')return true;p=p.parent_id&&placeById(p.parent_id)}return false};
 const placeLink=id=>APP_URL+'?ort='+encodeURIComponent(id);
 /* Standort-Beschränkung (Hauptadmin legt fest, wer nur bestimmte Standorte sieht) */
 let userPlaces=[], upOk=false;
@@ -275,7 +277,7 @@ function renderTiles(){
   box.innerHTML=[
     T({cls:'pri',attr:'data-act="camera"',i:'scan',t:'Scannen',s:'Kamera öffnen und Produkt suchen'}),
     T({attr:'data-tile="due"',i:'check',t:'Prüfen',s:'Fällige Prüfungen ansehen'}),
-    T({need:'need3',attr:'data-tile="ausgabe"',i:'out',t:'Ausgeben / Zuweisen',s:'An Standort, an Person oder verleihen'}),
+    T({need:'need3',attr:'data-tile="ausgabe"',i:'out',t:'Ausgeben / Zurücknehmen',s:'An Standort oder Ordner (z. B. K10), zurückholen, verleihen'}),
     T({attr:'data-tile="inventar"',i:'list',t:'Inventar',s:'Alle Produkte, suchen und filtern'}),
     T({cls:cf?'alert':'',attr:'data-act="gotransit"',i:'truck',t:'Unterwegs',s:cf?cf+' zu bestätigen':tr?'Lieferungen ansehen':'Keine Lieferung offen',n:tr}),
     ln?T({attr:'data-act="golent"',i:'lent',t:'Verliehen',s:activeLoans().some(overdue)?'Rückgabe überfällig':'Verleih ansehen',n:ln}):'',
@@ -292,7 +294,7 @@ function renderTree(){
   const selChain=new Set(placeById(placeF)?chainOf(placeF).map(x=>x.id):[]);
   const walk=(pid,d)=>kids(pid).filter(p=>placeShown(p.id)).map(p=>{const sub=kids(p.id).some(x=>placeShown(x.id)),open=treeOpen.has(p.id)||(selChain.has(p.id)&&p.id!==placeF);
     return `<div class="tnw">${sub?`<button class="tg" data-tog="${esc(p.id)}" aria-expanded="${open}" aria-label="${open?'Zuklappen':'Aufklappen'}" style="--d:${d}"></button>`:''}${B(p.id,p.name,cnt(p.id),d,placeColor(p.id))}</div>`+(sub&&open&&d<30?walk(p.id,d+1):'')}).join('');
-  const ex=[['__any','Persönlich zugewiesen',act.filter(i=>i.personId).length],['__transit','Unterwegs',transitItems().length],['__lent','Verliehen',lentItems().length],['__unsorted','Noch einzuräumen',unsortedItems().length],['__none','Ohne Ort',act.filter(i=>!i.placeId&&!i.personId).length]].filter(x=>x[2]);
+  const ex=[['__any','Persönlich zugewiesen',act.filter(i=>i.personId||inPersonFolder(i)).length],['__transit','Unterwegs',transitItems().length],['__lent','Verliehen',lentItems().length],['__unsorted','Noch einzuräumen',unsortedItems().length],['__none','Ohne Ort',act.filter(i=>!i.placeId&&!i.personId).length]].filter(x=>x[2]);
   box.innerHTML=`<h3>Ordner</h3>${B('','Alle Orte',act.length,0)}${walk(null,0)}${ex.length?'<hr>'+ex.map(([k,t,n])=>B(k,t,n,0)).join(''):''}${lvl()>=3&&placeById(placeF)?`<button class="tn add ed" data-place="${esc(placeF)}">„${esc(placeById(placeF).name)}“ öffnen: umbenennen, löschen, Unterordner</button>`:''}${lvl()>=3?'<button class="tn add ed" data-tile="orte">+ Ordner anlegen</button>':''}`;
 }
 function tileGo(k){
@@ -352,7 +354,7 @@ function visible(){
   return items.filter(i=>{const g=grp(status(i).k);
     if(filter==='alle'?g==='ret':g!==filter)return false;
     if(placeF==='__none'){if(i.placeId||i.personId)return false}else if(PS){const h=homeOf(i);if(!h||!PS.has(h))return false}
-    if(personF==='__stock'){if(!i.placeId||i.personId||i.transferId||isUnsorted(i))return false}else if(personF==='__unsorted'){if(!isUnsorted(i))return false}else if(personF==='__lent'){if(!isLent(i))return false}else if(personF==='__transit'){if(!isTransit(i))return false}else if(personF==='__any'){if(!i.personId)return false}else if(personF&&i.personId!==personF)return false;
+    if(personF==='__stock'){if(!i.placeId||i.personId||i.transferId||isUnsorted(i)||inPersonFolder(i))return false}else if(personF==='__unsorted'){if(!isUnsorted(i))return false}else if(personF==='__lent'){if(!isLent(i))return false}else if(personF==='__transit'){if(!isTransit(i))return false}else if(personF==='__any'){if(!i.personId&&!inPersonFolder(i))return false}else if(personF&&i.personId!==personF)return false;
     if(catF&&low(i.category)!==low(catF))return false;
     return !q||[i.name,i.serial,i.tag,i.batch,whereText(i),lentText(i),i.category,i.maker,i.model].join(' ').toLowerCase().includes(q)})
    .sort(catSort);
@@ -385,13 +387,31 @@ function groupList(list,loc){
 const pcs=n=>n+' Stück';
 function grpMeta(list){const i=list[0],bad=list.filter(x=>['over','lock','exp','new'].includes(status(x).k)).length;return [i.maker,i.model,bad?bad+' offen':''].filter(Boolean).join(' · ')||'gleiche Produkte'}
 // Zeilen im Ort / bei der Person: gleiche Produkte als eine aufklappbare Zeile
-function panelRows(list,rowFn,scope){
+function panelRows(list,rowFn,scope,flat){
+  list=foldSets(list);
+  if(!flat&&list.length>1)return catFold(list,scope,l=>panelRows(l,rowFn,scope,true));
   return groupList(list.slice().sort((a,b)=>a.name.localeCompare(b.name,'de')||String(a.serial).localeCompare(String(b.serial),'de',{numeric:true}))).map(g=>{
     if(g.items.length<2)return rowFn(g.items[0]);
     const i=g.items[0],k=scope+'|'+g.k;
     return `<details class="grp" data-gk="${esc(k)}"${openG.has(k)?' open':''}><summary class="row grow srow s-${grp(worst(g.items).k)}"><span class="nm"><span class="nmimg">${symHtml(itImg(i),'ithumb')}<span>${esc(i.name)}<span class="meta">${esc(grpMeta(g.items))}</span></span></span></span><span class="gright"><b class="gcnt">${pcs(g.items.length)}</b>${pill(worst(g.items))}</span></summary><div class="gsub">${g.items.map(rowFn).join('')}</div></details>`}).join('');
 }
-function setBadge(i){const st=i.setId&&setById(i.setId);return st?` · <span class="setb">🔗 ${esc(st.name||'Set')}</span>`:''}
+// Set als ein Artikel: der Hauptartikel (z. B. Ski) steht in Listen, die übrigen (Bindung) stehen darin
+function setLead(sid){const ms=items.filter(i=>i.setId===sid&&!i.retired);if(!ms.length)return null;const st=setById(sid);
+  return (st?.lead_id&&ms.find(i=>i.id===st.lead_id))||(st?.name&&ms.find(i=>low(i.name)===low(st.name.split(' + ')[0].trim())))||ms.slice().sort((a,b)=>a.name.localeCompare(b.name,'de')||String(a.id).localeCompare(String(b.id)))[0]}
+const isSetSub=i=>!!(i&&i.setId&&setById(i.setId)&&setLead(i.setId)?.id!==i.id);
+// Nebenartikel ausblenden, wenn ihr Hauptartikel in derselben Liste steht
+function foldSets(list){const ids=new Set(list.map(i=>i.id));return list.filter(i=>!isSetSub(i)||!ids.has(setLead(i.setId).id))}
+function setBadge(i){const st=i.setId&&setById(i.setId);if(!st)return '';const L=setLead(st.id);
+  if(L&&L.id===i.id){const o=items.filter(x=>x.setId===st.id&&x.id!==i.id&&!x.retired);return ` · <span class="setb">🔗 mit ${esc(o.map(x=>x.name).join(', ')||'–')}</span>`}
+  return ` · <span class="setb">🔗 gehört zu ${esc(L?L.name:st.name||'Set')}</span>`}
+// Produkte nach Kategorie in aufklappbaren Ordnern (alphabetisch), darin alphabetisch
+const pcatOpen=new Set();
+document.addEventListener('toggle',e=>{const k=e.target.dataset?.pc;if(k&&!e.target.dataset.auto){e.target.open?pcatOpen.add(k):pcatOpen.delete(k)}},true);
+function catFold(list,scope,body,forceOpen){
+  const by=new Map();for(const i of list){const c=(i.category||'').trim()||'Sonstiges';if(!by.has(c))by.set(c,[]);by.get(c).push(i)}
+  const cats=abc([...by.keys()]),one=cats.length===1;
+  return cats.map(c=>{const l=by.get(c),k=scope+'|'+c,op=forceOpen||one||pcatOpen.has(k),bad=l.some(i=>['over','lock','exp'].includes(status(i).k));
+    return `<details class="pcat" data-pc="${esc(k)}"${op?' open':''}${forceOpen||one?' data-auto="1"':''}><summary class="pcath">${FOLDER_SVG}<b>${esc(c)}</b><span class="cnt">${l.length}</span>${bad?'<span class="dot" title="offen"></span>':''}</summary><div class="pcatb">${body(l)}</div></details>`}).join('')}
 const setById=id=>sets.find(x=>x.id===id)||null;
 let invOpen=new Set();
 function invRow(i,cls,hid){const s=status(i);return `<tr class="${sel.has(i.id)?'sel':''}${cls?' '+cls:''}"${hid?' hidden':''}><td data-l="Auswahl"><input type="checkbox" data-sel="${esc(i.id)}" ${sel.has(i.id)?'checked':''} aria-label="Auswählen"></td><td data-l="Ausrüstung"><span class="nmimg">${symHtml(itImg(i),'ithumb')}<span><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}</button><small>${esc(sn(i))}${i.maker?' · '+esc(i.maker):''}${setBadge(i)}</small></span></span></td><td data-l="Kategorie">${esc(i.category)}</td><td data-l="Ort / Person"><span>${i.personId?`<small>Person</small>${esc(personName(i.personId))}${homeOf(i)&&placeById(homeOf(i))?`<small>${esc(pathText(homeOf(i)))}</small>`:''}`:esc(pathText(i.placeId)||'–')}${i.transferId?`<small class="warn">${esc(lentText(i))}</small>`:isUnsorted(i)?'<small class="warn">noch einzuräumen</small>':''}</span></td><td data-l="Nächste Prüfung" class="nowrap">${s.due?fmt(s.due):s.k==='new'?'vor Erstnutzung':'–'}</td><td data-l="Status">${pill(s)}${isTransit(i)?' <span class="pill p-new">Unterwegs</span>':i.transferId?' <span class="pill p-lent">Verliehen</span>':''}</td></tr>`}
@@ -425,7 +445,7 @@ function ordListHtml(){
       return hits.length?hits.map(p=>ordRow(p,0,false).replace('<span class="meta">',`<span class="meta">${esc(pathText(p.id))} · `)).join(''):'<div class="empty">Kein Ordner gefunden.</div>'}
     return kids(null).filter(p=>placeShown(p.id)).map(p=>ordRow(p,0,true)).join('')||'<div class="empty">Noch keine Ordner.</div>'}
   const its=ordItems();
-  return `<div class="ocount"><span>${its.length} Produkt${its.length===1?'':'e'}</span><button class="linkbtn" data-act="ordsel">${ordSel?'Fertig':'Mehrfachauswahl'}</button></div>`+(its.length?its.map(ordCard).join(''):'<div class="empty">Keine Produkte.</div>')}
+  return `<div class="ocount"><span>${its.length} Produkt${its.length===1?'':'e'}</span><button class="linkbtn" data-act="ordsel">${ordSel?'Fertig':'Mehrfachauswahl'}</button></div>`+(its.length?catFold(foldSets(its),'o:'+ordCur,l=>l.slice().sort(catSort).map(ordCard).join(''),!!(ordIQ.trim()||ordSt)):'<div class="empty">Keine Produkte.</div>')}
 function renderOrd(listOnly){
   const box=$('#ordview');if(!box)return;const sec=box.closest('section');
   sec.classList.toggle('ordmode',invMode!=='list');document.querySelectorAll('[data-invmode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.invmode===invMode));
@@ -516,7 +536,7 @@ function renderInventory(){
   $('#bulk').hidden=!sel.size;$('#bulkn').textContent=sel.size+' ausgewählt';
   const all=v.length&&v.every(i=>sel.has(i.id));
   $('#tbl').innerHTML=v.length?`<thead><tr><th><input type="checkbox" id="selall" aria-label="Alle auswählen" ${all?'checked':''}></th><th>Ausrüstung</th><th>Kategorie</th><th>Ort / Person</th><th>Nächste Prüfung</th><th>Status</th></tr></thead><tbody>`+
-    invRowsByCat(v)+'</tbody>'
+    invRowsByCat(foldSets(v))+'</tbody>'
     :`<tbody><tr><td><div class="empty">Keine Treffer. ${query?'Suche anpassen oder ':''}<button class="btn sm need3" data-act="new">Ausrüstung anlegen</button></div></td></tr></tbody>`;
   $('#tbl').querySelectorAll('[data-ind]').forEach(x=>x.indeterminate=true);
   fillThumbs($('#tbl'));
@@ -595,6 +615,7 @@ function codeFacts(p){
 }
 function doScan(code){
   code=String(code||'').trim();if(!code)return;
+  if($('#ov').classList.contains('on')){if($('#setf'))return setScan(code);if($('#mset'))return msetScan(code)}
   if(location.hash==='#ausgabe'&&!$('#ov').classList.contains('on')&&xferOk){if(curOut()==='korb')return basketScan(code);if(curOut()==='verliehen'&&lvl()>=2)return retScan(code);if(curOut()==='unterwegs'&&toConfirm().length)return rcvScan(code)}
   if(scanMode==='move'){route('scannen');return moveScan(code)}
   if(scanMode==='inv'){route('scannen');return invScan(code)}
@@ -717,7 +738,7 @@ function takeView(id){
   <form class="pb" id="takef" data-id="${esc(it.id)}" data-mode="${adm?'place':'gone'}"><p class="sub" style="margin-top:0">„${esc(it.name)}“ · Bestand ${it.qty} Stück · ${esc(whereText(it)||'ohne Ort')}</p>
   <label class="l">Wie viele Stück?<input id="tk-n" type="number" min="1" max="${it.qty}" step="1" inputmode="numeric" value="${n}"></label>
   <fieldset class="loc w" style="margin-top:14px"><legend>Wohin kommen sie?</legend>
-  <div class="seg" role="group" aria-label="Wohin">${adm?`<button type="button" data-tkmode="place" aria-pressed="true">Anderer Ort / Standort</button><button type="button" data-tkmode="person" aria-pressed="false">An Person</button>`:''}<button type="button" data-tkmode="gone" aria-pressed="${!adm}">Verbraucht / weg</button></div>
+  <div class="seg" role="group" aria-label="Wohin">${adm?`<button type="button" data-tkmode="place" aria-pressed="true">Anderer Ort / Standort</button>`:''}<button type="button" data-tkmode="gone" aria-pressed="${!adm}">Verbraucht / weg</button></div>
   <div class="tk-b" data-for="place" ${adm?'':'hidden'}>${ppHtml('t','',{all:true})}<small class="hint" id="tk-phint">Jeder Ordner und jeder Standort ist wählbar.</small>
    <label class="chk1"><input type="checkbox" id="tk-single" checked> Als Einzelprodukte führen (jedes Stück einzeln verschiebbar und im Bestand sichtbar)</label></div>
   <div class="tk-b" data-for="person" hidden><label class="l">Person<select id="tk-psel"><option value="">– bitte wählen –</option>${ps.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}<option value="__new">+ Neue Person …</option></select></label>
@@ -1402,7 +1423,7 @@ function locBlock(it){
   const mode=it.personId?'person':'place';
   if(lvl()<3)return `<div class="l w"><span>Ort / Person</span><b style="font-weight:400">${esc(whereText(it)||'–')}</b><small class="hint">Ort und Person ändern nur Admins.</small></div>`;
   return `<fieldset class="loc w" id="locbox" data-mode="${mode}"><legend>Wo ist das Produkt?</legend>
-  <div class="seg" role="group" aria-label="Ort oder Person"><button type="button" data-locmode="place" aria-pressed="${mode==='place'}">Lagerort</button><button type="button" data-locmode="person" aria-pressed="${mode==='person'}">Persönlich zugewiesen</button></div>
+  <div class="seg" role="group" aria-label="Ort oder Person"><button type="button" data-locmode="place" aria-pressed="${mode==='place'}">Lagerort</button>${mode==='person'?`<button type="button" data-locmode="person" aria-pressed="true">Persönlich zugewiesen (alt)</button>`:''}</div>
   <div class="locp" ${mode==='place'?'':'hidden'}>${ppHtml('f',it.placeId)}</div>
   <div class="locq" ${mode==='person'?'':'hidden'}><label class="l">Name der Person<span class="sugw"><input id="f-person" type="text" value="${esc(personName(it.personId))}" data-sug="person" autocomplete="off" placeholder="Name eingeben oder auswählen"></span></label><small class="hint">Neue Namen werden beim Speichern angelegt.</small>
   <label class="l" style="margin-top:8px">Die Person gehört zum Standort${personPlaceSel('f-pplace',personById(it.personId)?.place_id)}</label><small class="hint">Dort erscheint sie unter „Personen hier“.</small></div></fieldset>`;
@@ -1620,21 +1641,76 @@ function setBox(it){
   ${ms.map(x=>`<button class="nm" data-open="${esc(x.id)}">${esc(x.name)}<span class="meta">${esc(sn(x))}${sameSpot(x,it)?'':' · <b class="warn">'+esc(whereText(x)||'ohne Ort')+'</b>'}</span></button>`).join('')||'<span class="meta">(sonst nichts)</span>'}
   ${w?`<span class="setacts"><button class="btn sm" data-setadd="${esc(st.id)}" data-anchor="${esc(it.id)}">+ Produkt dazu</button><button class="btn sm" data-setren="${esc(st.id)}">Umbenennen</button><button class="btn sm" data-setout="${esc(it.id)}">Aus dem Set lösen</button><button class="btn sm" data-setdel="${esc(st.id)}">Set auflösen</button></span>`:''}</div>`;
 }
-// Set bilden: ids = schon gewählte Produkte; anchor = Produkt, von dem aus weitere am selben Ort gewählt werden
+// Set bilden: ids = schon gewählte Produkte; anchor = Hauptartikel (z. B. Ski), dazu werden weitere gewählt oder gescannt
+const setChk=(i,on,dis)=>`<label class="chk1 setc"><input type="checkbox" class="setchk" value="${esc(i.id)}"${on?' checked':''}${dis?' disabled':''}> <span class="nmimg">${symHtml(itImg(i),'ithumb')}<span>${esc(i.name)} <span class="meta">${esc(sn(i))}${i.setId&&setById(i.setId)?' · schon im Set „'+esc(setById(i.setId).name)+'“':''}</span></span></span></label>`;
+const scanBtns=act=>`<div class="scanbtns"><button type="button" class="btn y sm" data-act="${act}">📷 Kamera</button>${'NDEFReader' in window?'<button type="button" class="btn ghost sm" data-act="nfc">NFC lesen</button>':''}</div>`;
 function setForm(ids,anchor,setId){
   const st=setId&&setById(setId),a=anchor&&items.find(i=>i.id===anchor);
   const pre=new Set(ids||[]);if(a)pre.add(a.id);
-  const cand=a?items.filter(i=>!i.retired&&i.id!==a.id&&sameSpot(i,a)&&!isBulk(i)&&(!st||i.setId!==st.id)).sort((x,y)=>x.name.localeCompare(y.name,'de')):[];
+  const cand=a?items.filter(i=>!i.retired&&!pre.has(i.id)&&sameSpot(i,a)&&!isBulk(i)&&(!st||i.setId!==st.id)).sort(catSort):[];
   const chosen=[...pre].map(id=>items.find(i=>i.id===id)).filter(Boolean);
   const def=st?st.name:[...new Set(chosen.map(i=>i.name))].join(' + ').slice(0,60);
-  openPanel(`<div class="ph"><h3>${st?'Zum Set hinzufügen':'Set bilden'}</h3><button class="btn sm" ${a?`data-open="${esc(a.id)}"`:'data-act="close"'}>Abbrechen</button></div><form class="pb" id="setf" data-set="${esc(st?st.id:'')}">
-  <p class="sub" style="margin-top:0">Ein Set sind Produkte, die zusammengehören und gemeinsam ausgegeben und umgelagert werden.</p>
-  ${st?'':`<label class="l">Name des Sets<input id="setname" value="${esc(def)}" placeholder="z. B. Adjust mit Karabiner" autocomplete="off"></label>`}
-  ${chosen.length?`<p class="l" style="margin:14px 0 4px;font-weight:600">${st?'':'Im Set'}</p>${chosen.map(i=>`<label class="chk1"><input type="checkbox" class="setchk" value="${esc(i.id)}" checked ${a&&i.id===a.id?'disabled':''}> ${esc(i.name)} <span class="meta">${esc(sn(i))}</span></label>`).join('')}`:''}
-  ${a?`<p class="l" style="margin:14px 0 4px;font-weight:600">${st?'Dazu nehmen':'Dazu nehmen'} (am selben Ort: ${esc(whereText(a)||'ohne Ort')})</p>${cand.length?`<input type="search" id="setq" placeholder="Suchen …" aria-label="Suchen" style="margin-bottom:6px">`+cand.map(i=>`<label class="chk1 setc"><input type="checkbox" class="setchk" value="${esc(i.id)}"> ${esc(i.name)} <span class="meta">${esc(sn(i))}${i.setId&&setById(i.setId)?' · schon im Set „'+esc(setById(i.setId).name)+'“':''}</span></label>`).join(''):'<p class="meta">Hier liegt sonst nichts. Produkte erst an denselben Ort bringen oder im Inventar ankreuzen → „Set bilden“.</p>'}`:''}
+  openPanel(`<div class="ph"><h3>${st?'Zum Set hinzufügen':'Set bilden'}</h3><button class="btn sm" ${a?`data-open="${esc(a.id)}"`:'data-act="close"'}>Abbrechen</button></div><form class="pb" id="setf" data-set="${esc(st?st.id:'')}" data-lead="${esc(a?a.id:chosen[0]?.id||'')}">
+  <p class="sub" style="margin-top:0">Ein Set sind Produkte, die zusammengehören und gemeinsam ausgegeben und umgelagert werden. In den Listen steht nur der Hauptartikel${a?' („'+esc(a.name)+'“)':''}, die anderen stehen darin.</p>
+  ${st?'':`<label class="l">Name des Sets<input id="setname" value="${esc(def)}" data-def="${esc(def)}" placeholder="z. B. Ski mit Bindung" autocomplete="off"></label>`}
+  <div class="scanbox" style="margin:12px 0"><label for="setsc">Dazu scannen (QR-Code, NFC) oder Name / Seriennummer</label><div class="scanrow"><input id="setsc" autocomplete="off" placeholder="Code scannen oder tippen"><button type="button" class="btn y" data-act="setscgo">Dazu</button></div>${scanBtns('setcam')}</div>
+  <p class="l" style="margin:14px 0 4px;font-weight:600">${st?'Neu dazu':'Im Set'}</p><div id="setchosen">${chosen.map(i=>setChk(i,true,a&&i.id===a.id)).join('')||'<p class="meta">Noch nichts gewählt.</p>'}</div>
+  ${a?`<p class="l" style="margin:14px 0 4px;font-weight:600">Oder auswählen (am selben Ort: ${esc(whereText(a)||'ohne Ort')})</p>${cand.length?`<input type="search" id="setq" placeholder="Suchen …" aria-label="Suchen" style="margin-bottom:6px;width:100%"><div id="setcand">${catFold(cand,'set',l=>l.map(i=>setChk(i)).join(''))}</div>`:'<p class="meta">Hier liegt sonst nichts. Andere Produkte oben scannen oder per Name suchen.</p>'}`:''}
   <p id="ferr" style="color:var(--bad)" hidden></p>
-  <div class="acts" style="margin-top:16px"><button class="btn pri">${st?'Hinzufügen':'Set bilden'}</button></div></form>`);
+  <div class="acts" style="margin-top:16px"><button class="btn pri">${st?'Hinzufügen':'Set bilden'}</button><button type="button" class="btn" data-act="mset">Viele Sets per Scan (Massenset)</button></div></form>`);
+  fillThumbs($('#panel'));setTimeout(()=>$('#setsc')?.focus(),50);
 }
+// Code oder Name im Set-Formular: Produkt ankreuzen bzw. dazu nehmen
+function setScan(code){
+  const f=$('#setf');if(!f)return;code=String(code||'').trim();if(!code)return;
+  let it=findCode(code);
+  if(!it){const q=low(code),m=items.filter(i=>!i.retired&&!isBulk(i)&&(low(i.name).includes(q)||low(i.serial).includes(q)));if(m.length===1)it=m[0];else if(m.length>1){const sq=$('#setq');if(sq){sq.value=code;sq.dispatchEvent(new Event('input',{bubbles:true}))}return toast(m.length+' Treffer – bitte unten ankreuzen oder genauer suchen')}}
+  if(!it)return toast('Nicht gefunden: '+code);
+  if(isBulk(it))return toast('Mengenartikel können nicht in ein Set.');
+  if(it.retired)return toast('„'+it.name+'“ ist ausgemustert.');
+  const ex=f.querySelector(`.setchk[value="${CSS.escape(it.id)}"]`);
+  if(ex){if(ex.checked&&ex.closest('#setchosen'))return toast('„'+it.name+'“ ist schon dabei');ex.checked=true;const d=ex.closest('details');if(d)d.open=true;$('#setchosen').append(ex.closest('label'))}
+  else{const box=$('#setchosen');if(box.querySelector('p.meta'))box.innerHTML='';box.insertAdjacentHTML('beforeend',setChk(it,true));fillThumbs(box)}
+  toast('✓ '+it.name+' '+sn(it)+' dazu');const i=$('#setsc');if(i){i.value='';i.focus()}
+}
+/* Massenset: zwei Produktarten festlegen (z. B. Hüftgurt + Beinschlaufen) und dann abwechselnd scannen – je zwei werden ein Set */
+let mset={a:'',b:'',pend:null,done:[]};
+function msetTypes(){const m=new Map();for(const i of items){if(i.retired||isBulk(i))continue;const k=i.name;if(!m.has(k))m.set(k,{name:k,cat:(i.category||'').trim()||'Sonstiges',n:0,free:0});const x=m.get(k);x.n++;if(!i.setId)x.free++}return [...m.values()]}
+function msetOpts(cur){const ts=msetTypes(),cats=abc([...new Set(ts.map(t=>t.cat))]);
+  return `<option value="">– Produkt wählen –</option>`+cats.map(c=>`<optgroup label="${esc(c)}">${ts.filter(t=>t.cat===c).sort((a,b)=>a.name.localeCompare(b.name,'de')).map(t=>`<option value="${esc(t.name)}"${t.name===cur?' selected':''}>${esc(t.name)} (${t.free} ohne Set)</option>`).join('')}</optgroup>`).join('')}
+function msetForm(){
+  const {a,b,pend,done}=mset,ready=a&&b&&a!==b;
+  openPanel(`<div class="ph"><h3>Massenset bilden</h3><button class="btn sm" data-act="close">Fertig</button></div><div class="pb" id="mset">
+  <p class="sub" style="margin-top:0">1. Die zwei Produkte festlegen, die zusammengehören. 2. Dann abwechselnd scannen: ${esc(a||'Produkt 1')}, ${esc(b||'Produkt 2')}, ${esc(a||'Produkt 1')}, ${esc(b||'Produkt 2')} … – je zwei werden sofort ein Set.</p>
+  <label class="l">Hauptartikel (steht in den Listen)<select id="msa">${msetOpts(a)}</select></label>
+  <label class="l">Gehört dazu<select id="msb">${msetOpts(b)}</select></label>
+  ${a&&a===b?'<p class="hint" style="color:var(--bad)">Bitte zwei verschiedene Produkte wählen.</p>':''}
+  ${ready?`<div class="scanbox" style="margin:12px 0"><label for="msc">${pend?`<b>Jetzt „${esc(pend.name===a?b:a)}“ scannen</b> (passend zu ${esc(pend.name)} ${esc(sn(pend))})`:'Scannen: QR-Code, NFC oder Seriennummer'}</label><div class="scanrow"><input id="msc" autocomplete="off" placeholder="Code scannen oder Seriennummer tippen"><button type="button" class="btn y" data-act="mscgo">OK</button></div>${scanBtns('mscam')}</div>`:''}
+  ${done.length?`<h3 class="h3s">Gebildet (${done.length})</h3>${done.map((d,k)=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><span><b>${esc(d.an)}</b> ${esc(d.as)} + ${esc(d.bn)} ${esc(d.bs)}</span>${d.undone?'<span class="meta">rückgängig</span>':`<button class="btn sm" data-msundo="${k}">Rückgängig</button>`}</div>`).join('')}`:''}
+  </div>`);
+  setTimeout(()=>$('#msc')?.focus(),50);
+}
+async function msetScan(code){
+  code=String(code||'').trim();if(!code||!$('#mset'))return;const {a,b}=mset;if(!a||!b||a===b)return;
+  let it=findCode(code);if(!it){const m=items.filter(i=>!i.retired&&!isBulk(i)&&low(i.serial)===low(code));if(m.length===1)it=m[0]}
+  const clr=()=>{const i=$('#msc');if(i){i.value='';i.focus()}};
+  if(!it){clr();return toast('Nicht gefunden: '+code)}
+  if(it.name!==a&&it.name!==b){clr();return toast('„'+it.name+'“ passt nicht – erwartet: '+a+' oder '+b)}
+  if(it.setId&&setById(it.setId)){clr();return toast('„'+it.name+' '+sn(it)+'“ ist schon im Set „'+setById(it.setId).name+'“')}
+  if(it.retired){clr();return toast('Ausgemustert')}
+  const p=mset.pend;
+  if(!p||p.name===it.name){if(p&&p.id!==it.id)toast('Wieder „'+it.name+'“ – nehme das neue ('+sn(it)+')');mset.pend=it;return msetForm()}
+  const A=it.name===a?it:p,B=it.name===a?p:it;
+  const sid=uuid(),row={id:sid,name:(a+' + '+b).slice(0,60),lead_id:A.id};
+  let r=await sb.from('pb_sets').insert(row);if(r.error&&/lead_id/.test(r.error.message||'')){delete row.lead_id;r=await sb.from('pb_sets').insert(row)}
+  if(r.error){clr();return toast(dbErr(r.error))}
+  const u=await sb.from(T_ITEMS).update({set_id:sid}).in('id',[A.id,B.id]);if(u.error){await sb.from('pb_sets').delete().eq('id',sid);clr();return toast(dbErr(u.error))}
+  sets.push(row);for(const x of [A,B]){x.setId=sid;const y=items.find(i=>i.id===x.id);if(y)y.setId=sid}mset.pend=null;mset.done.unshift({sid,an:A.name,as:sn(A),bn:B.name,bs:sn(B)});
+  toast('🔗 Set: '+A.name+' '+sn(A)+' + '+B.name+' '+sn(B));msetForm();
+}
+async function msetUndo(k){const d=mset.done[k];if(!d||d.undone)return;
+  const ms=setMembers(d.sid);if(ms.length){const {error}=await sb.from(T_ITEMS).update({set_id:null}).in('id',ms.map(i=>i.id));if(error)return toast(dbErr(error))}
+  await sb.from('pb_sets').delete().eq('id',d.sid);ms.forEach(i=>i.setId=null);sets=sets.filter(x=>x.id!==d.sid);d.undone=true;toast('Rückgängig');msetForm()}
 async function setSave(f){
   const err=t=>{const p=$('#ferr');p.hidden=false;p.textContent=t};
   const ids=[...f.querySelectorAll('.setchk')].filter(x=>x.checked).map(x=>x.value);
@@ -1644,7 +1720,10 @@ async function setSave(f){
   if(ids.some(id=>isBulk(items.find(i=>i.id===id))))return err('Mengenartikel können nicht in ein Set. Erst einzeln erfassen.');
   const btn=f.querySelector('.btn.pri');btn.disabled=true;
   const old=new Set(ids.map(id=>items.find(i=>i.id===id)?.setId).filter(x=>x&&x!==sid));
-  if(!sid){sid=uuid();const name=($('#setname')?.value||'').trim()||'Set';const {error}=await sb.from('pb_sets').insert({id:sid,name});if(error){btn.disabled=false;return err(dbErr(error))}}
+  if(!sid){sid=uuid();const ni=$('#setname'),auto=!ni||ni.value.trim()===ni.dataset.def,
+    name=(auto?[...new Set([f.dataset.lead,...ids.filter(x=>x!==f.dataset.lead)].map(id=>items.find(i=>i.id===id)?.name).filter(Boolean))].join(' + ').slice(0,60):ni.value.trim())||'Set',row={id:sid,name},ld=f.dataset.lead;if(ld&&ids.includes(ld))row.lead_id=ld;
+    let r=await sb.from('pb_sets').insert(row);if(r.error&&/lead_id/.test(r.error.message||'')){delete row.lead_id;r=await sb.from('pb_sets').insert(row)}
+    if(r.error){btn.disabled=false;return err(dbErr(r.error))}}
   const {error}=await sb.from(T_ITEMS).update({set_id:sid}).in('id',ids);
   if(error){btn.disabled=false;return err(dbErr(error))}
   items.forEach(i=>{if(ids.includes(i.id))i.setId=sid});for(const o of old)await setTidy(o);
@@ -1719,12 +1798,18 @@ function showPlace(id){
   ${adm&&placeAllowed(id)?'</section>':''}
   </div>`);
 }
+// Früher persönlich zugewiesene Produkte in den Ordner der Person übernehmen (z. B. K10)
+async function person2place(pid,btn){const p=personById(pid);if(!p||!p.place_id)return;const ids=itemsOf(pid).filter(i=>!i.transferId&&!i.retired).map(i=>i.id);if(!ids.length)return toast('Nichts zu übernehmen.');
+  if(!confirm(ids.length+' Produkt'+(ids.length===1?'':'e')+' nach „'+pathText(p.place_id)+'“ übernehmen?'))return;
+  btn.disabled=true;const args={ids,target:p.place_id,note:'aus persönlicher Zuweisung'};if(staffOk)args.confirm=false;
+  const {error}=await sb.rpc('pb_issue',args);if(error){btn.disabled=false;return toast(xErr(error))}
+  toast('Übernommen: '+ids.length+' Produkt'+(ids.length===1?'':'e'));await loadAll();showPlace(p.place_id)}
 function showPerson(id){
   const p=personById(id);if(!p)return;openId=null;const its=itemsOf(id),adm=lvl()>=3;
   openPanel(`<div class="ph"><h3>${esc(p.name)}</h3><button class="btn sm" data-act="close">Schließen</button></div><div class="pb">
-  <p class="sub" style="margin:0 0 10px">${p.place_id&&placeById(p.place_id)?`<button class="linkbtn" data-place="${esc(p.place_id)}">${esc(pathText(p.place_id))}</button> · `:''}Persönlich zugewiesen · ${its.length} Produkt${its.length===1?'':'e'}</p>
+  <p class="sub" style="margin:0 0 10px">${p.place_id&&placeById(p.place_id)?`<button class="linkbtn" data-place="${esc(p.place_id)}">${esc(pathText(p.place_id))}</button> · `:''}Persönlich zugewiesen · ${its.length} Produkt${its.length===1?'':'e'}</p>${its.length?`<p class="hint" style="margin:0 0 10px">Persönliches Zuweisen gibt es nicht mehr – Ausrüstung bekommt man über <b>Ausgabe</b> in den eigenen Ordner (z. B. K10).${p.place_id&&placeById(p.place_id)?' Mit „Alle nach … übernehmen“ wandern diese Produkte in den Ordner der Person.':''}</p>`:''}
   ${adm?`<label class="l" style="margin:0 0 14px">Standort der Person${personPlaceSel('pplace',p.place_id,'data-pid="'+esc(id)+'"')}</label>`:''}
-  <div class="acts">${its.filter(groupable).length>1?`<button class="btn pri need2" data-ginsp="person:${esc(id)}">Alle prüfen (${its.filter(groupable).length})</button>`:''}<button class="btn${its.filter(groupable).length>1?'':' pri'}" data-act="handover" data-id="${esc(id)}" ${its.length?'':'disabled'}>Ausgabeprotokoll drucken</button>${adm?`<button class="btn" data-act="assignto" data-id="${esc(id)}">Produkte zuweisen</button>`:''}<button class="btn" data-act="listperson" data-id="${esc(id)}">Im Inventar zeigen</button>${adm?`<button class="btn" data-act="movetoperson" data-id="${esc(id)}">Produkte per Scan zuweisen</button>`:''}</div>
+  <div class="acts">${its.filter(groupable).length>1?`<button class="btn pri need2" data-ginsp="person:${esc(id)}">Alle prüfen (${its.filter(groupable).length})</button>`:''}<button class="btn${its.filter(groupable).length>1?'':' pri'}" data-act="handover" data-id="${esc(id)}" ${its.length?'':'disabled'}>Ausgabeprotokoll drucken</button>${adm&&its.length&&p.place_id&&placeById(p.place_id)&&placeAllowed(p.place_id)?`<button class="btn pri" data-act="person2place" data-id="${esc(id)}">Alle nach „${esc(placeById(p.place_id).name)}“ übernehmen</button>`:''}<button class="btn" data-act="listperson" data-id="${esc(id)}">Im Inventar zeigen</button></div>
   ${its.length?panelRows(its,i=>`<div class="row srow s-${grp(status(i).k)}" style="grid-template-columns:minmax(0,1fr) auto"><button class="nm nmimg" data-open="${esc(i.id)}">${symHtml(itImg(i),'ithumb')}<span>${esc(i.name)}<span class="meta">${esc(sn(i))}${setBadge(i)}</span></span></button>${pill(status(i))}</div>`,'pe:'+id):'<div class="empty">Keine Ausrüstung zugewiesen.</div>'}
   ${adm?`<details class="mgmt"><summary>Person bearbeiten</summary>
     <form class="inrow" id="renperson" data-id="${esc(id)}"><input id="renpersonname" value="${esc(p.name)}" aria-label="Neuer Name"><button class="btn sm pri">Umbenennen</button></form>
@@ -1890,10 +1975,13 @@ async function personAction(act,id){
 }
 async function loadMoves(id){
   const box=$('#moves');if(!box)return;
-  const {data,error}=await sb.from(T_MV).select('*').eq('item_id',id).order('at',{ascending:false}).limit(30);
+  const {data,error}=await sb.from(T_MV).select('*').eq('item_id',id).order('at',{ascending:false}).limit(300);
   if(!$('#moves'))return;
   if(error||!data||!data.length){box.innerHTML='<p class="sub" style="margin:0">Noch keine Einträge.</p>';return}
-  box.innerHTML=`<ul class="hist">${data.map(m=>`<li><b class="nowrap">${fmt(ds(new Date(m.at)))}</b><p>${m.from_text==='angelegt'?'Angelegt'+(m.to_text?': '+esc(m.to_text):''):esc(m.from_text||'ohne Ort')+' → '+esc(m.to_text||'ohne Ort')}${m.by_name?' · '+esc(m.by_name):''}</p></li>`).join('')}</ul>`;
+  // statt der laufenden Nummer im ganzen Programm: die wievielte Ausgabe dieses Produkts
+  const ord=new Map();for(const m of data.slice().reverse())for(const x of String(m.to_text||'').matchAll(/Ausgabe (\d+)/g))if(!ord.has(x[1]))ord.set(x[1],ord.size+1);
+  const nx=t=>String(t||'').replace(/Ausgabe (\d+)/g,(_,n)=>ord.get(n)+'. Ausgabe').replace(/ · Rücknahme \d+/,' · Rücknahme');
+  box.innerHTML=`<ul class="hist">${data.slice(0,40).map(m=>`<li><b class="nowrap">${fmt(ds(new Date(m.at)))}</b><p>${m.from_text==='angelegt'?'Angelegt'+(m.to_text?': '+esc(nx(m.to_text)):''):esc(m.from_text||'ohne Ort')+' → '+esc(nx(m.to_text)||'ohne Ort')}${m.by_name?' · '+esc(m.by_name):''}</p></li>`).join('')}</ul>`;
 }
 
 /* ---------- Drucken: Etiketten, Ausgabeprotokoll, Inventurliste ---------- */
@@ -1961,7 +2049,7 @@ function renderMode(){
   if(scanMode==='move'){
     const t=mv.target;
     box.innerHTML=`<h3>Umlagern</h3><p class="sub" style="margin:0 0 10px">1. Ziel wählen oder den QR-Code eines Lagerorts scannen. 2. Produkte nacheinander scannen.</p>
-    <div class="seg" role="group"><button type="button" data-mvt="place" aria-pressed="${t?.type!=='person'}">Lagerort</button><button type="button" data-mvt="person" aria-pressed="${t?.type==='person'}">Person</button></div>
+    
     <div style="margin-top:10px">${t?.type==='person'?`<label class="l">Person<select id="mvperson"><option value="">– wählen –</option>${[...people].sort((a,b)=>a.name.localeCompare(b.name,'de')).map(p=>`<option value="${esc(p.id)}"${p.id===t.id?' selected':''}>${esc(p.name)}</option>`).join('')}</select></label>`:ppHtml('m',t?.id||'')}</div>
     <p class="tgt">${t?'Ziel: <b>'+esc(tgtText(t))+'</b>':'Noch kein Ziel gewählt.'}</p>
     ${mv.done.length?`<h4>Umgelagert (${mv.done.length})</h4>${mv.done.map((d,k)=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><span><b>${esc(d.name)}</b><span class="meta">${esc(d.fromText||'ohne Ort')} → ${esc(d.toText)}</span></span>${d.undone?`<span class="meta">${d.prev?.bulk?'':'rückgängig'}</span>`:`<button class="btn sm" data-mvundo="${k}">Rückgängig</button>`}</div>`).join('')}`:''}`;
@@ -2089,18 +2177,31 @@ function basketScan(code){
   toast(it.transferId?'Achtung: „'+it.name+'“ ist gerade verliehen':it.retired?'Achtung: „'+it.name+'“ ist ausgemustert':'✓ '+it.name+' im Korb');
 }
 function goBasket(ids){const n=basketAdd(ids);outTab='korb';closePanel();location.hash='#ausgabe';route('ausgabe');renderOut();toast(n?(n===1?'1 Produkt':n+' Produkte')+' in den Korb gelegt':'Schon im Korb')}
+// Von wo wurde das Produkt zuletzt ausgegeben?
+function origin(i){let best=null;for(const x of xitems){if(x.item_id!==i.id)continue;const t=xfers.find(y=>y.id===x.transfer_id);if(t&&t.kind==='issue'&&t.from_place&&placeById(t.from_place)&&!/^Rücknahme/.test(t.notes||'')&&(!best||t.created_at>best.created_at))best=t}return best?best.from_place:''}
+function backGuess(its){const c=new Map();for(const i of its){const o=origin(i);if(o&&o!==i.placeId)c.set(o,(c.get(o)||0)+1)}let b='',n=0;for(const [k,v] of c)if(v>n){b=k;n=v}return b}
+async function doBack(btn){
+  const ids=basket.ids.filter(id=>items.some(i=>i.id===id));if(!ids.length)return toast('Noch keine Produkte im Korb.');
+  const target=ppValue('rb');if(!target)return toast('Bitte wählen, wohin zurückgenommen wird.');
+  btn.disabled=true;
+  const {data,error}=await sb.rpc('pb_take_back',{ids,target,note:basket.note||''});
+  if(error){btn.disabled=false;return toast(/pb_take_back|function|schema cache/i.test(error.message||'')&&!/Rechte|Verliehen|Bitte/.test(error.message||'')?'Zurücknehmen ist noch nicht eingerichtet: Bitte das SQL-Skript ruecknahme-sets.sql in Supabase ausführen.':xErr(error))}
+  const tx=cntText(ids,null)+' nach '+pathText(target)+' zurückgenommen.';
+  lastOut={kind:'issue',no:data,text:tx};basket={...basket,ids:[],note:'',q:{},back:''};saveBasket();toast(tx);await loadAll();
+}
 function outBasket(){
+  if(basket.mode==='person')basket.mode='issue';
   const its=basket.ids.map(id=>items.find(i=>i.id===id)).filter(Boolean);
   if(its.length!==basket.ids.length){basket.ids=its.map(i=>i.id);saveBasket()}
   const m=basket.mode,bad=its.filter(i=>i.transferId||i.retired).length,n=its.length,dis=!n||bad?'disabled':'';
   const nT=n===1?'1 Produkt':n+' Produkte';
   return `${lastOut?`<div class="note ok">${esc(lastOut.text)} <button class="btn sm" data-act="printx" data-no="${esc(lastOut.no)}">${lastOut.kind==='loan'?'Leihschein':'Ausgabeschein'} drucken</button></div>`:''}
   <div class="outgrid"><div>
-  <div class="seg" role="group" aria-label="Art"><button type="button" data-outmode="issue" aria-pressed="${m==='issue'}">An Standort ausgeben</button><button type="button" data-outmode="person" aria-pressed="${m==='person'}">Persönlich zuweisen</button><button type="button" data-outmode="loan" aria-pressed="${m==='loan'}">Verleihen</button></div>
-  <p class="sub" style="margin:10px 0 12px">${m==='issue'?'Die Produkte gehen an einen Standort oder Ordner. Zwischen verschiedenen Standorten muss der Empfang bestätigt werden, innerhalb eines Standorts wird sofort gebucht.':m==='person'?'Die Produkte werden einer Person fix zugewiesen (persönliche Ausrüstung). Ohne Empfangsbestätigung.':'Die Produkte bleiben in eurem Bestand, sind aber als verliehen markiert, bis sie zurückgebucht werden.'}</p>
+  <div class="seg" role="group" aria-label="Art"><button type="button" data-outmode="issue" aria-pressed="${m==='issue'}">An Standort ausgeben</button><button type="button" data-outmode="back" aria-pressed="${m==='back'}">Zurücknehmen</button><button type="button" data-outmode="loan" aria-pressed="${m==='loan'}">Verleihen</button></div>
+  <p class="sub" style="margin:10px 0 12px">${m==='issue'?'Die Produkte gehen an einen Standort oder Ordner. Zwischen verschiedenen Standorten muss der Empfang bestätigt werden, innerhalb eines Standorts wird sofort gebucht.':m==='back'?'Sachen von Personen oder Standorten zurückholen: Produkte scannen, Ziel wählen (vorgeschlagen ist der Ort, von dem sie ausgegeben wurden). Wird sofort gebucht.':'Die Produkte bleiben in eurem Bestand, sind aber als verliehen markiert, bis sie zurückgebucht werden.'}</p>
   <form class="scanbox" id="outscan"><label for="outsc">Produkte scannen oder suchen</label><div class="scanrow"><input id="outsc" autocomplete="off" placeholder="Code scannen, oder Name / Seriennummer tippen"><button class="btn y">Hinzufügen</button></div>
   <div class="scanbtns"><button type="button" class="btn y sm" data-act="outcam">Kamera: mehrere scannen</button>${'NDEFReader' in window?'<button type="button" class="btn ghost sm" data-act="nfc">NFC lesen</button>':''}</div>
-  <small>Oder im Inventar Produkte ankreuzen und „Ausgeben / Zuweisen“ wählen.</small></form>
+  <small>Oder im Inventar Produkte ankreuzen und „Ausgeben“ wählen.</small></form>
   ${outFound.length?`<div class="found"><p class="hint" style="margin:0 0 4px">${outFound.length} Treffer für „${esc(outFindQ)}“ – antippen zum Hinzufügen:</p>${outFound.slice(0,30).map(i=>`<button class="row fr" data-bskadd="${esc(i.id)}"><span class="nm">${esc(i.name)}<span class="meta">${esc(isBulk(i)?'Bestand '+i.qty+' Stück':sn(i))} · ${esc(whereText(i)||'ohne Ort')}</span></span><b>+</b></button>`).join('')}${outFound.length>30?'<p class="hint">… bitte genauer suchen</p>':''}<button class="btn sm" data-act="outfindx" style="margin-top:8px">Treffer schließen</button></div>`:''}
   <h3 class="h3s">Im Korb (${n})${n?' <button class="btn sm" data-act="basketclear">Korb leeren</button>':''}</h3>
   ${n?its.map(i=>`<div class="row" ${isBulk(i)?'style="grid-template-columns:minmax(0,1fr) auto auto"':rowG}><button class="nm" data-open="${esc(i.id)}">${esc(i.name)}<span class="meta">${esc(isBulk(i)?'Bestand '+i.qty+' Stück':i.serial)} · ${esc(whereText(i)||'ohne Ort')}${i.transferId?' · <b class="warn">'+esc(lentText(i))+'</b>':''}${i.retired?' · <b class="warn">ausgemustert</b>':''}</span></button>${isBulk(i)?`<label class="bql"><input type="number" class="bqin" data-bq="${esc(i.id)}" min="1" max="${i.qty}" step="1" inputmode="numeric" value="${bq(i)}" aria-label="Anzahl"> Stück</label>`:''}<button class="btn sm" data-bskrm="${esc(i.id)}">Entfernen</button></div>`).join(''):'<div class="empty">Noch leer. Produkte scannen oder oben nach Name / Seriennummer suchen.</div>'}
@@ -2111,11 +2212,11 @@ function outBasket(){
     <label class="l">Notiz (optional)<input id="outnote" value="${esc(basket.note)}" placeholder="z. B. Nachschub Atemschutz"></label>
     ${staffOk&&basket.target&&placeById(basket.target)&&n?`<p class="hint" style="margin:4px 0 0">${needConf(its,basket.target)?'Anderer Standort: Die Produkte sind zuerst „unterwegs“ und werden erst gebucht, wenn am Ziel der Empfang bestätigt ist (dort: '+esc(receiverText({to_place:basket.target}))+').':'Gleicher Standort: Die Produkte werden sofort am Ziel gebucht, ohne Bestätigung.'}</p>`:''}
     <div class="acts" style="margin-top:14px"><button class="btn pri" data-act="doissue" ${dis}>${nT} ausgeben${basket.target&&placeById(basket.target)?' an '+esc(placeById(basket.target).name):''}</button></div>`
-  :m==='person'?`<h3>Persönlich zuweisen</h3>
-    <label class="l">Person<select id="outpsel"><option value="">– bitte wählen –</option>${[...people].sort((a,b)=>a.name.localeCompare(b.name,'de')).map(p=>`<option value="${esc(p.id)}" ${basket.person===p.id?'selected':''}>${esc(p.name)}${p.place_id&&placeById(p.place_id)?' · '+esc(placeById(p.place_id).name):''}</option>`).join('')}<option value="__new" ${basket.person==='__new'?'selected':''}>+ Neue Person …</option></select></label>
-    ${basket.person==='__new'?`<label class="l">Name der neuen Person<input id="outpnew" autocomplete="off" value="${esc(basket.pnew||'')}"></label><label class="l">Standort der Person (optional)${personPlaceSel('outpplace',basket.pplace||'')}</label>`:''}
-    ${its.some(isBulk)?'<p class="hint">Mengenartikel: Die gewählte Stückzahl wird als Einzelprodukte abgezogen und der Person zugewiesen.</p>':''}
-    <div class="acts" style="margin-top:14px"><button class="btn pri" data-act="doassign" ${dis}>${nT} zuweisen${basket.person&&personById(basket.person)?' an '+esc(personName(basket.person)):''}</button></div>`
+  :m==='back'?`<h3>Zurücknehmen</h3>
+    <p class="sub" style="margin:0 0 6px">Zurück nach</p>${ppHtml('rb',basket.back||backGuess(its)||'',{all:true})}
+    ${n&&backGuess(its)?`<p class="hint" style="margin:4px 0 8px">Vorschlag: der Ort, von dem ${n===1?'das Produkt':'die meisten Produkte'} ausgegeben wurde${n===1?'':'n'}.</p>`:''}
+    <label class="l">Notiz (optional)<input id="outnote" value="${esc(basket.note)}" placeholder="z. B. Dienstende, Austausch"></label>
+    <div class="acts" style="margin-top:14px"><button class="btn pri" data-act="doback" ${dis}>${nT} zurücknehmen</button></div>`
   :`<h3>Verleihen</h3>
     <label class="l">An Person / Firma<span class="sugw"><input id="outwho" value="${esc(basket.who)}" data-sug="borrower" autocomplete="off" placeholder="Name"></span></label>
     <label class="l">An Standort (optional)${placePick('outat',basket.at||'',{empty:'– kein Standort –',all:true})}</label>
@@ -2515,7 +2616,7 @@ function renderOut(){
   const box=$('#out');if(!box||!user)return;
   const tab=curOut();
   const al=activeLoans(),od=al.filter(overdue).length,nl=lentItems().length,nt=transitItems().length,mc=toConfirm().length;
-  $('#outtabs').innerHTML=[['korb','Ausgeben / Zuweisen',3],['unterwegs','Unterwegs'+(nt?' · '+nt:''),1],['verliehen','Verliehen'+(nl?' · '+nl:''),1],['eingang','Wareneingang',1],['verlauf','Verlauf',1]].filter(x=>lvl()>=x[2]).map(([k,t])=>`<button class="chip" data-outtab="${k}" aria-pressed="${tab===k}">${esc(t)}${k==='verliehen'&&od?` <span class="badge">${od} überfällig</span>`:''}${k==='unterwegs'&&mc?` <span class="badge">${mc} zu bestätigen</span>`:''}</button>`).join('');
+  $('#outtabs').innerHTML=[['korb','Ausgeben / Zurücknehmen',3],['unterwegs','Unterwegs'+(nt?' · '+nt:''),1],['verliehen','Verliehen'+(nl?' · '+nl:''),1],['eingang','Wareneingang',1],['verlauf','Verlauf',1]].filter(x=>lvl()>=x[2]).map(([k,t])=>`<button class="chip" data-outtab="${k}" aria-pressed="${tab===k}">${esc(t)}${k==='verliehen'&&od?` <span class="badge">${od} überfällig</span>`:''}${k==='unterwegs'&&mc?` <span class="badge">${mc} zu bestätigen</span>`:''}</button>`).join('');
   if(!xferOk){box.innerHTML=`<div class="note">Ausgabe, Verleih und Wareneingang sind noch nicht eingerichtet. Bitte einmal <code>supabase/ausgabe-verleih.sql</code> im Supabase SQL Editor ausführen.</div>`;return}
   box.innerHTML=`<div class="acts" style="margin:0 0 12px"><button class="btn" data-act="docnew">📄 Ausgabeschein erstellen</button></div>`+(tab==='korb'?outBasket():tab==='unterwegs'?outTransit():tab==='verliehen'?outLoans():tab==='eingang'?outReceipts():outHistory());
 }
@@ -2771,7 +2872,7 @@ function authErr(e){
   if(/api ?key/i.test(m))return 'Verbindung zum Server abgelehnt (Schlüssel). Bitte dem Ersteller der App melden.';
   return m||'Das hat nicht geklappt.';
 }
-document.addEventListener('input',e=>{if(e.target.id==='setq'){const q=low(e.target.value.trim());document.querySelectorAll('.setc').forEach(l=>l.hidden=!!q&&!low(l.textContent).includes(q));return}if(e.target.id==='catq'||e.target.id==='catq2'){catFilter(e.target.value,e.target.parentElement);return}if(e.target.id==='treeq'){treeQ=e.target.value;$('#ptree').innerHTML=adminTree()||'<p class="sub">Kein Ordner gefunden.</p>'}});
+document.addEventListener('input',e=>{if(e.target.id==='setq'){const q=low(e.target.value.trim());document.querySelectorAll('#setcand .setc').forEach(l=>l.hidden=!!q&&!low(l.textContent).includes(q));document.querySelectorAll('#setcand details.pcat').forEach(d=>{const any=[...d.querySelectorAll('.setc')].some(l=>!l.hidden);d.hidden=!any;if(q){d.dataset.auto='1';d.open=any}});return}if(e.target.id==='catq'||e.target.id==='catq2'){catFilter(e.target.value,e.target.parentElement);return}if(e.target.id==='treeq'){treeQ=e.target.value;$('#ptree').innerHTML=adminTree()||'<p class="sub">Kein Ordner gefunden.</p>'}});
 {const us=$('#uiSel');if(us){us.value=isNeu()?'neu':'alt';us.addEventListener('change',()=>{if(us.value==='neu')document.documentElement.dataset.ui='neu';else delete document.documentElement.dataset.ui;try{localStorage.setItem('pb.ui2',us.value)}catch(e){}render();toast('Anordnung: '+us.selectedOptions[0].textContent)})}}
 document.addEventListener('click',e=>{const m=e.target.closest('details.more');document.querySelectorAll('details.more[open]').forEach(d=>{if(d!==m||e.target.closest('.menu'))d.open=false})});
 {const ls=$('#layoutSel');if(ls){ls.value=document.documentElement.dataset.layout||'signal';ls.addEventListener('change',()=>{const v=ls.value;if(v!=='signal')document.documentElement.dataset.layout=v;else delete document.documentElement.dataset.layout;try{localStorage.setItem('pb.lay2',v)}catch(e){}toast('Aussehen: '+ls.selectedOptions[0].textContent)})}}
@@ -2868,7 +2969,15 @@ document.addEventListener('click',e=>{
   else if(d.act==='doissue')doIssue(t);
   else if(d.act==='doloan')doLoan(t);
   else if(d.act==='doassign')doAssign(t);
+  else if(d.act==='doback')doBack(t);
+  else if(d.act==='person2place')person2place(d.id,t);
   else if(d.setnew)setForm([],d.setnew);
+  else if(d.act==='setscgo')setScan($('#setsc')?.value);
+  else if(d.act==='setcam')startCamera(setScan,true);
+  else if(d.act==='mset'){mset.pend=null;msetForm()}
+  else if(d.act==='mscgo')msetScan($('#msc')?.value);
+  else if(d.act==='mscam')startCamera(msetScan,true);
+  else if(d.msundo!==undefined)msetUndo(+d.msundo);
   else if(d.setadd)setForm([],d.anchor,d.setadd);
   else if(d.setout)setOut(d.setout);
   else if(d.setdel)setDissolve(d.setdel);
@@ -2877,7 +2986,7 @@ document.addEventListener('click',e=>{
   else if(d.gtog!==undefined){invOpen.has(d.gtog)?invOpen.delete(d.gtog):invOpen.add(d.gtog);renderInventory()}
   else if(d.act==='pw')pwView();
   else if(d.invdel){sb.from('pb_invites').delete().eq('email',d.invdel).then(async({error})=>{if(error)return toast(dbErr(error));lastInvite=null;toast('Einladung zurückgezogen');await loadAll()})}
-  else if(d.act==='assignto'){basket.mode='person';basket.person=d.id;saveBasket();outTab='korb';closePanel();location.hash='#ausgabe';route('ausgabe');renderOut();toast('Produkte scannen oder suchen, dann „zuweisen“ drücken');setTimeout(()=>$('#outsc')?.focus(),50)}
+  else if(d.act==='assignto_alt'){basket.mode='person';basket.person=d.id;saveBasket();outTab='korb';closePanel();location.hash='#ausgabe';route('ausgabe');renderOut();toast('Produkte scannen oder suchen, dann „zuweisen“ drücken');setTimeout(()=>$('#outsc')?.focus(),50)}
   else if(d.act==='outfindx'){outFound=[];renderOut()}
   else if(d.bskadd){basketAdd([d.bskadd]);const it=items.find(i=>i.id===d.bskadd);if(isBulk(it))basket.q[it.id]=1;outFound=outFound.filter(i=>i.id!==d.bskadd);saveBasket();renderOut();toast('✓ '+(it?.name||'Produkt')+' im Korb')}
   else if(d.retall){t.disabled=true;doReturn(d.retall,null).then(ok=>{if(ok&&$('#ov').classList.contains('on')&&!$('#editf'))showXfer(d.retall)})}
@@ -3009,6 +3118,7 @@ document.addEventListener('change',e=>{const t=e.target;
 document.addEventListener('ppchange',e=>{const k=e.target.dataset.pp,v=e.target.dataset.cur||null;
   if(k==='m'){mv.target=v?{type:'place',id:v}:null;renderMode()}
   else if(k==='o'){basket.target=v||'';saveBasket();renderOut()}
+  else if(k==='rb'){basket.back=v||'';saveBasket()}
   else if(k==='t')takeHint();
   else if(k==='i'){if(v!==inv.placeId){inv={placeId:v,found:[],extra:[],unknown:[]};saveInv()}renderMode()}});
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target;
@@ -3176,6 +3286,9 @@ if(!cfg.supabaseUrl||!cfg.supabaseAnonKey||!window.supabase){
   },0));
   sb.auth.getSession().then(({data})=>{if(!data.session&&!user){showAuth()}});
 }
+// Set-Formular und Massenset: Auswahl ändern, Enter im Scanfeld
+document.addEventListener('change',e=>{const t=e.target;if(t.id==='msa'||t.id==='msb'){mset[t.id==='msa'?'a':'b']=t.value;mset.pend=null;msetForm()}});
+document.addEventListener('keydown',e=>{if(e.key!=='Enter')return;const t=e.target;if(t.id==='setsc'){e.preventDefault();setScan(t.value)}else if(t.id==='msc'){e.preventDefault();msetScan(t.value)}},true);
 }
 
 /* ---------- Neue Version automatisch laden (GitHub Pages hält index.html bis 10 Min. im Zwischenspeicher) ---------- */

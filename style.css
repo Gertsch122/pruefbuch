@@ -893,3 +893,19 @@ tr[hidden]{display:none!important}
 .cattog .odot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--bad,#dc2626);margin:0 3px 0 2px;vertical-align:middle}
 /* Handy: im Kategorie-Ordner ist die Kategorie-Zeile doppelt, „Auswahl“-Beschriftung weglassen */
 @media(max-width:600px){#tbl.stack .catrows td[data-l="Kategorie"]{display:none}#tbl.stack td[data-l="Auswahl"]::before{content:none}#tbl.stack td[data-l="Auswahl"]{justify-content:flex-end;padding:0}}
+
+/* Ordner- und Lageransicht: Produkte nach Kategorie als Ordner */
+.pcat{border:1px solid var(--line);border-radius:12px;background:var(--card);margin:0 0 8px}
+.pcat[hidden]{display:none}
+.pcat>summary{display:flex;align-items:center;gap:10px;padding:11px 12px;cursor:pointer;list-style:none;font-size:16px}
+.pcat>summary::-webkit-details-marker{display:none}
+.pcat>summary svg{width:24px;height:24px;flex:none;fill:var(--y,#f97316);opacity:.85}
+.pcat>summary .cnt{color:var(--muted,#64748b);font-size:14px}
+.pcat>summary .dot{width:8px;height:8px;border-radius:50%;background:var(--bad,#dc2626)}
+.pcat>summary::after{content:'';margin-left:auto;width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .15s;opacity:.6}
+.pcat[open]>summary::after{transform:rotate(45deg)}
+.pcat>.pcatb{padding:0 8px 8px}
+.pcat>.pcatb .pcard{margin-bottom:8px}
+#setchosen .chk1,#setcand .chk1{display:flex;align-items:center;gap:8px;padding:6px 2px}
+#setchosen .ithumb,#setcand .ithumb{width:34px;height:34px}
+#setq{padding:10px 12px;border:1px solid var(--line);border-radius:10px;font-size:16px;background:var(--card)}
