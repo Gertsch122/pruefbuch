@@ -360,7 +360,10 @@ function visible(){
 // Sortierung nach den Kategorien des Produktkatalogs (Reihenfolge der Liste), dann nach Name und Seriennummer
 const catRank=c=>{const i=CATS.findIndex(x=>low(x)===low(c||''));return i<0?CATS.length:i};
 const catSort=(a,b)=>catRank(a.category)-catRank(b.category)||low(a.category||'').localeCompare(low(b.category||''),'de')||a.name.localeCompare(b.name,'de')||String(a.serial||'').localeCompare(String(b.serial||''),'de',{numeric:true});
-function invRowsByCat(v){const out=[];let cur=null,chunk=[];const flush=()=>{if(!chunk.length)return;const n=chunk.reduce((k,i)=>k+(isBulk(i)?+i.qty||0:1),0);out.push(`<tr class="cathead"><td colspan="6">${esc(chunk[0].category||'Sonstiges')}<span class="meta"> · ${n}</span></td></tr>`+invRows(chunk));chunk=[]};
+// Kategorien als aufklappbare Ordner (zugeklappt; bei Suche oder Auswahl offen)
+const invCatOpen=new Set();
+function invRowsByCat(v){const out=[];let cur=null,chunk=[],force=!!query.trim()||!!catF;const flush=()=>{if(!chunk.length)return;const n=chunk.reduce((k,i)=>k+(isBulk(i)?+i.qty||0:1),0),c=chunk[0].category||'Sonstiges',open=force||invCatOpen.has(low(c)),bad=chunk.filter(i=>['over','lock','exp'].includes(status(i).k)).length,ns=chunk.filter(i=>sel.has(i.id)).length;
+  out.push(`</tbody><tbody class="catbody"><tr class="cathead"><td colspan="6"><button type="button" class="cattog" data-ctog="${esc(low(c))}" aria-expanded="${open}"><span class="oic">${FOLDER_SVG}</span><b>${esc(c)}</b><span class="meta">${n} Stück${bad?` · <i class="odot" title="Überfällig oder gesperrt"></i>${bad} offen`:''}${ns?' · '+ns+' ausgewählt':''}</span></button></td></tr></tbody><tbody class="catrows"${open?'':' hidden'}>`+invRows(chunk)+'</tbody><tbody>');chunk=[]};
   for(const i of v){const k=low(i.category||'');if(k!==cur){flush();cur=k}chunk.push(i)}flush();return out.join('')}
 /* ---------- Gleiche Produkte zusammenfassen (eine Zeile mit Anzahl, aufklappbar) ---------- */
 // Feste Kategorien (Suchfilter: wie viele Helme, Gurte … vorhanden sind)
@@ -2807,6 +2810,7 @@ document.addEventListener('click',e=>{
   else if(d.codescan)codeScan(d.codescan);
   else if(d.massscan){const it=items.find(i=>i.id===d.massscan);massScan(massTargets(it).map(i=>i.id))}
   else if(d.act==='bulkmass'){const ids=[...sel].map(id=>items.find(i=>i.id===id)).filter(i=>i&&!isBulk(i)&&!i.retired),dups=new Map();ids.forEach(i=>{const k=low((i.serial||'').trim());if(k)dups.set(k,(dups.get(k)||0)+1)});massScan(ids.filter(i=>!(i.serial||'').trim()||dups.get(low(i.serial.trim()))>1).map(i=>i.id))}
+  else if(d.ctog!==undefined){invCatOpen.has(d.ctog)?invCatOpen.delete(d.ctog):invCatOpen.add(d.ctog);renderInventory()}
   else if(d.actf!==undefined){actF=d.actf;renderOrd()}
   else if(d.invmode){invMode=d.invmode;if(invMode==='neu')loadActivity(true);try{localStorage.setItem('pb.invmode',invMode)}catch(e){}if(invMode==='list')ordSel=false;renderOrd();renderInventory()}
   else if(d.ocur!==undefined)ordGo(d.ocur);

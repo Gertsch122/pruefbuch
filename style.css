@@ -880,3 +880,16 @@ tr[hidden]{display:none!important}
 .catgrp>summary .oic{width:26px;height:26px;flex:none;display:inline-flex}
 .catgrp>summary .oic svg{width:26px;height:26px;fill:var(--y,#f97316);opacity:.85}
 .catgrp>.catgrid{padding:0 10px 12px}
+
+/* Inventar: Kategorien als Ordner */
+#tbl tbody[hidden]{display:none}
+#tbl tr.cathead td{padding:6px 4px}
+.cattog{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;padding:8px 6px;font-size:16px}
+.cattog .oic{width:24px;height:24px;flex:none;display:inline-flex}
+.cattog .oic svg{width:24px;height:24px;fill:var(--y,#f97316);opacity:.85}
+.cattog .meta{font-weight:400;font-size:13px}
+.cattog::after{content:'';margin-left:auto;width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .15s;opacity:.6;flex:none}
+.cattog[aria-expanded="true"]::after{transform:rotate(45deg)}
+.cattog .odot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--bad,#dc2626);margin:0 3px 0 2px;vertical-align:middle}
+/* Handy: im Kategorie-Ordner ist die Kategorie-Zeile doppelt, „Auswahl“-Beschriftung weglassen */
+@media(max-width:600px){#tbl.stack .catrows td[data-l="Kategorie"]{display:none}#tbl.stack td[data-l="Auswahl"]::before{content:none}#tbl.stack td[data-l="Auswahl"]{justify-content:flex-end;padding:0}}
