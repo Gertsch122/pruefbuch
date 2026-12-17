@@ -193,9 +193,9 @@ function pkRows(pid,d){const o=pkOpt[pkCur]||{},cur=$('#'+pkCur)?.value||'';
     return `<div class="pkrow${p.id===cur?' on':''}" style="--d:${d};--c:${placeColor(p.id)}">${ks.length?`<button type="button" class="otog" data-pktog="${esc(p.id)}" aria-expanded="${open}" aria-label="${open?'Zuklappen':'Aufklappen'}"></button>`:'<span class="otog sp"></span>'}<button type="button" class="pkv" data-pkv="${esc(p.id)}"><i class="dot"></i>${esc(p.name)}${ks.length?`<span class="meta"> · ${ks.length}</span>`:''}</button></div>`+(open?pkRows(p.id,d+1):'')}).join('')}
 function pkList(){const o=pkOpt[pkCur]||{},q=low(pkQ.trim());
   const top=[['',o.empty||'– wählen –'],...(o.extra||[])].filter(x=>x[1]&&(x[0]!==''||o.empty!==null));
-  if(q){const hits=places.filter(p=>!(o.exclude&&o.exclude.has(p.id))&&(o.all||placeVisible(p.id))&&low(p.name).includes(q)).slice(0,100);
+  if(q){const R=o.root?subtree(o.root):null;const hits=places.filter(p=>(!R||(R.has(p.id)&&p.id!==o.root))&&!(o.exclude&&o.exclude.has(p.id))&&(o.all||placeVisible(p.id))&&low(p.name).includes(q)).slice(0,100);
     return hits.length?hits.map(p=>`<div class="pkrow" style="--d:0;--c:${placeColor(p.id)}"><span class="otog sp"></span><button type="button" class="pkv" data-pkv="${esc(p.id)}"><i class="dot"></i>${esc(pathText(p.id))}</button></div>`).join(''):'<div class="empty">Kein Ordner gefunden.</div>'}
-  return top.map(([v,t])=>`<div class="pkrow pkx"><span class="otog sp"></span><button type="button" class="pkv" data-pkv="${esc(v)}" data-pkx="1">${esc(t)}</button></div>`).join('')+pkRows(null,0)}
+  return top.map(([v,t])=>`<div class="pkrow pkx"><span class="otog sp"></span><button type="button" class="pkv" data-pkv="${esc(v)}" data-pkx="1">${esc(t)}</button></div>`).join('')+pkRows(o.root||null,0)}
 function pkOpenPicker(id){pkCur=id;pkQ='';pkOpen.clear();const v=$('#'+id)?.value;if(v&&placeById(v))chainOf(v).slice(0,-1).forEach(x=>pkOpen.add(x.id));
   let ov=$('#pkov');if(!ov){ov=document.createElement('div');ov.id='pkov';ov.className='pkov';document.body.appendChild(ov)}
   ov.innerHTML=`<div class="pkbox" role="dialog" aria-modal="true" aria-label="Ort wählen"><div class="pkhead"><b>Ort wählen</b><button type="button" class="btn sm" data-pkclose="1">Schließen</button></div><input type="search" id="pkq" placeholder="Ordner suchen …" aria-label="Ordner suchen"><div id="pklist" class="pklist">${pkList()}</div></div>`;
@@ -352,7 +352,7 @@ function visible(){
   return items.filter(i=>{const g=grp(status(i).k);
     if(filter==='alle'?g==='ret':g!==filter)return false;
     if(placeF==='__none'){if(i.placeId||i.personId)return false}else if(PS){const h=homeOf(i);if(!h||!PS.has(h))return false}
-    if(personF==='__unsorted'){if(!isUnsorted(i))return false}else if(personF==='__lent'){if(!isLent(i))return false}else if(personF==='__transit'){if(!isTransit(i))return false}else if(personF==='__any'){if(!i.personId)return false}else if(personF&&i.personId!==personF)return false;
+    if(personF==='__stock'){if(!i.placeId||i.personId||i.transferId||isUnsorted(i))return false}else if(personF==='__unsorted'){if(!isUnsorted(i))return false}else if(personF==='__lent'){if(!isLent(i))return false}else if(personF==='__transit'){if(!isTransit(i))return false}else if(personF==='__any'){if(!i.personId)return false}else if(personF&&i.personId!==personF)return false;
     if(catF&&low(i.category)!==low(catF))return false;
     return !q||[i.name,i.serial,i.tag,i.batch,whereText(i),lentText(i),i.category,i.maker,i.model].join(' ').toLowerCase().includes(q)})
    .sort(catSort);
@@ -364,7 +364,8 @@ function invRowsByCat(v){const out=[];let cur=null,chunk=[];const flush=()=>{if(
   for(const i of v){const k=low(i.category||'');if(k!==cur){flush();cur=k}chunk.push(i)}flush();return out.join('')}
 /* ---------- Gleiche Produkte zusammenfassen (eine Zeile mit Anzahl, aufklappbar) ---------- */
 // Feste Kategorien (Suchfilter: wie viele Helme, Gurte … vorhanden sind)
-const CATS=['Helme','Gurte','Abseilgeräte','Karabiner','Expressschlingen','Bandschlingen','Klemmgeräte','Seile, Leinen und Reepschnüre','Verbindungsmittel','Rucksäcke','Seilsäcke, Seiltaschen','Seilklemmen','Seilrollen mit und ohne Rücklaufsperre','Eisgeräte, Eispickel','Eisschrauben','Steigeisen','Anschlageinrichtungen','Verteilerplatten'];
+let CATS=['Helme','Gurte','Abseilgeräte','Karabiner','Expressschlingen','Bandschlingen','Klemmgeräte','Seile, Leinen und Reepschnüre','Verbindungsmittel','Rucksäcke','Seilsäcke, Seiltaschen','Seilklemmen','Seilrollen mit und ohne Rücklaufsperre','Eisgeräte, Eispickel','Eisschrauben','Steigeisen','Anschlageinrichtungen','Verteilerplatten'];
+const CATS0=CATS.slice(); // Standardliste; der Gesamtadmin kann sie unter Verwaltung › Katalog anpassen (Einstellung „categories“)
 const catOptions=cur=>{const list=CATS.slice();if(cur&&!list.some(c=>low(c)===low(cur)))list.push(cur);return `<option value="">– Kategorie wählen –</option>`+list.map(c=>`<option${low(c)===low(cur||'')?' selected':''}>${esc(c)}</option>`).join('')};
 let catF='';
 const gKey=i=>i.catalogId||('n:'+low([i.name,i.maker,i.model].join('|')));
@@ -490,12 +491,19 @@ function ordGo(id){ordCur=id||null;ordIQ='';ordSt='';if(ordCur)chainOf(ordCur).f
 function renderInventory(){
   $('#chips').innerHTML=FILTERS.map(([k,t])=>{const n=items.filter(i=>{const g=grp(status(i).k);return k==='alle'?g!=='ret':g===k}).length;return `<button class="chip" data-filter="${k}" aria-pressed="${filter===k}">${t} · ${n}</button>`}).join('');
   {const fp=$('#fplace'),fq=$('#fperson');
-    if(placeF&&placeF!=='__none'&&!placeById(placeF))placeF='';if(personF&&personF!=='__any'&&personF!=='__lent'&&personF!=='__transit'&&personF!=='__unsorted'&&!personById(personF))personF='';
-    fp.innerHTML=`<option value="">Alle Orte</option>${placeOptions(placeF,null,!hideOthers)}<option value="__none"${placeF==='__none'?' selected':''}>– ohne Ort –</option>`;
-    fq.innerHTML=`<option value="">Alle Personen</option><option value="__any"${personF==='__any'?' selected':''}>Nur persönlich zugewiesen</option><option value="__lent"${personF==='__lent'?' selected':''}>– verliehen –</option><option value="__transit"${personF==='__transit'?' selected':''}>– unterwegs –</option><option value="__unsorted"${personF==='__unsorted'?' selected':''}>– noch einzuräumen –</option>${[...people].sort((a,b)=>a.name.localeCompare(b.name,'de')).map(p=>`<option value="${esc(p.id)}"${p.id===personF?' selected':''}>${esc(p.name)}</option>`).join('')}`;
+    const USE=['__stock','__any','__lent','__transit','__unsorted'];
+    if(placeF&&placeF!=='__none'&&!placeById(placeF))placeF='';if(personF&&!USE.includes(personF)&&!personById(personF))personF='';
+    // 1. Standort (alle oder ein Standort)
+    const site=placeF&&placeF!=='__none'?siteOf(placeF):'';
+    fp.innerHTML=`<option value="">Alle Standorte</option>${kids(null).filter(p=>placeShown(p.id)).map(p=>`<option value="${esc(p.id)}"${p.id===site?' selected':''}>${esc(p.name)}</option>`).join('')}<option value="__none"${placeF==='__none'?' selected':''}>– ohne Ort –</option>`;
+    // 2. Ordner im gewählten Standort (aufklappbarer Ordnerbaum)
+    {const w=$('#fsubw');if(w)w.innerHTML=site&&kids(site).length?placePick('fsub',placeF!==site?placeF:'',{empty:'Alle Ordner in '+(placeById(site)?.name||''),root:site,all:!hideOthers}):`<select disabled aria-label="Ordner"><option>${site?'Keine Unterordner':'Ordner (erst Standort)'}</option></select>`}
+    // 4. Art der Verwendung
+    const pp=personF&&!USE.includes(personF)?personById(personF):null;
+    fq.innerHTML=`<option value="">Alle Verwendungen</option>${[['__stock','Lagerbestand'],['__any','Persönlich zugewiesen'],['__transit','Unterwegs'],['__lent','Verliehen'],['__unsorted','Noch einzuräumen']].map(([v,t])=>`<option value="${v}"${personF===v?' selected':''}>${t}</option>`).join('')}${pp?`<option value="${esc(pp.id)}" selected>Person: ${esc(pp.name)}</option>`:''}`;
     {const fc=$('#fcat');if(fc){const act=items.filter(i=>!i.retired),cnt=c=>act.filter(i=>low(i.category)===low(c)).reduce((n,i)=>n+(isBulk(i)?+i.qty||0:1),0),extra=[...new Set(act.map(i=>i.category).filter(c=>c&&!CATS.some(x=>low(x)===low(c))))];
       fc.innerHTML=`<option value="">Alle Kategorien</option>`+[...CATS,...extra].map(c=>{const n=cnt(c);return `<option value="${esc(c)}"${low(c)===low(catF)?' selected':''}>${esc(c)} (${n})</option>`}).join('')}}
-    fq.hidden=!people.length&&!items.some(i=>i.transferId)&&!personF.startsWith('__');}
+  }
   {const bf=$('#bf'),want=(lvl()>=3?'place,person,':'')+'batch,expiry,interval';
     if([...bf.options].map(o=>o.value).join(',')!==want){const T={place:'Ort',person:'Person',batch:'Charge',expiry:'Lebensdauer bis',interval:'Prüfintervall (Monate)'};bf.innerHTML=want.split(',').map(k=>`<option value="${k}">${T[k]}</option>`).join('');bulkField()}}
   if(!$('#bvwrap').innerHTML)bulkField();
@@ -1442,12 +1450,17 @@ function renderAdmin(){
     ${ps.length?ps.map(p=>{const n=itemsOf(p.id).length;return `<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><button class="nm" data-person="${esc(p.id)}">${esc(p.name)}<span class="meta">${p.place_id&&placeById(p.place_id)?esc(pathText(p.place_id)):'kein Standort'}</span></button><span class="cnt">${n} Produkt${n===1?'':'e'}</span></div>`}).join(''):'<div class="empty">Noch keine Personen.</div>'}`;
   }else if(admTab==='team'){
     const own=lvl()>=4,order={pending:0,owner:1,admin:2,issuer:3,editor:4,reader:5,blocked:6};
-    const rows=[...team].sort((a,b)=>order[a.role]-order[b.role]||(a.name||a.email).localeCompare(b.name||b.email,'de'));
+    // nach Rechten gruppiert, darin alphabetisch nach Nachnamen (letztes Wort des Namens, sonst E-Mail)
+    const lastN=r=>{const n=(r.name||'').trim();return n?n.split(/\s+/).pop():(r.email||'').split('@')[0]};
+    const rows=[...team].sort((a,b)=>(order[a.role]??9)-(order[b.role]??9)||lastN(a).localeCompare(lastN(b),'de',{sensitivity:'base'})||(a.name||a.email||'').localeCompare(b.name||b.email||'','de'));
+    const tq=low(teamQ.trim()),shown=tq?rows.filter(r=>low([r.name,r.email,ROLE_T[r.role]].join(' ')).includes(tq)):rows;
+    const groups=[];for(const r of shown){const g=groups[groups.length-1];if(g&&g.role===r.role)g.list.push(r);else groups.push({role:r.role,list:[r]})}
     h=`<p class="sub">${own?'Als Gesamtadmin vergibst du hier die Rechte.':'Rollen ändern kann nur der Gesamtadmin. Einladen kannst du für deine Standorte.'}</p>
     <div class="rolehelp"><div><b>Gesamtadmin</b> alles, dazu Rechte vergeben</div><div><b>Standortverantwortlicher</b> eigener Standort: Ordner, Personen, anlegen, löschen, ausgeben, einladen</div><div><b>Ausgabeberechtigter</b> ausgeben, zuweisen, verleihen, umlagern, prüfen</div><div><b>Einsatzbeamter</b> Produkte bearbeiten, prüfen, Fotos</div><div><b>Nur lesen</b> nur ansehen</div></div>
     ${inviteBox()}
     ${!owners&&lvl()===3?`<div class="note">Es gibt noch keinen Gesamtadmin. <button class="btn sm pri" data-act="claimowner">Ich übernehme die Rolle Gesamtadmin</button></div>`:''}
-    ${rows.map(r=>teamRow(r,own)).join('')||'<div class="empty">Noch niemand.</div>'}
+    ${rows.length>5?`<input type="search" id="teamq" class="teamq" value="${esc(teamQ)}" placeholder="Person suchen (Name, E-Mail) …" aria-label="Person suchen" autocomplete="off">`:''}
+    <div id="teamlist">${groups.map(g=>`<details class="tgrp" data-tgrp="${esc(g.role)}"${teamShut.has(g.role)&&!tq?'':' open'}><summary><b>${esc(g.role==='pending'?'Wartet auf Freigabe':ROLE_T[g.role]||g.role)}</b><span class="meta"> · ${g.list.length}</span></summary>${g.list.map(r=>teamRow(r,own)).join('')}</details>`).join('')||`<div class="empty">${tq?'Niemand gefunden.':'Noch niemand.'}</div>`}</div>
     <p class="sub" style="margin-top:16px">Wer ohne Einladung registriert, erscheint hier als „Wartet auf Freigabe“.</p>
     ${own&&upOk?`<p class="sub">Standorte: Ist bei einer Person ein Standort eingetragen, bearbeitet sie nur Produkte dort (mit allen Unterorten) und bestätigt nur Lieferungen dorthin. ${hideSet.hide?'Andere Standorte sieht sie standardmäßig nicht.':'Alle anderen Standorte kann sie standardmäßig ansehen, aber nicht ändern.'} Bei jeder Person kannst du das unter „Andere Standorte“ abweichend festlegen. Ohne Eintrag: alle Standorte. Gesamtadmins dürfen immer alles.</p>
     <label class="chk1"><input type="checkbox" data-act="hideothers" ${hideSet.hide?'checked':''}> Standard: Beschränkte Personen sehen andere Standorte gar nicht</label>`:''}
@@ -1500,8 +1513,36 @@ function catAdmin(){
   if(!catOk)return '<div class="note">Der Produktkatalog ist noch nicht eingerichtet: bitte katalog-sets.sql in Supabase ausführen.</div>';
   return `<p class="sub">Hier legt ihr einmal fest, welche Produkte es gibt: Marke, Typ, Kategorie, Bild, Lebensdauer und Prüfintervall. Beim Anlegen wird dann nur noch das Produkt gewählt und Seriennummer, Produktionsdatum und NFC-Code eingetragen.</p>
   <div class="acts" style="margin:0 0 14px"><button class="btn pri" data-act="catnew">+ Produkt in den Katalog</button></div>
+  ${catsEditor()}
   ${catalog.length?`<input type="search" id="catq2" placeholder="Katalog durchsuchen …" aria-label="Katalog durchsuchen" style="max-width:420px;margin-bottom:12px">`+catGrid(catalog,'catedit'):'<div class="empty">Der Katalog ist noch leer.</div>'}`;
 }
+// Kategorien bearbeiten (nur Gesamtadmin): Reihenfolge, umbenennen, löschen, hinzufügen
+let catsOpen=false;
+function catsEditor(){if(lvl()<4)return '';
+  const nI=c=>items.filter(i=>!i.retired&&low(i.category)===low(c)).length,nC=c=>catalog.filter(x=>low(x.category||'')===low(c)).length;
+  return `<details class="mgmt catsed" ${catsOpen?'open':''}><summary>Kategorien bearbeiten (${CATS.length})</summary>
+  <p class="hint" style="margin:8px 0">Die Reihenfolge gilt auch für die Sortierung im Inventar. Beim Umbenennen bekommen alle Produkte und Katalogeinträge den neuen Namen.</p>
+  ${CATS.map((c,k)=>`<div class="row catrow"><span><b>${esc(c)}</b><span class="meta"> · ${nI(c)} Produkte · ${nC(c)} im Katalog</span></span><span class="catbtns"><button type="button" class="btn sm" data-catmv="${k}" data-d="-1" ${k?'':'disabled'} aria-label="Nach oben">↑</button><button type="button" class="btn sm" data-catmv="${k}" data-d="1" ${k<CATS.length-1?'':'disabled'} aria-label="Nach unten">↓</button><button type="button" class="btn sm" data-catren="${k}">Umbenennen</button><button type="button" class="btn sm" data-catdel="${k}">Löschen</button></span></div>`).join('')}
+  <form class="inrow" id="catsadd" style="margin-top:10px"><input id="catsnew" placeholder="Neue Kategorie" aria-label="Neue Kategorie" autocomplete="off"><button class="btn pri sm">+ Kategorie</button></form>
+  ${CATS.join('|')!==CATS0.join('|')?'<button type="button" class="btn sm" data-act="catsreset" style="margin-top:8px">Standardliste wiederherstellen</button>':''}</details>`}
+async function saveCats(list){const {error}=await sb.from(T_SET).upsert({key:'categories',value:list});if(error){toast(dbErr(error));return false}CATS=list;catsOpen=true;render();return true}
+async function catsRename(k){const old=CATS[k],nu=(prompt('Neuer Name für „'+old+'“:',old)||'').trim();if(!nu||nu===old)return;
+  if(CATS.some((c,i)=>i!==k&&low(c)===low(nu)))return toast('Diese Kategorie gibt es schon.');
+  const list=CATS.slice();list[k]=nu;if(!await saveCats(list))return;
+  const a=await sb.from('pb_catalog').update({category:nu}).eq('category',old),b=await sb.from(T_ITEMS).update({category:nu}).eq('category',old);
+  if(a.error||b.error)toast(dbErr(a.error||b.error));else toast('Umbenannt in „'+nu+'“');
+  catalog.forEach(c=>{if(c.category===old)c.category=nu});items.forEach(i=>{if(i.category===old)i.category=nu});if(low(catF)===low(old))catF=nu;render()}
+async function catsDelete(k){const c=CATS[k],n=items.filter(i=>low(i.category)===low(c)).length+catalog.filter(x=>low(x.category||'')===low(c)).length;
+  if(!confirm('Kategorie „'+c+'“ löschen?'+(n?'\n\n'+n+' Produkte/Katalogeinträge haben diese Kategorie noch. Sie behalten sie, bis du sie änderst.':'')))return;
+  const list=CATS.slice();list.splice(k,1);if(await saveCats(list))toast('Kategorie gelöscht')}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-catmv],[data-catren],[data-catdel],[data-act="catsreset"]');if(!t)return;e.stopPropagation();
+  if(t.dataset.catmv!==undefined){const k=+t.dataset.catmv,j=k+(+t.dataset.d),l=CATS.slice();if(j<0||j>=l.length)return;[l[k],l[j]]=[l[j],l[k]];saveCats(l)}
+  else if(t.dataset.catren!==undefined)catsRename(+t.dataset.catren);
+  else if(t.dataset.catdel!==undefined)catsDelete(+t.dataset.catdel);
+  else if(confirm('Wieder die Standardliste mit '+CATS0.length+' Kategorien verwenden?'))saveCats(CATS0.slice())},true);
+document.addEventListener('toggle',e=>{if(e.target.classList?.contains('catsed'))catsOpen=e.target.open},true);
+document.addEventListener('submit',e=>{if(e.target.id!=='catsadd')return;e.preventDefault();e.stopImmediatePropagation();const inp=$('#catsnew'),n=(inp.value||'').trim();if(!n)return;
+  if(CATS.some(c=>low(c)===low(n)))return toast('Diese Kategorie gibt es schon.');saveCats([...CATS,n]).then(ok=>{if(ok)toast('Kategorie „'+n+'“ hinzugefügt')})},true);
 function catFilter(q,root){q=low(q.trim());root.querySelectorAll('.catbtn').forEach(b=>{b.hidden=!!q&&!low(b.textContent).includes(q)})}
 function catForm(c){
   const x=c||{name:'',maker:'',model:'',category:'',image_url:'',life_years:10,life_from:'made',interval_months:12,manual_url:'',notes:''};
@@ -1612,10 +1653,14 @@ function withSets(ids){const out=[...ids];for(const id of ids){const it=items.fi
 // Zeile im Team: Name und E-Mail oben über die ganze Breite, darunter Rechte, Standort und Platz
 const slotOk=()=>team.some(r=>'slot' in r);
 function siteOfUser(uid){const mine=userPlaces.filter(u=>u.user_id===uid&&placeById(u.place_id));if(!mine.length)return '';if(mine.length===1&&!placeById(mine[0].place_id).parent_id)return mine[0].place_id;return '__multi'}
+let teamQ='';const teamShut=new Set();
+document.addEventListener('toggle',e=>{const k=e.target.dataset?.tgrp;if(k){e.target.open?teamShut.delete(k):teamShut.add(k)}},true);
+document.addEventListener('input',e=>{if(e.target.id==='teamq'){teamQ=e.target.value;const pos=e.target.selectionStart;renderAdmin();const q=$('#teamq');if(q){q.focus();try{q.setSelectionRange(pos,pos)}catch(x){}}}});
 function teamRow(r,own){
   const mine=userPlaces.filter(u=>u.user_id===r.user_id&&placeById(u.place_id)),site=siteOfUser(r.user_id);
   const slotSite=r.slot&&placeById(r.slot)?chainOf(r.slot)[0].id:'',siteForSlot=site&&site!=='__multi'?site:slotSite;
-  const head=`<div class="tmhead"><b>${esc(r.name||r.email)}</b><span class="meta">${esc(r.name?r.email:'')}${r.user_id===user.id?(r.name?' · ':'')+'du':''}</span></div>`;
+  const nmParts=(r.name||'').trim().split(/\s+/).filter(Boolean),dispName=nmParts.length>1?nmParts[nmParts.length-1]+' '+nmParts.slice(0,-1).join(' '):(r.name||r.email);
+  const head=`<div class="tmhead"><b>${esc(dispName)}</b><span class="meta">${esc(r.name?r.email:'')}${r.user_id===user.id?(r.name?' · ':'')+'du':''}</span></div>`;
   if(!own)return `<div class="row teamrow${r.role==='pending'?' pend':''}">${head}<div class="tmctl"><span class="pill">${esc(ROLE_T[r.role]||r.role)}</span>${mine.length?`<span class="meta">Standort: ${esc(mine.map(u=>pathText(u.place_id)).join(', '))}</span>`:''}${r.slot&&placeById(r.slot)?`<span class="meta">Platz: ${esc(slotName(r.slot))}</span>`:''}</div></div>`;
   const roleSel=`<label class="tml">Rechte<select data-setrole="${esc(r.user_id)}">${Object.keys(ROLE_T).filter(k=>k!=='none').map(k=>`<option value="${k}"${k===r.role?' selected':''}>${ROLE_T[k]}</option>`).join('')}</select></label>`;
   const siteSel=!upOk?'':r.role==='owner'?`<label class="tml">Standort<span class="tmfix">alle</span></label>`:`<label class="tml">Standort<select data-upsite="${esc(r.user_id)}"><option value="">alle</option>${kids(null).map(p=>`<option value="${esc(p.id)}"${p.id===site?' selected':''}>${esc(p.name)}</option>`).join('')}${site==='__multi'?`<option value="__multi" selected>mehrere: ${esc(mine.map(u=>placeById(u.place_id).name).join(', '))}</option>`:''}</select></label>`;
@@ -1871,7 +1916,7 @@ function printReport(list,scope){
 function reportScope(){
   const parts=[];
   if(placeF==='__none')parts.push('ohne Ort');else if(placeF)parts.push(pathText(placeF)+' (mit Unterorten)');
-  if(personF==='__unsorted')parts.push('noch einzuräumen');else if(personF==='__lent')parts.push('verliehen');else if(personF==='__transit')parts.push('unterwegs');else if(personF==='__any')parts.push('persönlich zugewiesen');else if(personF)parts.push('Person: '+personName(personF));
+  if(personF==='__stock')parts.push('Lagerbestand');else if(personF==='__unsorted')parts.push('noch einzuräumen');else if(personF==='__lent')parts.push('verliehen');else if(personF==='__transit')parts.push('unterwegs');else if(personF==='__any')parts.push('persönlich zugewiesen');else if(personF)parts.push('Person: '+personName(personF));
   if(filter!=='alle')parts.push('Status: '+(FILTERS.find(f=>f[0]===filter)||['',''])[1]);
   if(query.trim())parts.push('Suche „'+query.trim()+'“');
   return parts.length?parts.join(' · '):(limited()?'Alle aktiven Produkte: '+myPlacesText():'Alle aktiven Produkte');
@@ -2582,6 +2627,7 @@ async function loadAll(){
   lastBackup=(st.data||[]).find(x=>x.key==='last_backup')?.value||null;
   {const po=(st.data||[]).find(x=>x.key==='place_order')?.value;placeOrder=Array.isArray(po)?po:null}
   {const sy=+(st.data||[]).find(x=>x.key==='max_storage_years')?.value;if(sy>0&&sy<=30)storeY=sy}
+  {const cv=(st.data||[]).find(x=>x.key==='categories')?.value;CATS=Array.isArray(cv)&&cv.length?cv.filter(x=>typeof x==='string'&&x.trim()):CATS0.slice()}
   {const tp=(st.data||[]).find(x=>x.key==='site_template')?.value;if(Array.isArray(tp))siteTpl=tp.filter(x=>typeof x==='string'&&x.trim())}
   {const hv=(st.data||[]).find(x=>x.key==='hide_other_places')?.value;hideSet=hv&&typeof hv==='object'&&!Array.isArray(hv)?{hide:hv.hide===true,u:hv.u&&typeof hv.u==='object'?{...hv.u}:{}}:{hide:hv===true,u:{}};hideOthers=hideFor(user.id)}
   const first=!loaded;loaded=true;if(first)route(location.hash.slice(1));render();
@@ -3082,6 +3128,7 @@ document.addEventListener('change',e=>{const t=e.target;if(t.id==='f-name'||t.id
   else if(t.id==='f-expiry'&&$('#editf')){$('#editf').dataset.expauto=t.value?'':'1';recalcExpiry()}
   else if(t.id==='bf')bulkField();
   else if(t.id==='fplace'){placeF=t.value;sel.clear();renderInventory()}
+  else if(t.id==='fsub'){placeF=t.value||siteOf(placeF)||'';sel.clear();renderInventory()}
   else if(t.id==='fperson'){personF=t.value;sel.clear();renderInventory()}
   else if(t.id==='fcat'){catF=t.value;sel.clear();renderInventory()}});
 document.addEventListener('input',e=>{if(e.target.id==='zoom'){const t=camStream?.getVideoTracks()[0];t&&t.applyConstraints({advanced:[{zoom:+e.target.value}]}).catch(()=>{})}});

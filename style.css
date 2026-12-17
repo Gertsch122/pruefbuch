@@ -847,3 +847,24 @@ tr[hidden]{display:none!important}
 .dsqty{width:74px;flex:none}
 #ds-q{width:100%}
 .dsacts .btn{flex:1 1 160px}
+
+/* Inventar: Ordner-Filter (Feld 2) als Ordnerbaum */
+.fsubw{display:block;min-width:200px;max-width:280px}
+.fsubw select{width:100%}
+.fsubw .ppkbtn{min-height:44px;border:2px solid var(--line);background:var(--bg);font-size:15px;padding:0 10px}
+:root[data-layout=kompakt] .fsubw .ppkbtn{min-height:38px}
+@media(max-width:760px){.fsubw{min-width:0;max-width:none}}
+
+/* Team & Rechte: nach Rechten gruppiert */
+.teamq{width:100%;max-width:420px;margin:6px 0 12px}
+.tgrp{margin:0 0 12px;border:1px solid var(--line);border-radius:12px;padding:0 10px;background:var(--card)}
+.tgrp>summary{cursor:pointer;padding:12px 4px;font-size:16px;list-style-position:inside}
+.tgrp[open]>summary{border-bottom:1px solid var(--line);margin-bottom:6px}
+.tgrp .teamrow:last-child{border-bottom:0}
+
+/* Kategorien bearbeiten */
+.catsed{margin:0 0 16px}
+.catrow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px}
+.catbtns{display:flex;gap:6px;flex-wrap:wrap}
+.catbtns .btn[disabled]{opacity:.35}
+#tbl.stack tr.cathead td{display:block;text-align:left}

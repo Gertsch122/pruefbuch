@@ -423,3 +423,18 @@ Unter Ausgabe gibt es oben den Knopf „Ausgabeschein erstellen“. Auch „Ausg
 
 Beim Einräumen angekommener Produkte ist der Ort selbst schon vorausgewählt, z. B. „Alpinlager (direkt hier)“. Ein Tipp auf „Einräumen“ genügt. Wer es genauer will, wählt darunter einen Unterordner.
 Dafür einmal `supabase/einraeumen.sql` im Supabase SQL Editor ausführen (neue Spalte `sorted_at`, angepasstes `pb_put_away`).
+
+## Inventar: vier Suchfelder
+
+1. **Standort**: alle Standorte oder einer davon (nur die Hauptstandorte).
+2. **Ordner**: die Ordnerstruktur des gewählten Standorts als aufklappbarer Baum, mit Suche (z. B. „A5“ oder „K3“).
+3. **Kategorie**: wie bisher, mit Stückzahl.
+4. **Art der Verwendung**: Lagerbestand, persönlich zugewiesen, unterwegs, verliehen, noch einzuräumen.
+
+## Kategorien selbst anpassen
+
+Unter Verwaltung › Katalog › **„Kategorien bearbeiten“** kann der Gesamtadmin Kategorien verschieben (↑ ↓), umbenennen, löschen und neue hinzufügen. Die Reihenfolge gilt auch für die Sortierung im Inventar. Beim Umbenennen bekommen alle Produkte und Katalogeinträge den neuen Namen. „Standardliste wiederherstellen“ setzt die ursprüngliche Liste zurück. Gespeichert wird die Liste in `pb_settings` unter dem Schlüssel `categories`. Dafür ist kein SQL-Skript nötig.
+
+## Team & Rechte: übersichtlich
+
+Die Personen sind nach Rechten gruppiert (Wartet auf Freigabe, Gesamtadmin, Standortverantwortliche, Ausgabeberechtigte, Einsatzbeamte, Nur lesen). Jede Gruppe lässt sich auf- und zuklappen. Innerhalb einer Gruppe ist alphabetisch nach Nachnamen sortiert, und der Nachname steht vorne. Ab sechs Personen gibt es oben ein Suchfeld.
