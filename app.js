@@ -2141,9 +2141,15 @@ let staff=[], staffOk=false;
 const activeIssues=()=>xfers.filter(t=>t.kind==='issue'&&t.status==='active');
 const transitItems=()=>items.filter(isTransit);
 const staffChain=pid=>{const ids=chainOf(pid).map(p=>p.id);return staff.filter(s=>ids.includes(s.place_id))};
-const canReceive=t=>!!t&&!!t.to_place&&(lvl()>=4||(lvl()>=2&&placeAllowed(t.to_place)&&(()=>{const st=staffChain(t.to_place);return !st.length||st.some(s=>s.user_id===user?.id)})()));
+// Empfang bestätigen: nur Ausgabeberechtigte und Standortverantwortliche des Ziel-Standorts (der Gesamtadmin nicht);
+// sind für den Ort Zuständige eingetragen, nur diese
+const confirmers=pid=>{const ids=chainOf(pid).map(p=>p.id),st=staffChain(pid),ok=r=>r&&['admin','issuer'].includes(r.role);
+  if(st.length)return [...new Set(st.map(s=>s.user_id))].map(u=>team.find(r=>r.user_id===u)).filter(ok);
+  return [...new Set(userPlaces.filter(u=>ids.includes(u.place_id)).map(u=>u.user_id))].map(u=>team.find(r=>r.user_id===u)).filter(ok)};
+const canReceive=t=>{if(!t||!t.to_place||!['admin','issuer'].includes(role))return false;const ids=chainOf(t.to_place).map(p=>p.id),st=staffChain(t.to_place);
+  return st.length?st.some(s=>s.user_id===user?.id):userPlaces.some(u=>u.user_id===user?.id&&ids.includes(u.place_id))};
 const toConfirm=()=>activeIssues().filter(canReceive);
-const receiverText=t=>{const st=staffChain(t.to_place);return st.length?[...new Set(st.map(s=>s.name||'?'))].join(', '):'alle mit Schreibrecht'};
+const receiverText=t=>{const st=staffChain(t.to_place);if(st.length)return [...new Set(st.map(s=>s.name||'?'))].join(', ');const c=confirmers(t.to_place);return c.length?c.map(r=>r.name||r.email||'?').join(', '):'Ausgabeberechtigte und Standortverantwortliche des Ziel-Standorts'};
 const fromLabel=t=>t.from_place&&placeById(t.from_place)?pathText(t.from_place):(xItemsOf(t.id)[0]?.from_text||'–');
 const tDay=t=>fmt(ds(new Date(t.created_at)));
 const overdue=t=>t.kind==='loan'&&t.status==='active'&&t.due&&pd(t.due)<today();
@@ -2163,6 +2169,7 @@ async function loadXfers(){
 function xErr(e){
   const m=(e&&e.message)||'';
   if(/pb_issue|pb_loan|function|schema cache/i.test(m)&&/not find|does not exist|schema cache/i.test(m))return 'Noch nicht eingerichtet: bitte ausgabe-verleih.sql in Supabase ausführen.';
+  if(/pb_can_confirm/.test(m))return 'Noch nicht eingerichtet: bitte empfang-bestaetigen.sql in Supabase ausführen.';
   if(/pb_issue_receive|pb_issue_cancel/.test(m))return 'Noch nicht eingerichtet: bitte lieferung-bestaetigen.sql in Supabase ausführen.';
   if(/pb_qty|pb_bulk_move|qtys/.test(m)&&/not find|does not exist|schema cache/i.test(m))return 'Noch nicht eingerichtet: bitte mengen-standorte.sql in Supabase ausführen.';
   if(/Verliehen|verliehen|unterwegs|ausgemustert|Bitte |Keine Produkte|nicht gefunden|Nur Admins|Nur Zuständige|abgeschlossen|Ziel-Standort|App-Funktionen|Dafür fehlen|Stück|Mengenartikel|Bestand|Standort/.test(m))return m;

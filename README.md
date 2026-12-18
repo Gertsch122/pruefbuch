@@ -464,3 +464,7 @@ In der Produktliste ist jede Kategorie ein zugeklappter Ordner mit Stückzahl un
 ## Ordner und Lager: Produkte nach Kategorien
 
 In jedem Ordner (Startseite → Lager, Inventar → Ordner, Ordner-Details) stehen die Produkte in aufklappbaren Kategorie-Ordnern, Kategorien und Artikel alphabetisch.
+
+## Empfang bestätigen: nur Zuständige des Ziel-Standorts
+
+Eine Ausgabe an einen anderen Standort bestätigen **nur Ausgabeberechtigte und Standortverantwortliche, die dem Ziel-Standort zugeordnet sind** (Team & Rechte → Standort). Der Gesamtadmin kann nicht bestätigen, ohne Ausnahme. Sind beim Ort ausdrücklich Zuständige eingetragen, dürfen nur diese. Zurücknehmen einer noch nicht bestätigten Ausgabe und das Einräumen bleiben wie bisher. **Einmal `supabase/empfang-bestaetigen.sql` ausführen.**
