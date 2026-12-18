@@ -449,8 +449,9 @@ In der Produktliste ist jede Kategorie ein zugeklappter Ordner mit Stückzahl un
 
 ## Ausgabe statt persönlich zuweisen, Rücknahme
 
-- **Persönlich zuweisen gibt es nicht mehr.** Ausrüstung für eine Person wird über **Ausgabe** in ihren Ordner gebucht, z. B. HQ › Beamte › Kost › K10. Dort steht sie unter „Produkte hier“. Produkte in Personen-Ordnern (K…, A…/B…/C…/D…) zählen **nicht** zum Lagerbestand; im Inventar-Filter „Art der Verwendung“ stehen sie unter „Persönlich zugewiesen“.
-- Früher persönlich zugewiesene Produkte: Person öffnen → **„Alle nach … übernehmen“** bringt sie in den Ordner der Person (wenn die Person einem Ordner zugeordnet ist).
+- **Persönlich zuweisen** (Ausgabe → „Persönlich zuweisen“): nur Personen sind wählbar. Hat die Person einen eigenen Ordner (z. B. Gertschi → HQ › Beamte › Kost › K1), kommen die Produkte in diesen Ordner und gelten als ihr persönlich zugewiesen – bei der Person, im Ordner und im Inventar („Persönlich zugewiesen: Gertschi“). Produkte in Personen-Ordnern zählen nicht zum Lagerbestand. Auch direkt bei der Person: „Persönlich zuweisen …“.
+- Früher direkt zugewiesene Produkte: Person öffnen → „Alle nach … übernehmen“.
+- Ordneransicht: In einem Personen-Ordner steht „Persönlich zugewiesen an …“. Übergeordnete Ordner (Beamte, Kost) zeigen keine Personenliste und keine Produkte der Unterordner mehr, nur die Unterordner mit Anzahl.
 - **Zurücknehmen** (Ausgabe → Ausgeben / Zurücknehmen): Produkte scannen, „Zurück nach“ ist mit dem Ort vorbelegt, von dem sie ausgegeben wurden. Wird sofort gebucht und steht im Verlauf als „Rücknahme“. Erlaubt für Ausgabeberechtigte, Standortverantwortliche und Gesamtadmin, wenn das Produkt am eigenen Standort liegt oder von dort ausgegeben wurde. **Einmal `supabase/ruecknahme-sets.sql` ausführen.**
 - Verlauf eines Produkts: statt der laufenden Ausgabe-Nummer des ganzen Programms steht „1. Ausgabe“, „2. Ausgabe“ … dieses Produkts.
 

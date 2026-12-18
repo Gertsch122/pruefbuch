@@ -909,3 +909,11 @@ tr[hidden]{display:none!important}
 #setchosen .chk1,#setcand .chk1{display:flex;align-items:center;gap:8px;padding:6px 2px}
 #setchosen .ithumb,#setcand .ithumb{width:34px;height:34px}
 #setq{padding:10px 12px;border:1px solid var(--line);border-radius:10px;font-size:16px;background:var(--card)}
+
+/* Ausgabe: vier Arten, am Handy 2 × 2, nichts abgeschnitten */
+.seg.outseg{display:grid;grid-template-columns:repeat(4,auto);width:100%;max-width:640px}
+.seg.outseg button{white-space:normal;line-height:1.2;padding:6px 10px;min-height:44px}
+@media (max-width:640px){.seg.outseg{grid-template-columns:1fr 1fr}.seg.outseg button+button{border-left:0}.seg.outseg button:nth-child(even){border-left:2px solid var(--ink)}.seg.outseg button:nth-child(n+3){border-top:2px solid var(--ink)}}
+#outtabs{flex-wrap:wrap}
+#outtabs button{white-space:normal}
+.owner{margin:4px 0 14px;font-size:16px}
